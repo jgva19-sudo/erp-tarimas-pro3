@@ -11,6 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Configurar Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -21,14 +27,19 @@ jobs:
           flutter create . --platforms=android --project-name erp_tarimas_pro
           rm -rf test
 
+      - name: Generar firma constante para actualizaciones
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ERP Tarimas Pro,O=Soluciones Integrales,C=MX"
+
       - name: Instalar dependencias
         run: flutter pub get
 
       - name: Verificar codigo Dart
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      - name: Compilar APK Debug
-        run: flutter build apk --debug
+      - name: Compilar APK Actualizable
+        run: flutter build apk --debug --build-number=${{ github.run_number }}
 
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
