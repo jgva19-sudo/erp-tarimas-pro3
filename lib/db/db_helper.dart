@@ -1,0 +1,222 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart';
+import 'package:intl/intl.dart';
+
+/// Funciones globales seguras para evitar errores de casting en pantallas y PDFs
+String txt(Map<String, dynamic> map, String key, {String def = ''}) {
+  final val = map[key];
+  if (val == null) return def;
+  return val.toString();
+}
+
+double numVal(Map<String, dynamic> map, String key, {double def = 0.0}) {
+  final val = map[key];
+  if (val == null) return def;
+  if (val is num) return val.toDouble();
+  return double.tryParse(val.toString()) ?? def;
+}
+
+class DBHelper {
+  static Database? _db;
+
+  static Future<Database> get database async {
+    if (_db != null) return _db!;
+    _db = await _initDB();
+    return _db!;
+  }
+
+  static Future<Database> _initDB() async {
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, 'erp_tarimas_pro_v1.db');
+
+    return await openDatabase(
+      path,
+      version: 1,
+      onCreate: (db, version) async {
+        // 1. Configuración del negocio
+        await db.execute('''
+          CREATE TABLE config (
+            id INTEGER PRIMARY KEY,
+            nombre_negocio TEXT,
+            rfc TEXT,
+            direccion TEXT,
+            telefono TEXT
+          )
+        ''');
+        await db.insert('config', {
+          'id': 1,
+          'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
+          'rfc': 'XAXX010101000',
+          'direccion': 'Cortazar, Guanajuato',
+          'telefono': ''
+        });
+
+        // 2. Materia Prima (Inventarios)
+        await db.execute('''
+          CREATE TABLE materia_prima (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT,
+            nombre TEXT,
+            categoria TEXT,
+            grueso_in REAL,
+            ancho_in REAL,
+            largo_in REAL,
+            pies_tablares_unidad REAL,
+            costo_pie_tablar REAL,
+            costo_unitario REAL,
+            stock REAL,
+            unidad TEXT
+          )
+        ''');
+
+        // 3. Modelos de Tarimas / Huacales
+        await db.execute('''
+          CREATE TABLE modelos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT,
+            nombre TEXT,
+            tipo TEXT,
+            largo_in REAL,
+            ancho_in REAL,
+            costo_total REAL,
+            precio_sugerido REAL
+          )
+        ''');
+
+        // 4. Despiece de cada Modelo
+        await db.execute('''
+          CREATE TABLE modelo_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            modelo_id INTEGER,
+            materia_prima_id INTEGER,
+            descripcion_pieza TEXT,
+            cantidad REAL,
+            detalle_corte TEXT,
+            subtotal REAL
+          )
+        ''');
+
+        // 5. Proveedores
+        await db.execute('''
+          CREATE TABLE proveedores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT UNIQUE,
+            nombre TEXT,
+            rfc TEXT,
+            telefono TEXT,
+            contacto TEXT
+          )
+        ''');
+
+        // 6. Órdenes de Compra (Solo Materia Prima)
+        await db.execute('''
+          CREATE TABLE compras (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            folio TEXT UNIQUE,
+            proveedor_id INTEGER,
+            fecha TEXT,
+            estatus TEXT,
+            subtotal REAL,
+            iva REAL,
+            total REAL
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE compra_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            compra_id INTEGER,
+            materia_prima_id INTEGER,
+            cantidad REAL,
+            costo_pie_tablar REAL,
+            costo_unitario REAL,
+            subtotal REAL
+          )
+        ''');
+
+        // 7. Clientes
+        await db.execute('''
+          CREATE TABLE clientes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT UNIQUE,
+            nombre TEXT,
+            rfc TEXT,
+            cp TEXT,
+            direccion_fiscal TEXT,
+            direccion_entrega TEXT,
+            telefono TEXT
+          )
+        ''');
+
+        // 8. Cotizaciones
+        await db.execute('''
+          CREATE TABLE cotizaciones (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            folio TEXT UNIQUE,
+            cliente_nombre TEXT,
+            modelo_id INTEGER,
+            nombre_proyecto TEXT,
+            tipo_producto TEXT,
+            largo_in REAL,
+            ancho_in REAL,
+            fecha TEXT,
+            precio_sin_iva REAL,
+            iva REAL,
+            total_con_iva REAL
+          )
+        ''');
+
+        // 9. Ventas / Pedidos
+        await db.execute('''
+          CREATE TABLE ventas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            folio TEXT UNIQUE,
+            cliente_id INTEGER,
+            fecha TEXT,
+            estatus TEXT,
+            subtotal REAL,
+            iva REAL,
+            total REAL
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE venta_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            venta_id INTEGER,
+            modelo_id INTEGER,
+            descripcion TEXT,
+            cantidad REAL,
+            precio_unitario REAL,
+            subtotal REAL
+          )
+        ''');
+      },
+    );
+  }
+
+  static Future<Map<String, dynamic>> obtenerConfig() async {
+    final db = await database;
+    final res = await db.query('config', where: 'id = 1');
+    if (res.isNotEmpty) return res.first;
+    return {'nombre_negocio': 'MI EMPRESA DE TARIMAS'};
+  }
+
+  static Future<String> obtenerNombreNegocio() async {
+    final cfg = await obtenerConfig();
+    return txt(cfg, 'nombre_negocio', def: 'ERP TARIMAS PRO');
+  }
+
+  /// Genera folios consecutivos diarios formato AAMMDD.01 (Ej: 261128.01)
+  static Future<String> generarFolioDiario(String tabla) async {
+    final db = await database;
+    final hoyPrefijo = DateFormat('yyMMdd').format(DateTime.now());
+    final res = await db.rawQuery(
+      "SELECT COUNT(*) as total FROM $tabla WHERE folio LIKE ?",
+      ['$hoyPrefijo.%'],
+    );
+    final conteo = (res.first['total'] as int? ?? 0) + 1;
+    final consecutivo = conteo.toString().padLeft(2, '0');
+    return '$hoyPrefijo.$consecutivo';
+  }
+}
