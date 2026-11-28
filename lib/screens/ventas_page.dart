@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
@@ -44,6 +46,49 @@ class _VentasPageState extends State<VentasPage> {
     });
   }
 
+  Future<void> _menuRespaldo() async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Respaldo de Base de Datos'),
+        content: const Text(
+          'Exporta una copia de seguridad a Google Drive o WhatsApp antes de actualizar, o restaura un archivo (.db) guardado.',
+        ),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.upload_file, color: Colors.green),
+            label: const Text('Exportar Copia'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await DBHelper.database;
+              final ruta = await DBHelper.obtenerRutaBD();
+              await Share.shareXFiles(
+                [XFile(ruta)],
+                text: 'Respaldo ERP Tarimas Pro - ${DateFormat('yyyy-MM-dd').format(DateTime.now())}',
+              );
+            },
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.restore, color: Colors.orange),
+            label: const Text('Restaurar Copia'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final res = await FilePicker.platform.pickFiles(type: FileType.any);
+              if (res != null && res.files.single.path != null) {
+                await DBHelper.restaurarBD(res.files.single.path!);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Respaldo restaurado correctamente.')),
+                  );
+                }
+                _cargarVentasYResumen();
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
   Future<void> _nuevoCliente() async {
     final codCtrl = TextEditingController();
     final nomCtrl = TextEditingController();
@@ -319,6 +364,11 @@ class _VentasPageState extends State<VentasPage> {
       appBar: AppBar(
         title: const Text('Ventas y Reportes'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.backup),
+            tooltip: 'Exportar / Restaurar Respaldo',
+            onPressed: _menuRespaldo,
+          ),
           IconButton(
             icon: const Icon(Icons.person_add),
             tooltip: 'Nuevo Cliente',
