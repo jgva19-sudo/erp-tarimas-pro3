@@ -219,4 +219,8 @@ class DBHelper {
     final consecutivo = conteo.toString().padLeft(2, '0');
     return '$hoyPrefijo.$consecutivo';
   }
-}
+    final conteo = (res.first['total'] as int? ?? 0) + 1;
+    final consecutivo = conteo.toString().padLeft(2, '0');
+    return '$hoyPrefijo.$consecutivo';
+  }
+
