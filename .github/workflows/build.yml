@@ -22,11 +22,14 @@ jobs:
       - name: Instalar dependencias
         run: flutter pub get
 
-      - name: Compilar APK Release
-        run: flutter build apk --release
+      - name: Verificar codigo Dart
+        run: flutter analyze --no-fatal-infos
+
+      - name: Compilar APK Debug (mas rapido y muestra errores claros)
+        run: flutter build apk --debug
 
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
         with:
           name: erp-tarimas-pro-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
