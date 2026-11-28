@@ -13,6 +13,16 @@ class _ModelosPageState extends State<ModelosPage> {
   List<Map<String, dynamic>> _modelos = [];
   bool _cargando = true;
 
+  // Catálogo de tipos de modelos y sus prefijos ascendentes (desde 1000001)
+  static const List<Map<String, String>> _tiposModelo = [
+    {'nombre': 'Tarima Tacón', 'prefijo': 'TT'},
+    {'nombre': 'Tarima Barrote Liso', 'prefijo': 'TBARLI'},
+    {'nombre': 'Tarima Barrote Resaque', 'prefijo': 'TBARRE'},
+    {'nombre': 'Huacal', 'prefijo': 'THUA'},
+    {'nombre': 'Tarima Reciclada', 'prefijo': 'TREC'},
+    {'nombre': 'Embalaje Especial', 'prefijo': 'TEMB'},
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -21,7 +31,7 @@ class _ModelosPageState extends State<ModelosPage> {
 
   Future<void> _cargarModelos() async {
     final db = await DBHelper.database;
-    final data = await db.query('modelos', orderBy: 'nombre ASC');
+    final data = await db.query('modelos', orderBy: 'codigo ASC');
     setState(() {
       _modelos = data;
       _cargando = false;
@@ -29,13 +39,20 @@ class _ModelosPageState extends State<ModelosPage> {
   }
 
   Future<void> _abrirFormularioModelo() async {
-    final codCtrl = TextEditingController();
-    final nomCtrl = TextEditingController();
+    String tipoSeleccionado = 'Tarima Tacón';
+    String codigoInicial = await DBHelper.generarCodigoAscendente(
+      tabla: 'modelos',
+      prefijo: 'TT',
+      inicio: 1000001,
+    );
+
+    final codCtrl = TextEditingController(text: codigoInicial);
+    final nomCtrl = TextEditingController(text: 'Tarima Tacón ');
     final largoCtrl = TextEditingController();
     final anchoCtrl = TextEditingController();
     final precioCtrl = TextEditingController();
-    String tipo = 'Tarima';
 
+    if (!mounted) return;
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -46,18 +63,36 @@ class _ModelosPageState extends State<ModelosPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: tipo,
+                  value: tipoSeleccionado,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Tipo de Producto'),
-                  items: const [
-                    DropdownMenuItem(value: 'Tarima', child: Text('Tarima')),
-                    DropdownMenuItem(value: 'Huacal', child: Text('Huacal')),
-                    DropdownMenuItem(value: 'Embalaje', child: Text('Embalaje Especial')),
-                  ],
-                  onChanged: (v) => setStateDlg(() => tipo = v ?? 'Tarima'),
+                  items: _tiposModelo.map((t) {
+                    return DropdownMenuItem<String>(
+                      value: t['nombre'],
+                      child: Text('${t['nombre']} (${t['prefijo']})'),
+                    );
+                  }).toList(),
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    final info = _tiposModelo.firstWhere((e) => e['nombre'] == v);
+                    final nuevoCod = await DBHelper.generarCodigoAscendente(
+                      tabla: 'modelos',
+                      prefijo: info['prefijo']!,
+                      inicio: 1000001,
+                    );
+                    setStateDlg(() {
+                      tipoSeleccionado = v;
+                      codCtrl.text = nuevoCod;
+                      nomCtrl.text = '$v ';
+                    });
+                  },
                 ),
                 TextField(
                   controller: codCtrl,
-                  decoration: const InputDecoration(labelText: 'Código (Ej. TAR-48X40)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Código Automático',
+                    helperText: 'Inicia en 1000001 (Ej. TT-1000001)',
+                  ),
                 ),
                 TextField(
                   controller: nomCtrl,
@@ -98,7 +133,7 @@ class _ModelosPageState extends State<ModelosPage> {
                 await db.insert('modelos', {
                   'codigo': codCtrl.text.trim(),
                   'nombre': nomCtrl.text.trim(),
-                  'tipo': tipo,
+                  'tipo': tipoSeleccionado,
                   'largo_in': CalculosMadera.parsearFraccion(largoCtrl.text),
                   'ancho_in': CalculosMadera.parsearFraccion(anchoCtrl.text),
                   'costo_total': 0.0,
@@ -116,7 +151,7 @@ class _ModelosPageState extends State<ModelosPage> {
   }
   Future<void> _abrirDespieceModelo(Map<String, dynamic> modelo) async {
     final db = await DBHelper.database;
-    final materias = await db.query('materia_prima', orderBy: 'nombre ASC');
+    final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
     if (materias.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,8 +194,8 @@ class _ModelosPageState extends State<ModelosPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Despiece: ${txt(modelo, 'nombre')}',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text('Despiece: ${txt(modelo, 'codigo')} - ${txt(modelo, 'nombre')}',
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                     Text('Costo actual de materiales: \$${totalCosto.toStringAsFixed(2)}',
                         style: const TextStyle(color: Color(0xFF1B5E20), fontWeight: FontWeight.bold)),
                     const Divider(),
