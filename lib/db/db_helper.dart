@@ -232,4 +232,22 @@ class DBHelper {
     }
     return '$prefijo-${maxNum + 1}';
   }
+
+  static Future<String> obtenerRutaBD() async {
+    final dbPath = await getDatabasesPath();
+    return join(dbPath, 'erp_tarimas_pro_v1.db');
+  }
+
+  static Future<void> restaurarBD(String rutaArchivoRespaldo) async {
+    if (_db != null) {
+      await _db!.close();
+      _db = null;
+    }
+    final rutaDestino = await obtenerRutaBD();
+    final archivoOrigen = File(rutaArchivoRespaldo);
+    await archivoOrigen.copy(rutaDestino);
+    _db = await _initDB();
+  }
+
 }
+
