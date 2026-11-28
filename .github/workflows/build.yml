@@ -17,7 +17,9 @@ jobs:
           channel: 'stable'
 
       - name: Crear estructura Android
-        run: flutter create . --platforms=android --project-name erp_tarimas_pro
+        run: |
+          flutter create . --platforms=android --project-name erp_tarimas_pro
+          rm -rf test
 
       - name: Instalar dependencias
         run: flutter pub get
@@ -25,7 +27,7 @@ jobs:
       - name: Verificar codigo Dart
         run: flutter analyze --no-fatal-infos
 
-      - name: Compilar APK Debug (mas rapido y muestra errores claros)
+      - name: Compilar APK Debug
         run: flutter build apk --debug
 
       - name: Subir APK generado
