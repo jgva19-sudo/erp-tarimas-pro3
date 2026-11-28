@@ -13,6 +13,17 @@ class _InventariosPageState extends State<InventariosPage> {
   List<Map<String, dynamic>> _materias = [];
   bool _cargando = true;
 
+  // Catálogo de tipos de materia prima y sus prefijos
+  static const List<Map<String, String>> _tiposMateria = [
+    {'nombre': 'Tabla', 'prefijo': 'TA', 'cat': 'Madera'},
+    {'nombre': 'Barrote Liso', 'prefijo': 'BARLI', 'cat': 'Madera'},
+    {'nombre': 'Barrote Resaque', 'prefijo': 'BARRE', 'cat': 'Madera'},
+    {'nombre': 'Polín', 'prefijo': 'PO', 'cat': 'Madera'},
+    {'nombre': 'Clavo', 'prefijo': 'CLA', 'cat': 'Clavos/Herrajes'},
+    {'nombre': 'Pegamento', 'prefijo': 'PEG', 'cat': 'Clavos/Herrajes'},
+    {'nombre': 'Pija', 'prefijo': 'PIJ', 'cat': 'Clavos/Herrajes'},
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -21,7 +32,7 @@ class _InventariosPageState extends State<InventariosPage> {
 
   Future<void> _cargarInventario() async {
     final db = await DBHelper.database;
-    final data = await db.query('materia_prima', orderBy: 'nombre ASC');
+    final data = await db.query('materia_prima', orderBy: 'codigo ASC');
     setState(() {
       _materias = data;
       _cargando = false;
@@ -30,8 +41,21 @@ class _InventariosPageState extends State<InventariosPage> {
 
   Future<void> _abrirFormularioMateria({Map<String, dynamic>? item}) async {
     final esEdicion = item != null;
-    final codCtrl = TextEditingController(text: esEdicion ? txt(item, 'codigo') : '');
-    final nomCtrl = TextEditingController(text: esEdicion ? txt(item, 'nombre') : '');
+    String tipoSeleccionado = 'Tabla';
+    String prefijoActual = 'TA';
+    String categoria = esEdicion ? txt(item, 'categoria', def: 'Madera') : 'Madera';
+
+    String codigoInicial = esEdicion
+        ? txt(item, 'codigo')
+        : await DBHelper.generarCodigoAscendente(
+            tabla: 'materia_prima',
+            prefijo: prefijoActual,
+            inicio: 10001,
+          );
+
+    final codCtrl = TextEditingController(text: codigoInicial);
+    final nomCtrl = TextEditingController(
+        text: esEdicion ? txt(item, 'nombre') : 'Tabla ');
     final gruesoCtrl = TextEditingController(
         text: esEdicion ? numVal(item, 'grueso_in').toString() : '');
     final anchoCtrl = TextEditingController(
@@ -42,8 +66,8 @@ class _InventariosPageState extends State<InventariosPage> {
         text: esEdicion ? numVal(item, 'costo_pie_tablar').toString() : '');
     final stockCtrl = TextEditingController(
         text: esEdicion ? numVal(item, 'stock').toString() : '0');
-    String categoria = esEdicion ? txt(item, 'categoria', def: 'Madera') : 'Madera';
 
+    if (!mounted) return;
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -65,23 +89,43 @@ class _InventariosPageState extends State<InventariosPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  DropdownButtonFormField<String>(
-                    value: categoria,
-                    decoration: const InputDecoration(labelText: 'Categoría'),
-                    items: const [
-                      DropdownMenuItem(value: 'Madera', child: Text('Madera (Pie Tablar)')),
-                      DropdownMenuItem(value: 'Clavos/Herrajes', child: Text('Clavos / Herrajes')),
-                      DropdownMenuItem(value: 'Otros', child: Text('Otros Insumos')),
-                    ],
-                    onChanged: (v) => setStateDlg(() => categoria = v ?? 'Madera'),
-                  ),
+                  if (!esEdicion)
+                    DropdownButtonFormField<String>(
+                      value: tipoSeleccionado,
+                      decoration: const InputDecoration(labelText: 'Tipo de Materia Prima'),
+                      items: _tiposMateria.map((t) {
+                        return DropdownMenuItem<String>(
+                          value: t['nombre'],
+                          child: Text('${t['nombre']} (${t['prefijo']})'),
+                        );
+                      }).toList(),
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        final info = _tiposMateria.firstWhere((e) => e['nombre'] == v);
+                        final nuevoCod = await DBHelper.generarCodigoAscendente(
+                          tabla: 'materia_prima',
+                          prefijo: info['prefijo']!,
+                          inicio: 10001,
+                        );
+                        setStateDlg(() {
+                          tipoSeleccionado = v;
+                          prefijoActual = info['prefijo']!;
+                          categoria = info['cat']!;
+                          codCtrl.text = nuevoCod;
+                          nomCtrl.text = '$v ';
+                        });
+                      },
+                    ),
                   TextField(
                     controller: codCtrl,
-                    decoration: const InputDecoration(labelText: 'Código (Ej. TAB-3/4)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Código Automático',
+                      helperText: 'Se asigna en automático (ej. TA-10001)',
+                    ),
                   ),
                   TextField(
                     controller: nomCtrl,
-                    decoration: const InputDecoration(labelText: 'Nombre / Descripción'),
+                    decoration: const InputDecoration(labelText: 'Nombre / Especificación'),
                   ),
                   if (categoria == 'Madera') ...[
                     const SizedBox(height: 8),
