@@ -2,7 +2,6 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:intl/intl.dart';
 
-/// Funciones globales seguras para evitar errores de casting en pantallas y PDFs
 String txt(Map<String, dynamic> map, String key, {String def = ''}) {
   final val = map[key];
   if (val == null) return def;
@@ -33,7 +32,6 @@ class DBHelper {
       path,
       version: 1,
       onCreate: (db, version) async {
-        // 1. Configuración del negocio
         await db.execute('''
           CREATE TABLE config (
             id INTEGER PRIMARY KEY,
@@ -51,7 +49,6 @@ class DBHelper {
           'telefono': ''
         });
 
-        // 2. Materia Prima (Inventarios)
         await db.execute('''
           CREATE TABLE materia_prima (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,7 +66,6 @@ class DBHelper {
           )
         ''');
 
-        // 3. Modelos de Tarimas / Huacales
         await db.execute('''
           CREATE TABLE modelos (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,7 +79,6 @@ class DBHelper {
           )
         ''');
 
-        // 4. Despiece de cada Modelo
         await db.execute('''
           CREATE TABLE modelo_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,7 +91,6 @@ class DBHelper {
           )
         ''');
 
-        // 5. Proveedores
         await db.execute('''
           CREATE TABLE proveedores (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,8 +101,6 @@ class DBHelper {
             contacto TEXT
           )
         ''');
-
-        // 6. Órdenes de Compra (Solo Materia Prima)
         await db.execute('''
           CREATE TABLE compras (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -134,7 +126,6 @@ class DBHelper {
           )
         ''');
 
-        // 7. Clientes
         await db.execute('''
           CREATE TABLE clientes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,7 +139,6 @@ class DBHelper {
           )
         ''');
 
-        // 8. Cotizaciones
         await db.execute('''
           CREATE TABLE cotizaciones (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -166,7 +156,6 @@ class DBHelper {
           )
         ''');
 
-        // 9. Ventas / Pedidos
         await db.execute('''
           CREATE TABLE ventas (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -207,7 +196,6 @@ class DBHelper {
     return txt(cfg, 'nombre_negocio', def: 'ERP TARIMAS PRO');
   }
 
-  /// Genera folios consecutivos diarios formato AAMMDD.01 (Ej: 261128.01)
   static Future<String> generarFolioDiario(String tabla) async {
     final db = await database;
     final hoyPrefijo = DateFormat('yyMMdd').format(DateTime.now());
@@ -219,8 +207,29 @@ class DBHelper {
     final consecutivo = conteo.toString().padLeft(2, '0');
     return '$hoyPrefijo.$consecutivo';
   }
-    final conteo = (res.first['total'] as int? ?? 0) + 1;
-    final consecutivo = conteo.toString().padLeft(2, '0');
-    return '$hoyPrefijo.$consecutivo';
-  }
 
+  static Future<String> generarCodigoAscendente({
+    required String tabla,
+    required String prefijo,
+    int inicio = 10001,
+  }) async {
+    final db = await database;
+    final res = await db.rawQuery(
+      "SELECT codigo FROM $tabla WHERE codigo LIKE ?",
+      ['$prefijo-%'],
+    );
+
+    int maxNum = inicio - 1;
+    for (final row in res) {
+      final cod = txt(row, 'codigo');
+      final partes = cod.split('-');
+      if (partes.length == 2) {
+        final numActual = int.tryParse(partes.last) ?? 0;
+        if (numActual > maxNum) {
+          maxNum = numActual;
+        }
+      }
+    }
+    return '$prefijo-${maxNum + 1}';
+  }
+}
