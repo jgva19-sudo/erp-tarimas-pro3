@@ -45,8 +45,8 @@ class DBHelper {
         await db.insert('config', {
           'id': 1,
           'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
-          'rfc': 'XAXX010101000',
-          'direccion': 'Cortazar, Guanajuato',
+          'rfc': 'VAAG8208193D5',
+          'direccion': 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
           'telefono': ''
         });
 
@@ -79,7 +79,6 @@ class DBHelper {
             precio_sugerido REAL
           )
         ''');
-
         await db.execute('''
           CREATE TABLE modelo_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,6 +101,7 @@ class DBHelper {
             contacto TEXT
           )
         ''');
+
         await db.execute('''
           CREATE TABLE compras (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,7 +139,6 @@ class DBHelper {
             telefono TEXT
           )
         ''');
-
         await db.execute('''
           CREATE TABLE cotizaciones (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -187,14 +186,26 @@ class DBHelper {
 
   static Future<Map<String, dynamic>> obtenerConfig() async {
     final db = await database;
+    const datosFiscales = {
+      'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
+      'rfc': 'VAAG8208193D5',
+      'direccion': 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
+      'telefono': '',
+    };
     final res = await db.query('config', where: 'id = 1');
-    if (res.isNotEmpty) return res.first;
-    return {'nombre_negocio': 'MI EMPRESA DE TARIMAS'};
+    if (res.isNotEmpty) {
+      if (txt(res.first, 'rfc') != 'VAAG8208193D5') {
+        await db.update('config', datosFiscales, where: 'id = 1');
+        return {'id': 1, ...datosFiscales};
+      }
+      return res.first;
+    }
+    return datosFiscales;
   }
 
   static Future<String> obtenerNombreNegocio() async {
     final cfg = await obtenerConfig();
-    return txt(cfg, 'nombre_negocio', def: 'ERP TARIMAS PRO');
+    return txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
   }
 
   static Future<String> generarFolioDiario(String tabla) async {
@@ -249,6 +260,4 @@ class DBHelper {
     await archivoOrigen.copy(rutaDestino);
     _db = await _initDB();
   }
-
 }
-
