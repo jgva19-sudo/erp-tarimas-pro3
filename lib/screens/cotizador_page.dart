@@ -74,6 +74,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
         text: esEdicion ? numVal(cotExistente, 'largo_in').toString() : '');
     final anchoGralCtrl = TextEditingController(
         text: esEdicion ? numVal(cotExistente, 'ancho_in').toString() : '');
+    final condicionesPagoCtrl = TextEditingController(
+        text: datosInternos['condiciones_pago']?.toString() ??
+            '50% anticipo al confirmar pedido y 50% contra entrega.');
 
     int mpId = materias.first['id'] as int;
     final largoCorteCtrl = TextEditingController();
@@ -193,6 +196,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         ),
                       ),
                     ],
+                  ),
+                  TextField(
+                    controller: condicionesPagoCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Condiciones / Plazo de Pago',
+                      helperText: 'Ej. Crédito 15 días, Crédito 30 días, Contado, 50% anticipo...',
+                    ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
                   const Text('1. MATERIALES Y CONSUMOS INTERNOS',
@@ -355,6 +365,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                               if (clienteCtrl.text.trim().isEmpty) return;
                               final paqueteDatos = jsonEncode({
                                 'tipo': tipoProducto,
+                                'condiciones_pago': condicionesPagoCtrl.text.trim(),
                                 'transporte': gastoTransp,
                                 'certificacion': gastoCert,
                                 'utilidad_pct': utilidadPct,
@@ -414,6 +425,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
     if (rawTipo.startsWith('{')) {
       final decoded = jsonDecode(rawTipo) as Map<String, dynamic>;
       copiaCot['tipo_producto'] = decoded['tipo'] ?? '';
+      copiaCot['condiciones_pago'] = decoded['condiciones_pago'] ?? '';
     }
 
     await GeneradorPdf.imprimirCotizacion(copiaCot);
