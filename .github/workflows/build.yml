@@ -22,7 +22,7 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Crear estructura Android y corregir SDK/Kotlin
+      - name: Crear estructura Android y corregir repositorios Kotlin
         run: |
           flutter create . --platforms=android --project-name erp_tarimas_pro
           rm -rf test
@@ -30,11 +30,9 @@ jobs:
           cat << 'EOF' >> android/build.gradle.kts
 
           subprojects {
-              afterEvaluate {
-                  if (extensions.findByName("android") != null) {
-                      extensions.configure<com.android.build.gradle.BaseExtension>("android") {
-                          compileSdkVersion(36)
-                      }
+              plugins.withId("com.android.library") {
+                  extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+                      compileSdk = 36
                   }
               }
           }
