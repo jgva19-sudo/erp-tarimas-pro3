@@ -13,12 +13,15 @@ class _InventariosPageState extends State<InventariosPage> {
   List<Map<String, dynamic>> _materias = [];
   bool _cargando = true;
 
-  // Catálogo de tipos de materia prima y sus prefijos
+  // Catálogo actualizado con materiales reciclados (TAREC, PORE, BARREC)
   static const List<Map<String, String>> _tiposMateria = [
     {'nombre': 'Tabla', 'prefijo': 'TA', 'cat': 'Madera'},
+    {'nombre': 'Tabla Reciclada', 'prefijo': 'TAREC', 'cat': 'Madera'},
     {'nombre': 'Barrote Liso', 'prefijo': 'BARLI', 'cat': 'Madera'},
     {'nombre': 'Barrote Resaque', 'prefijo': 'BARRE', 'cat': 'Madera'},
+    {'nombre': 'Barrote Reciclado', 'prefijo': 'BARREC', 'cat': 'Madera'},
     {'nombre': 'Polín', 'prefijo': 'PO', 'cat': 'Madera'},
+    {'nombre': 'Polín Reciclado', 'prefijo': 'PORE', 'cat': 'Madera'},
     {'nombre': 'Clavo', 'prefijo': 'CLA', 'cat': 'Clavos/Herrajes'},
     {'nombre': 'Pegamento', 'prefijo': 'PEG', 'cat': 'Clavos/Herrajes'},
     {'nombre': 'Pija', 'prefijo': 'PIJ', 'cat': 'Clavos/Herrajes'},
@@ -92,6 +95,7 @@ class _InventariosPageState extends State<InventariosPage> {
                   if (!esEdicion)
                     DropdownButtonFormField<String>(
                       value: tipoSeleccionado,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Tipo de Materia Prima'),
                       items: _tiposMateria.map((t) {
                         return DropdownMenuItem<String>(
@@ -120,7 +124,7 @@ class _InventariosPageState extends State<InventariosPage> {
                     controller: codCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Código Automático',
-                      helperText: 'Se asigna en automático (ej. TA-10001)',
+                      helperText: 'Ej. TAREC-10001, PORE-10001, BARREC-10001',
                     ),
                   ),
                   TextField(
