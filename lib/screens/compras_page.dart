@@ -84,7 +84,6 @@ class _ComprasPageState extends State<ComprasPage> {
       ),
     );
   }
-
   Future<void> _nuevaOrdenCompra() async {
     final db = await DBHelper.database;
     final proveedores = await db.query('proveedores', orderBy: 'nombre ASC');
@@ -260,7 +259,6 @@ class _ComprasPageState extends State<ComprasPage> {
       ),
     );
   }
-
   Future<void> _recibirCompra(Map<String, dynamic> compra) async {
     final db = await DBHelper.database;
     final items = await db.rawQuery('''
@@ -272,12 +270,10 @@ class _ComprasPageState extends State<ComprasPage> {
 
     final todasMaterias = await db.query('materia_prima', orderBy: 'codigo ASC');
 
-    // Controladores editables para cada renglón de la orden
     final List<TextEditingController> cantRecibidaCtrls = items
         .map((it) => TextEditingController(text: numVal(it, 'cantidad').toString()))
         .toList();
 
-    // Lista para material adicional que haya llegado en el flete
     List<Map<String, dynamic>> adicionales = [];
     int mpExtraId = todasMaterias.isNotEmpty ? (todasMaterias.first['id'] as int) : 0;
     final cantExtraCtrl = TextEditingController();
@@ -339,7 +335,7 @@ class _ComprasPageState extends State<ComprasPage> {
                     );
                   }),
                   const Divider(height: 20, thickness: 1.5),
-                  const Text('¿LLEGÓ MATERIAL ADICIONAL? (Opcional)',
+                  const Text('¿LLEGÓ MATERIAL ADICIONAL? (Se sumará al pago de la orden)',
                       style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
                   if (todasMaterias.isNotEmpty)
                     Row(
@@ -372,13 +368,17 @@ class _ComprasPageState extends State<ComprasPage> {
                             final cantEx = CalculosMadera.parsearFraccion(cantExtraCtrl.text);
                             if (cantEx <= 0) return;
                             final mp = todasMaterias.firstWhere((e) => e['id'] == mpExtraId);
+                            final cUnit = numVal(mp, 'costo_unitario');
                             setStateSheet(() {
                               adicionales.add({
                                 'materia_prima_id': mp['id'],
                                 'mp_codigo': txt(mp, 'codigo'),
                                 'mp_nombre': txt(mp, 'nombre'),
                                 'stock': numVal(mp, 'stock'),
+                                'costo_pie_tablar': numVal(mp, 'costo_pie_tablar'),
+                                'costo_unitario': cUnit,
                                 'cantidad': cantEx,
+                                'subtotal': cantEx * cUnit,
                               });
                               cantExtraCtrl.clear();
                             });
@@ -392,6 +392,7 @@ class _ComprasPageState extends State<ComprasPage> {
                     return ListTile(
                       dense: true,
                       title: Text('+ ${numVal(ad, 'cantidad')}x ${txt(ad, 'mp_codigo')} ${txt(ad, 'mp_nombre')}'),
+                      subtitle: Text('Costo extra: \$${numVal(ad, 'subtotal').toStringAsFixed(2)}'),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete, color: Colors.red, size: 18),
                         onPressed: () => setStateSheet(() => adicionales.removeAt(idx)),
@@ -403,9 +404,10 @@ class _ComprasPageState extends State<ComprasPage> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.check_circle),
-                      label: const Text('Confirmar Ingreso al Almacén'),
+                      label: const Text('Confirmar Ingreso y Actualizar Total'),
                       onPressed: () async {
                         bool huboExtra = adicionales.isNotEmpty;
+                        double nuevoSubtotalOrden = 0.0;
 
                         for (int i = 0; i < items.length; i++) {
                           final it = items[i];
@@ -413,13 +415,27 @@ class _ComprasPageState extends State<ComprasPage> {
                           final cantRecibida = CalculosMadera.parsearFraccion(cantRecibidaCtrls[i].text);
                           if (cantRecibida != cantPedida) huboExtra = true;
 
+                          final cUnit = numVal(it, 'costo_unitario');
+                          final nuevoSubItem = cantRecibida * cUnit;
+                          nuevoSubtotalOrden += nuevoSubItem;
+
+                          await db.update(
+                            'compra_items',
+                            {
+                              'cantidad': cantRecibida,
+                              'subtotal': nuevoSubItem,
+                            },
+                            where: 'id = ?',
+                            whereArgs: [it['id']],
+                          );
+
                           final nuevoStock = numVal(it, 'stock') + cantRecibida;
                           await db.update(
                             'materia_prima',
                             {
                               'stock': nuevoStock,
                               'costo_pie_tablar': numVal(it, 'costo_pie_tablar'),
-                              'costo_unitario': numVal(it, 'costo_unitario'),
+                              'costo_unitario': cUnit,
                             },
                             where: 'id = ?',
                             whereArgs: [it['materia_prima_id']],
@@ -427,6 +443,18 @@ class _ComprasPageState extends State<ComprasPage> {
                         }
 
                         for (final ad in adicionales) {
+                          final subAd = numVal(ad, 'subtotal');
+                          nuevoSubtotalOrden += subAd;
+
+                          await db.insert('compra_items', {
+                            'compra_id': compra['id'],
+                            'materia_prima_id': ad['materia_prima_id'],
+                            'cantidad': numVal(ad, 'cantidad'),
+                            'costo_pie_tablar': numVal(ad, 'costo_pie_tablar'),
+                            'costo_unitario': numVal(ad, 'costo_unitario'),
+                            'subtotal': subAd,
+                          });
+
                           final nuevoStockAd = numVal(ad, 'stock') + numVal(ad, 'cantidad');
                           await db.update(
                             'materia_prima',
@@ -436,9 +464,16 @@ class _ComprasPageState extends State<ComprasPage> {
                           );
                         }
 
+                        final impFinal = CalculosMadera.calcularImpuestos(nuevoSubtotalOrden);
+
                         await db.update(
                           'compras',
-                          {'estatus': huboExtra ? 'RECIBIDA (AJUSTADA)' : 'RECIBIDA'},
+                          {
+                            'estatus': huboExtra ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA',
+                            'subtotal': impFinal['subtotal'],
+                            'iva': impFinal['iva'],
+                            'total': impFinal['total'],
+                          },
                           where: 'id = ?',
                           whereArgs: [compra['id']],
                         );
@@ -446,7 +481,11 @@ class _ComprasPageState extends State<ComprasPage> {
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Mercancía ingresada al almacén.')),
+                            SnackBar(
+                              content: Text(
+                                'Ingreso confirmado. Total actualizado: \$${impFinal['total']!.toStringAsFixed(2)}',
+                              ),
+                            ),
                           );
                         }
                         _cargarCompras();
