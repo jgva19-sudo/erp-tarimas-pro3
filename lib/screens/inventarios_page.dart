@@ -13,7 +13,6 @@ class _InventariosPageState extends State<InventariosPage> {
   List<Map<String, dynamic>> _materias = [];
   bool _cargando = true;
 
-  // Catálogo actualizado con materiales reciclados (TAREC, PORE, BARREC)
   static const List<Map<String, String>> _tiposMateria = [
     {'nombre': 'Tabla', 'prefijo': 'TA', 'cat': 'Madera'},
     {'nombre': 'Tabla Reciclada', 'prefijo': 'TAREC', 'cat': 'Madera'},
@@ -45,14 +44,13 @@ class _InventariosPageState extends State<InventariosPage> {
   Future<void> _abrirFormularioMateria({Map<String, dynamic>? item}) async {
     final esEdicion = item != null;
     String tipoSeleccionado = 'Tabla';
-    String prefijoActual = 'TA';
     String categoria = esEdicion ? txt(item, 'categoria', def: 'Madera') : 'Madera';
 
     String codigoInicial = esEdicion
         ? txt(item, 'codigo')
         : await DBHelper.generarCodigoAscendente(
             tabla: 'materia_prima',
-            prefijo: prefijoActual,
+            prefijo: 'TA',
             inicio: 10001,
           );
 
@@ -65,8 +63,12 @@ class _InventariosPageState extends State<InventariosPage> {
         text: esEdicion ? numVal(item, 'ancho_in').toString() : '');
     final largoCtrl = TextEditingController(
         text: esEdicion ? numVal(item, 'largo_in').toString() : '');
-    final costoPtCtrl = TextEditingController(
+    final costoCajaPtCtrl = TextEditingController(
         text: esEdicion ? numVal(item, 'costo_pie_tablar').toString() : '');
+    final piezasPorCajaCtrl = TextEditingController(
+        text: esEdicion && numVal(item, 'pies_tablares_unidad') > 0
+            ? numVal(item, 'pies_tablares_unidad').toStringAsFixed(0)
+            : '1');
     final stockCtrl = TextEditingController(
         text: esEdicion ? numVal(item, 'stock').toString() : '0');
 
@@ -80,11 +82,14 @@ class _InventariosPageState extends State<InventariosPage> {
           final l = CalculosMadera.parsearFraccion(largoCtrl.text);
           final pt = CalculosMadera.calcularPiesTablares(
               gruesoIn: g, anchoIn: a, largoIn: l);
-          final cPt = double.tryParse(costoPtCtrl.text) ?? 0.0;
+
+          final costoBase = double.tryParse(costoCajaPtCtrl.text) ?? 0.0;
+          final pzasCaja = double.tryParse(piezasPorCajaCtrl.text) ?? 1.0;
+
           final cUnit = categoria == 'Madera'
               ? CalculosMadera.calcularCostoMadera(
-                  piesTablares: pt, costoPorPieTablar: cPt)
-              : cPt;
+                  piesTablares: pt, costoPorPieTablar: costoBase)
+              : (pzasCaja > 0 ? (costoBase / pzasCaja) : costoBase);
 
           return AlertDialog(
             title: Text(esEdicion ? 'Editar Materia Prima' : 'Nueva Materia Prima'),
@@ -113,7 +118,6 @@ class _InventariosPageState extends State<InventariosPage> {
                         );
                         setStateDlg(() {
                           tipoSeleccionado = v;
-                          prefijoActual = info['prefijo']!;
                           categoria = info['cat']!;
                           codCtrl.text = nuevoCod;
                           nomCtrl.text = '$v ';
@@ -122,10 +126,7 @@ class _InventariosPageState extends State<InventariosPage> {
                     ),
                   TextField(
                     controller: codCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Código Automático',
-                      helperText: 'Ej. TAREC-10001, PORE-10001, BARREC-10001',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Código Automático'),
                   ),
                   TextField(
                     controller: nomCtrl,
@@ -133,7 +134,7 @@ class _InventariosPageState extends State<InventariosPage> {
                   ),
                   if (categoria == 'Madera') ...[
                     const SizedBox(height: 8),
-                    const Text('Medidas en pulgadas (acepta fracciones ej: 3/4, 1 1/2):',
+                    const Text('Medidas comerciales en pulgadas (acepta fracciones):',
                         style: TextStyle(fontSize: 12, color: Colors.grey)),
                     Row(
                       children: [
@@ -169,27 +170,51 @@ class _InventariosPageState extends State<InventariosPage> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('PT por pieza: ${pt.toStringAsFixed(3)}'),
+                          Text('PT pieza: ${pt.toStringAsFixed(3)}'),
                           Text('Costo pieza: \$${cUnit.toStringAsFixed(2)}',
                               style: const TextStyle(fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
+                  ] else ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: piezasPorCajaCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Piezas / Unidades por Caja o Envase',
+                        helperText: 'Ej. 9000 clavos por caja (1 si se compra suelto)',
+                      ),
+                      onChanged: (_) => setStateDlg(() {}),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(8),
+                      color: Colors.blue.shade50,
+                      child: Text(
+                        'Costo Unitario calculado: \$${cUnit.toStringAsFixed(4)} por pieza',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ],
                   TextField(
-                    controller: costoPtCtrl,
+                    controller: costoCajaPtCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
                       labelText: categoria == 'Madera'
                           ? 'Costo por Pie Tablar (\$)'
-                          : 'Costo Unitario (\$)',
+                          : 'Costo de la Caja / Envase (\$)',
                     ),
                     onChanged: (_) => setStateDlg(() {}),
                   ),
                   TextField(
                     controller: stockCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Existencia inicial (acepta fracciones ej: 10 1/2)'),
+                    decoration: InputDecoration(
+                      labelText: categoria == 'Madera'
+                          ? 'Existencia en piezas (ej: 50 o 10 1/2)'
+                          : 'Existencia total en piezas sueltas (ej: 9000)',
+                    ),
                   ),
                 ],
               ),
@@ -211,11 +236,11 @@ class _InventariosPageState extends State<InventariosPage> {
                     'grueso_in': g,
                     'ancho_in': a,
                     'largo_in': l,
-                    'pies_tablares_unidad': pt,
-                    'costo_pie_tablar': cPt,
+                    'pies_tablares_unidad': categoria == 'Madera' ? pt : pzasCaja,
+                    'costo_pie_tablar': costoBase,
                     'costo_unitario': cUnit,
                     'stock': stockNum,
-                    'unidad': categoria == 'Madera' ? 'PZA' : 'UND',
+                    'unidad': 'PZA',
                   };
 
                   if (esEdicion) {
@@ -246,7 +271,7 @@ class _InventariosPageState extends State<InventariosPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Stock actual: ${numVal(item, 'stock').toStringAsFixed(3)}'),
+            Text('Stock actual: ${numVal(item, 'stock').toStringAsFixed(2)}'),
             const SizedBox(height: 8),
             TextField(
               controller: ajusteCtrl,
@@ -312,7 +337,7 @@ class _InventariosPageState extends State<InventariosPage> {
                         subtitle: Text(
                           esMadera
                               ? 'Medidas: ${numVal(m, 'grueso_in')}" x ${numVal(m, 'ancho_in')}" x ${numVal(m, 'largo_in')}" | ${numVal(m, 'pies_tablares_unidad').toStringAsFixed(3)} PT\nCosto PT: \$${numVal(m, 'costo_pie_tablar').toStringAsFixed(2)} | Costo Pza: \$${numVal(m, 'costo_unitario').toStringAsFixed(2)}'
-                              : 'Costo Unitario: \$${numVal(m, 'costo_unitario').toStringAsFixed(2)}',
+                              : 'Caja: \$${numVal(m, 'costo_pie_tablar').toStringAsFixed(2)} (${numVal(m, 'pies_tablares_unidad').toStringAsFixed(0)} pzas) | Unit: \$${numVal(m, 'costo_unitario').toStringAsFixed(4)}',
                         ),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
