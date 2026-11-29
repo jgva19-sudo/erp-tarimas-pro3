@@ -73,7 +73,7 @@ class _VentasPageState extends State<VentasPage> {
             label: const Text('Restaurar Copia'),
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await FilePicker.platform.pickFiles(type: FileType.any);
+             final res = await FilePicker.pickFiles(type: FileType.any);
               if (res != null && res.files.single.path != null) {
                 await DBHelper.restaurarBD(res.files.single.path!);
                 if (mounted) {
