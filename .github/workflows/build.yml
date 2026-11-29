@@ -22,10 +22,11 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Crear estructura Android
+      - name: Crear estructura Android y corregir repositorios Kotlin
         run: |
           flutter create . --platforms=android --project-name erp_tarimas_pro
           rm -rf test
+          sed -i 's/gradlePluginPortal()/google()\n        mavenCentral()\n        gradlePluginPortal()/g' android/settings.gradle.kts
 
       - name: Generar firma constante para actualizaciones
         run: |
