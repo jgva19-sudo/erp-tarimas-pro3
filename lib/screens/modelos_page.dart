@@ -80,7 +80,6 @@ class _ModelosPageState extends State<ModelosPage> {
     final precioCtrl = TextEditingController(
         text: esEdicion ? numVal(modeloExistente, 'precio_sugerido').toString() : '');
 
-    // Cargar lista de materiales si es edición
     List<Map<String, dynamic>> listaMateriales = [];
     if (esEdicion) {
       final previos = await db.rawQuery('''
@@ -94,7 +93,7 @@ class _ModelosPageState extends State<ModelosPage> {
 
     String seccionActual = _seccionesDespiece.first;
     int mpId = materias.first['id'] as int;
-    final medidaCortaCtrl = TextEditingController();
+    final largoCorteCtrl = TextEditingController();
     final cantCtrl = TextEditingController(text: '1');
     if (!mounted) return;
     await showModalBottomSheet(
@@ -106,6 +105,28 @@ class _ModelosPageState extends State<ModelosPage> {
           for (final item in listaMateriales) {
             costoTotal += numVal(item, 'subtotal');
           }
+
+          // Cálculo en tiempo real de la pieza que se está capturando
+          final mpActual = materias.firstWhere((e) => e['id'] == mpId);
+          final esMaderaActual = txt(mpActual, 'categoria') == 'Madera';
+          final largoCorteIn = CalculosMadera.parsearFraccion(largoCorteCtrl.text);
+          final cantPiezas = CalculosMadera.parsearFraccion(cantCtrl.text);
+
+          double costoUnitarioCalculado = numVal(mpActual, 'costo_unitario');
+          double ptCorte = numVal(mpActual, 'pies_tablares_unidad');
+
+          if (esMaderaActual && largoCorteIn > 0) {
+            ptCorte = CalculosMadera.calcularPiesTablares(
+              gruesoIn: numVal(mpActual, 'grueso_in'),
+              anchoIn: numVal(mpActual, 'ancho_in'),
+              largoIn: largoCorteIn,
+            );
+            costoUnitarioCalculado = CalculosMadera.calcularCostoMadera(
+              piesTablares: ptCorte,
+              costoPorPieTablar: numVal(mpActual, 'costo_pie_tablar'),
+            );
+          }
+          final subtotalPreview = costoUnitarioCalculado * (cantPiezas > 0 ? cantPiezas : 0);
 
           return Padding(
             padding: EdgeInsets.only(
@@ -120,7 +141,7 @@ class _ModelosPageState extends State<ModelosPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    esEdicion ? 'Editar Modelo y Despiece' : 'Nuevo Modelo con Lista de Materiales',
+                    esEdicion ? 'Editar Modelo y Despiece' : 'Nuevo Modelo con Conversión de Cortes',
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   if (!esEdicion)
@@ -192,13 +213,13 @@ class _ModelosPageState extends State<ModelosPage> {
                       ),
                     ],
                   ),
-                  const Divider(height: 20, thickness: 1.5),
+                  const Divider(height: 18, thickness: 1.5),
                   const Text('AGREGAR MATERIALES POR SECCIÓN',
                       style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
                   DropdownButtonFormField<String>(
                     value: seccionActual,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Sección (Polín, Tabla, Barrote...)'),
+                    decoration: const InputDecoration(labelText: 'Sección'),
                     items: _seccionesDespiece.map((s) {
                       return DropdownMenuItem<String>(value: s, child: Text(s));
                     }).toList(),
@@ -207,61 +228,79 @@ class _ModelosPageState extends State<ModelosPage> {
                   DropdownButtonFormField<int>(
                     value: mpId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Material del Almacén'),
+                    decoration: const InputDecoration(labelText: 'Materia Prima'),
                     items: materias.map((m) {
+                      final esMad = txt(m, 'categoria') == 'Madera';
                       return DropdownMenuItem<int>(
                         value: m['id'] as int,
-                        child: Text(
-                            '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_unitario').toStringAsFixed(2)})'),
+                        child: Text(esMad
+                            ? '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_pie_tablar').toStringAsFixed(2)}/PT)'
+                            : '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_unitario').toStringAsFixed(4)}/pza)'),
                       );
                     }).toList(),
-                    onChanged: (v) => setStateSheet(() => mpId = v!),
+                    onChanged: (v) => setStateSheet(() {
+                      mpId = v!;
+                      largoCorteCtrl.clear();
+                    }),
                   ),
                   Row(
                     children: [
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: medidaCortaCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Medida corta / corte (Ej. 40" o 3.5x3.5x40")',
+                      if (esMaderaActual)
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: largoCorteCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Largo corte" (Ej. 5 o 40)',
+                              helperText: 'Vacío = pieza entera',
+                            ),
+                            onChanged: (_) => setStateSheet(() {}),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
+                      if (esMaderaActual) const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: cantCtrl,
-                          decoration: const InputDecoration(labelText: 'Cant. (ej. 3 o 1/2)'),
+                          decoration: InputDecoration(
+                            labelText: esMaderaActual ? 'Piezas' : 'Cant. (Ej. 15)',
+                          ),
+                          onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20), size: 34),
+                        icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20), size: 36),
                         tooltip: 'Agregar a la lista',
                         onPressed: () {
-                          final mp = materias.firstWhere((e) => e['id'] == mpId);
-                          final cant = CalculosMadera.parsearFraccion(cantCtrl.text);
-                          if (cant <= 0) return;
-                          final sub = cant * numVal(mp, 'costo_unitario');
-                          final corteTexto = medidaCortaCtrl.text.trim().isEmpty
-                              ? seccionActual
-                              : '$seccionActual | Corte: ${medidaCortaCtrl.text.trim()}';
+                          if (cantPiezas <= 0) return;
+                          final corteTexto = esMaderaActual && largoCorteIn > 0
+                              ? '$seccionActual | Corte: ${largoCorteCtrl.text.trim()}" (${ptCorte.toStringAsFixed(3)} PT c/u)'
+                              : '$seccionActual | \$${costoUnitarioCalculado.toStringAsFixed(4)} c/u';
 
                           setStateSheet(() {
                             listaMateriales.add({
-                              'materia_prima_id': mp['id'],
-                              'mp_codigo': txt(mp, 'codigo'),
-                              'mp_nombre': txt(mp, 'nombre'),
-                              'descripcion_pieza': txt(mp, 'nombre'),
-                              'cantidad': cant,
+                              'materia_prima_id': mpActual['id'],
+                              'mp_codigo': txt(mpActual, 'codigo'),
+                              'mp_nombre': txt(mpActual, 'nombre'),
+                              'descripcion_pieza': txt(mpActual, 'nombre'),
+                              'cantidad': cantPiezas,
                               'detalle_corte': corteTexto,
-                              'subtotal': sub,
+                              'subtotal': subtotalPreview,
                             });
-                            medidaCortaCtrl.clear();
+                            largoCorteCtrl.clear();
                           });
                         },
                       ),
                     ],
+                  ),
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.all(6),
+                    color: Colors.amber.shade50,
+                    child: Text(
+                      'Cálculo pieza: \$${costoUnitarioCalculado.toStringAsFixed(4)} c/u  ×  ${cantPiezas.toStringAsFixed(2)}  =  \$${subtotalPreview.toStringAsFixed(2)}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   if (listaMateriales.isEmpty)
@@ -272,7 +311,7 @@ class _ModelosPageState extends State<ModelosPage> {
                     )
                   else
                     Container(
-                      constraints: const BoxConstraints(maxHeight: 190),
+                      constraints: const BoxConstraints(maxHeight: 180),
                       decoration: BoxDecoration(
                         border: Border.all(color: Colors.grey.shade300),
                         borderRadius: BorderRadius.circular(8),
@@ -313,7 +352,7 @@ class _ModelosPageState extends State<ModelosPage> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Piezas en lista: ${listaMateriales.length}'),
+                        Text('Renglones: ${listaMateriales.length}'),
                         Text('COSTO TOTAL: \$${costoTotal.toStringAsFixed(2)}',
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold,
