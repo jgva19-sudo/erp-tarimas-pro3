@@ -40,7 +40,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
     });
   }
 
-  Future<void> _nuevaCotizacionDesdeCero() async {
+  Future<void> _abrirFormularioCotizacion({Map<String, dynamic>? cotExistente}) async {
     final db = await DBHelper.database;
     final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
 
@@ -52,20 +52,46 @@ class _CotizadorPageState extends State<CotizadorPage> {
       return;
     }
 
-    final clienteCtrl = TextEditingController();
-    final proyectoCtrl = TextEditingController();
-    String tipoProducto = _tiposProducto.first;
-    final largoGralCtrl = TextEditingController();
-    final anchoGralCtrl = TextEditingController();
+    final esEdicion = cotExistente != null;
+    Map<String, dynamic> datosInternos = {};
+    if (esEdicion && txt(cotExistente, 'tipo_producto').startsWith('{')) {
+      datosInternos = jsonDecode(txt(cotExistente, 'tipo_producto')) as Map<String, dynamic>;
+    }
+
+    final clienteCtrl = TextEditingController(
+        text: esEdicion ? txt(cotExistente, 'cliente_nombre') : '');
+    final proyectoCtrl = TextEditingController(
+        text: esEdicion ? txt(cotExistente, 'nombre_proyecto') : '');
+    String tipoProducto = datosInternos['tipo']?.toString() ??
+        (esEdicion && !txt(cotExistente, 'tipo_producto').startsWith('{')
+            ? txt(cotExistente, 'tipo_producto', def: _tiposProducto.first)
+            : _tiposProducto.first);
+    if (!_tiposProducto.contains(tipoProducto)) {
+      tipoProducto = _tiposProducto.first;
+    }
+
+    final largoGralCtrl = TextEditingController(
+        text: esEdicion ? numVal(cotExistente, 'largo_in').toString() : '');
+    final anchoGralCtrl = TextEditingController(
+        text: esEdicion ? numVal(cotExistente, 'ancho_in').toString() : '');
 
     int mpId = materias.first['id'] as int;
     final largoCorteCtrl = TextEditingController();
     final cantCtrl = TextEditingController(text: '1');
-    List<Map<String, dynamic>> materialesCot = [];
 
-    final transporteCtrl = TextEditingController(text: '0');
-    final certificacionCtrl = TextEditingController(text: '0');
-    final utilidadPctCtrl = TextEditingController(text: '30');
+    List<Map<String, dynamic>> materialesCot = [];
+    if (datosInternos['items'] is List) {
+      materialesCot = (datosInternos['items'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    }
+
+    final transporteCtrl = TextEditingController(
+        text: (datosInternos['transporte'] ?? 0).toString());
+    final certificacionCtrl = TextEditingController(
+        text: (datosInternos['certificacion'] ?? 0).toString());
+    final utilidadPctCtrl = TextEditingController(
+        text: (datosInternos['utilidad_pct'] ?? 30).toString());
 
     if (!mounted) return;
     await showModalBottomSheet(
@@ -73,13 +99,11 @@ class _CotizadorPageState extends State<CotizadorPage> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
-          // 1. Suma de materiales capturados
           double costoMateriales = 0;
           for (final it in materialesCot) {
             costoMateriales += numVal(it, 'subtotal');
           }
 
-          // 2. Vista previa del material que se está agregando
           final mpActual = materias.firstWhere((e) => e['id'] == mpId);
           final esMaderaActual = txt(mpActual, 'categoria') == 'Madera';
           final largoCorteIn = CalculosMadera.parsearFraccion(largoCorteCtrl.text);
@@ -101,7 +125,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
           }
           final subPreview = cUnitPreview * (cantPiezas > 0 ? cantPiezas : 0);
 
-          // 3. Gastos adicionales + Utilidad + Precio de Venta
           final gastoTransp = double.tryParse(transporteCtrl.text) ?? 0.0;
           final gastoCert = double.tryParse(certificacionCtrl.text) ?? 0.0;
           final costoBaseTotal = costoMateriales + gastoTransp + gastoCert;
@@ -122,8 +145,12 @@ class _CotizadorPageState extends State<CotizadorPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Cotización de Producto Desde Cero',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  Text(
+                    esEdicion
+                        ? 'Editar Cotización #${txt(cotExistente, 'folio')}'
+                        : 'Cotización de Producto Desde Cero',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
                   TextField(
                     controller: clienteCtrl,
                     decoration: const InputDecoration(labelText: 'Cliente / Prospecto'),
@@ -145,7 +172,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       Expanded(
                         child: TextField(
                           controller: proyectoCtrl,
-                          decoration: const InputDecoration(labelText: 'Nombre Proyecto'),
+                          decoration: const InputDecoration(labelText: 'Modelo / Nombre Proyecto'),
                         ),
                       ),
                     ],
@@ -168,7 +195,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     ],
                   ),
                   const Divider(height: 18, thickness: 1.5),
-                  const Text('1. MATERIALES NECESARIOS Y CONSUMOS',
+                  const Text('1. MATERIALES Y CONSUMOS INTERNOS',
                       style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
                   DropdownButtonFormField<int>(
                     value: mpId,
@@ -326,10 +353,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                           ? null
                           : () async {
                               if (clienteCtrl.text.trim().isEmpty) return;
-                              final folio = await DBHelper.generarFolioDiario('cotizaciones');
-                              final fecha = DateFormat('yyyy-MM-dd').format(DateTime.now());
-
-                              // Guardamos el desglose completo en JSON dentro de tipo_producto para no perder compatibilidad con la BD
                               final paqueteDatos = jsonEncode({
                                 'tipo': tipoProducto,
                                 'transporte': gastoTransp,
@@ -338,8 +361,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                 'items': materialesCot,
                               });
 
-                              await db.insert('cotizaciones', {
-                                'folio': folio,
+                              final datosGuardar = {
                                 'cliente_nombre': clienteCtrl.text.trim(),
                                 'modelo_id': 0,
                                 'nombre_proyecto': proyectoCtrl.text.trim().isEmpty
@@ -348,16 +370,32 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                 'tipo_producto': paqueteDatos,
                                 'largo_in': CalculosMadera.parsearFraccion(largoGralCtrl.text),
                                 'ancho_in': CalculosMadera.parsearFraccion(anchoGralCtrl.text),
-                                'fecha': fecha,
                                 'precio_sin_iva': imp['subtotal'],
                                 'iva': imp['iva'],
                                 'total_con_iva': imp['total'],
-                              });
+                              };
+
+                              if (esEdicion) {
+                                await db.update(
+                                  'cotizaciones',
+                                  datosGuardar,
+                                  where: 'id = ?',
+                                  whereArgs: [cotExistente['id']],
+                                );
+                              } else {
+                                final folio = await DBHelper.generarFolioDiario('cotizaciones');
+                                final fecha = DateFormat('yyyy-MM-dd').format(DateTime.now());
+                                await db.insert('cotizaciones', {
+                                  ...datosGuardar,
+                                  'folio': folio,
+                                  'fecha': fecha,
+                                });
+                              }
 
                               if (ctx.mounted) Navigator.pop(ctx);
                               _cargarCotizaciones();
                             },
-                      child: const Text('Guardar Cotización'),
+                      child: Text(esEdicion ? 'Actualizar Cotización' : 'Guardar Cotización'),
                     ),
                   ),
                 ],
@@ -371,35 +409,22 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
   Future<void> _verPdfCotizacion(Map<String, dynamic> cot) async {
     final rawTipo = txt(cot, 'tipo_producto');
-    List<Map<String, dynamic>> items = [];
     Map<String, dynamic> copiaCot = Map<String, dynamic>.from(cot);
 
     if (rawTipo.startsWith('{')) {
       final decoded = jsonDecode(rawTipo) as Map<String, dynamic>;
       copiaCot['tipo_producto'] = decoded['tipo'] ?? '';
-      copiaCot['transporte'] = decoded['transporte'] ?? 0.0;
-      copiaCot['certificacion'] = decoded['certificacion'] ?? 0.0;
-      final lista = decoded['items'] as List<dynamic>? ?? [];
-      items = lista.map((e) => Map<String, dynamic>.from(e)).toList();
-    } else {
-      final db = await DBHelper.database;
-      items = await db.rawQuery('''
-        SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre
-        FROM modelo_items mi
-        LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
-        WHERE mi.modelo_id = ?
-      ''', [cot['modelo_id']]);
     }
 
-    await GeneradorPdf.imprimirCotizacion(copiaCot, items);
+    await GeneradorPdf.imprimirCotizacion(copiaCot);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Cotizador Desde Cero')),
+      appBar: AppBar(title: const Text('Cotizador Técnico')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _nuevaCotizacionDesdeCero,
+        onPressed: () => _abrirFormularioCotizacion(),
         icon: const Icon(Icons.add),
         label: const Text('Cotización Nueva'),
       ),
@@ -423,11 +448,12 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
                             style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(
-                          '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Venta s/IVA: \$${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
+                          '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
                         ),
+                        onTap: () => _abrirFormularioCotizacion(cotExistente: c),
                         trailing: IconButton(
                           icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
-                          tooltip: 'Generar PDF',
+                          tooltip: 'PDF para Cliente',
                           onPressed: () => _verPdfCotizacion(c),
                         ),
                       ),
