@@ -88,7 +88,7 @@ class _ComprasPageState extends State<ComprasPage> {
   Future<void> _nuevaOrdenCompra() async {
     final db = await DBHelper.database;
     final proveedores = await db.query('proveedores', orderBy: 'nombre ASC');
-    final materias = await db.query('materia_prima', orderBy: 'nombre ASC');
+    final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
 
     if (proveedores.isEmpty || materias.isEmpty) {
       if (!mounted) return;
@@ -149,7 +149,7 @@ class _ComprasPageState extends State<ComprasPage> {
                     items: materias.map((m) {
                       return DropdownMenuItem<int>(
                         value: m['id'] as int,
-                        child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')} (${numVal(m, 'pies_tablares_unidad').toStringAsFixed(2)} PT)'),
+                        child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
                       );
                     }).toList(),
                     onChanged: (v) {
@@ -173,7 +173,7 @@ class _ComprasPageState extends State<ComprasPage> {
                         child: TextField(
                           controller: costoPtCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Costo x PT / Unit (\$)'),
+                          decoration: const InputDecoration(labelText: 'Costo x PT / Caja (\$)'),
                         ),
                       ),
                       IconButton(
@@ -185,8 +185,10 @@ class _ComprasPageState extends State<ComprasPage> {
                           if (cant <= 0) return;
 
                           final esMadera = txt(mp, 'categoria') == 'Madera';
-                          final ptUnidad = numVal(mp, 'pies_tablares_unidad');
-                          final cUnit = esMadera ? (ptUnidad * cPt) : cPt;
+                          final ptOPzas = numVal(mp, 'pies_tablares_unidad');
+                          final cUnit = esMadera
+                              ? (ptOPzas * cPt)
+                              : (ptOPzas > 0 ? (cPt / ptOPzas) : cPt);
                           final sub = cant * cUnit;
 
                           setStateSheet(() {
@@ -262,66 +264,200 @@ class _ComprasPageState extends State<ComprasPage> {
   Future<void> _recibirCompra(Map<String, dynamic> compra) async {
     final db = await DBHelper.database;
     final items = await db.rawQuery('''
-      SELECT ci.*, mp.nombre as mp_nombre, mp.stock
+      SELECT ci.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre, mp.stock
       FROM compra_items ci
       LEFT JOIN materia_prima mp ON ci.materia_prima_id = mp.id
       WHERE ci.compra_id = ?
     ''', [compra['id']]);
 
-    final extraCtrl = TextEditingController(text: '0');
+    final todasMaterias = await db.query('materia_prima', orderBy: 'codigo ASC');
+
+    // Controladores editables para cada renglón de la orden
+    final List<TextEditingController> cantRecibidaCtrls = items
+        .map((it) => TextEditingController(text: numVal(it, 'cantidad').toString()))
+        .toList();
+
+    // Lista para material adicional que haya llegado en el flete
+    List<Map<String, dynamic>> adicionales = [];
+    int mpExtraId = todasMaterias.isNotEmpty ? (todasMaterias.first['id'] as int) : 0;
+    final cantExtraCtrl = TextEditingController();
 
     if (!mounted) return;
-    await showDialog(
+    await showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Recibir Orden #${txt(compra, 'folio')}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Al confirmar se sumará la mercancía al almacén y se actualizará el costo de la materia prima.'),
-            const SizedBox(height: 8),
-            TextField(
-              controller: extraCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Piezas extra recibidas en el primer renglón (opcional)',
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateSheet) {
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Recepción Orden #${txt(compra, 'folio')}',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text('Escribe la cantidad real recibida por cada material (acepta fracciones):',
+                      style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  const Divider(),
+                  ...List.generate(items.length, (i) {
+                    final it = items[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
+                                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                                Text('Pedido: ${numVal(it, 'cantidad')} | Stock actual: ${numVal(it, 'stock').toStringAsFixed(2)}',
+                                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: cantRecibidaCtrls[i],
+                              decoration: const InputDecoration(
+                                labelText: 'Recibido',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const Divider(height: 20, thickness: 1.5),
+                  const Text('¿LLEGÓ MATERIAL ADICIONAL? (Opcional)',
+                      style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
+                  if (todasMaterias.isNotEmpty)
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: DropdownButtonFormField<int>(
+                            value: mpExtraId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'Material Adicional'),
+                            items: todasMaterias.map((m) {
+                              return DropdownMenuItem<int>(
+                                value: m['id'] as int,
+                                child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
+                              );
+                            }).toList(),
+                            onChanged: (v) => setStateSheet(() => mpExtraId = v!),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: cantExtraCtrl,
+                            decoration: const InputDecoration(labelText: 'Cant. Extra'),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20), size: 32),
+                          onPressed: () {
+                            final cantEx = CalculosMadera.parsearFraccion(cantExtraCtrl.text);
+                            if (cantEx <= 0) return;
+                            final mp = todasMaterias.firstWhere((e) => e['id'] == mpExtraId);
+                            setStateSheet(() {
+                              adicionales.add({
+                                'materia_prima_id': mp['id'],
+                                'mp_codigo': txt(mp, 'codigo'),
+                                'mp_nombre': txt(mp, 'nombre'),
+                                'stock': numVal(mp, 'stock'),
+                                'cantidad': cantEx,
+                              });
+                              cantExtraCtrl.clear();
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ...adicionales.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final ad = entry.value;
+                    return ListTile(
+                      dense: true,
+                      title: Text('+ ${numVal(ad, 'cantidad')}x ${txt(ad, 'mp_codigo')} ${txt(ad, 'mp_nombre')}'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.red, size: 18),
+                        onPressed: () => setStateSheet(() => adicionales.removeAt(idx)),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.check_circle),
+                      label: const Text('Confirmar Ingreso al Almacén'),
+                      onPressed: () async {
+                        bool huboExtra = adicionales.isNotEmpty;
+
+                        for (int i = 0; i < items.length; i++) {
+                          final it = items[i];
+                          final cantPedida = numVal(it, 'cantidad');
+                          final cantRecibida = CalculosMadera.parsearFraccion(cantRecibidaCtrls[i].text);
+                          if (cantRecibida != cantPedida) huboExtra = true;
+
+                          final nuevoStock = numVal(it, 'stock') + cantRecibida;
+                          await db.update(
+                            'materia_prima',
+                            {
+                              'stock': nuevoStock,
+                              'costo_pie_tablar': numVal(it, 'costo_pie_tablar'),
+                              'costo_unitario': numVal(it, 'costo_unitario'),
+                            },
+                            where: 'id = ?',
+                            whereArgs: [it['materia_prima_id']],
+                          );
+                        }
+
+                        for (final ad in adicionales) {
+                          final nuevoStockAd = numVal(ad, 'stock') + numVal(ad, 'cantidad');
+                          await db.update(
+                            'materia_prima',
+                            {'stock': nuevoStockAd},
+                            where: 'id = ?',
+                            whereArgs: [ad['materia_prima_id']],
+                          );
+                        }
+
+                        await db.update(
+                          'compras',
+                          {'estatus': huboExtra ? 'RECIBIDA (AJUSTADA)' : 'RECIBIDA'},
+                          where: 'id = ?',
+                          whereArgs: [compra['id']],
+                        );
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Mercancía ingresada al almacén.')),
+                          );
+                        }
+                        _cargarCompras();
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          ElevatedButton(
-            onPressed: () async {
-              final extra = CalculosMadera.parsearFraccion(extraCtrl.text);
-              for (int i = 0; i < items.length; i++) {
-                final it = items[i];
-                final cantRecibida = numVal(it, 'cantidad') + (i == 0 ? extra : 0.0);
-                final nuevoStock = numVal(it, 'stock') + cantRecibida;
-
-                await db.update(
-                  'materia_prima',
-                  {
-                    'stock': nuevoStock,
-                    'costo_pie_tablar': numVal(it, 'costo_pie_tablar'),
-                    'costo_unitario': numVal(it, 'costo_unitario'),
-                  },
-                  where: 'id = ?',
-                  whereArgs: [it['materia_prima_id']],
-                );
-              }
-              await db.update(
-                'compras',
-                {'estatus': extra > 0 ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA'},
-                where: 'id = ?',
-                whereArgs: [compra['id']],
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-              _cargarCompras();
-            },
-            child: const Text('Confirmar Ingreso'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
