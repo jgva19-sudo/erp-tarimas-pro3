@@ -4,23 +4,23 @@ import 'package:printing/printing.dart';
 import '../db/db_helper.dart';
 
 class GeneradorPdf {
-  /// 1. PDF de Cotización con despiece técnico
+  /// 1. PDF de Cotización para Cliente (Solo Modelo/Producto y Costo Unitario + IVA)
   static Future<void> imprimirCotizacion(
-    Map<String, dynamic> cot,
-    List<Map<String, dynamic>> items,
-  ) async {
+    Map<String, dynamic> cot, [
+    List<Map<String, dynamic>> items = const [],
+  ]) async {
     final empresa = await DBHelper.obtenerNombreNegocio();
     final pdf = pw.Document();
 
-    final filas = items.map((it) {
-      return <String>[
-        txt(it, 'mp_codigo', def: '-'),
-        txt(it, 'mp_nombre', def: txt(it, 'descripcion_pieza')),
-        txt(it, 'detalle_corte'),
-        numVal(it, 'cantidad').toStringAsFixed(3),
-        '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-      ];
-    }).toList();
+    final filasCliente = <List<String>>[
+      <String>[
+        '${txt(cot, 'nombre_proyecto')} (${txt(cot, 'tipo_producto')})',
+        '${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}"',
+        '\$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)}',
+        '\$${numVal(cot, 'iva').toStringAsFixed(2)}',
+        '\$${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
+      ],
+    ];
 
     pdf.addPage(
       pw.MultiPage(
@@ -38,22 +38,23 @@ class GeneradorPdf {
             ],
           ),
           pw.Divider(),
-          pw.Text('Cliente / Prospecto: ${txt(cot, 'cliente_nombre')}'),
-          pw.Text(
-              'Proyecto: ${txt(cot, 'nombre_proyecto')} (${txt(cot, 'tipo_producto')})'),
-          pw.Text(
-              'Dimensiones: ${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}" | Fecha: ${txt(cot, 'fecha')}'),
-          pw.SizedBox(height: 12),
-          pw.Text('DESPIECE TÉCNICO DE MATERIALES',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 6),
+          pw.Text('Cliente / Prospecto: ${txt(cot, 'cliente_nombre')}',
+              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Fecha: ${txt(cot, 'fecha')}'),
+          pw.SizedBox(height: 16),
           pw.TableHelper.fromTextArray(
-            headers: ['Código', 'Material', 'Detalle Corte', 'Cant.', 'Importe'],
-            data: filas,
+            headers: [
+              'Modelo / Descripción',
+              'Medidas',
+              'Precio Unitario',
+              'IVA (16%)',
+              'Total c/IVA',
+            ],
+            data: filasCliente,
             headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             cellAlignment: pw.Alignment.centerLeft,
           ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 18),
           pw.Align(
             alignment: pw.Alignment.centerRight,
             child: pw.Column(
@@ -67,7 +68,7 @@ class GeneradorPdf {
                 pw.Text(
                   'TOTAL UNITARIO CON IVA: \$${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
                   style: pw.TextStyle(
-                      fontSize: 13, fontWeight: pw.FontWeight.bold),
+                      fontSize: 14, fontWeight: pw.FontWeight.bold),
                 ),
               ],
             ),
@@ -78,6 +79,7 @@ class GeneradorPdf {
 
     await Printing.layoutPdf(onLayout: (format) async => pdf.save());
   }
+
 
   /// 2. PDF de Orden de Compra de Materia Prima
   static Future<void> imprimirOrdenCompra(
