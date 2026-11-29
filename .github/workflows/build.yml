@@ -22,11 +22,23 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Crear estructura Android y corregir repositorios Kotlin
+      - name: Crear estructura Android y corregir SDK/Kotlin
         run: |
           flutter create . --platforms=android --project-name erp_tarimas_pro
           rm -rf test
           sed -i 's/gradlePluginPortal()/google()\n        mavenCentral()\n        gradlePluginPortal()/g' android/settings.gradle.kts
+          cat << 'EOF' >> android/build.gradle.kts
+
+          subprojects {
+              afterEvaluate {
+                  if (extensions.findByName("android") != null) {
+                      extensions.configure<com.android.build.gradle.BaseExtension>("android") {
+                          compileSdkVersion(36)
+                      }
+                  }
+              }
+          }
+          EOF
 
       - name: Generar firma constante para actualizaciones
         run: |
