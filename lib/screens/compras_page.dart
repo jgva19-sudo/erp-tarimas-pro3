@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/whatsapp_helper.dart';
 import 'catalogos_page.dart';
 
 class ComprasPage extends StatefulWidget {
@@ -227,6 +228,8 @@ class _ComprasPageState extends State<ComprasPage> {
                                   await DBHelper.generarFolioDiario('compras');
                               final fecha = DateFormat('yyyy-MM-dd')
                                   .format(DateTime.now());
+                              final provSel = proveedores
+                                  .firstWhere((e) => e['id'] == provId);
                               final dirigidoTxt = dirigidoACtrl.text.trim();
                               final estatusGuardar = dirigidoTxt.isNotEmpty
                                   ? 'PENDIENTE||$dirigidoTxt'
@@ -242,6 +245,7 @@ class _ComprasPageState extends State<ComprasPage> {
                                 'total': imp['total'],
                               });
 
+                              final List<String> lineasMsg = [];
                               for (final it in carrito) {
                                 await db.insert('compra_items', {
                                   'compra_id': compraId,
@@ -251,10 +255,25 @@ class _ComprasPageState extends State<ComprasPage> {
                                   'costo_unitario': it['costo_unitario'],
                                   'subtotal': it['subtotal'],
                                 });
+                                lineasMsg.add(
+                                    '• ${numVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')} (\$${numVal(it, 'subtotal').toStringAsFixed(2)})');
                               }
 
                               if (ctx.mounted) Navigator.pop(ctx);
                               _cargarCompras();
+
+                              if (mounted) {
+                                await WhatsAppHelper.enviarReporte(
+                                  context,
+                                  '🛒 *ORDEN DE COMPRA GENERADA*\n'
+                                  'Folio: *#$folio*\n'
+                                  'Proveedor: ${txt(provSel, 'nombre')}\n'
+                                  '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
+                                  'Fecha: $fecha\n\n'
+                                  '*Materiales:*\n${lineasMsg.join('\n')}\n\n'
+                                  'Total c/IVA: *\$${imp['total']!.toStringAsFixed(2)}*',
+                                );
+                              }
                             },
                       child: const Text('Generar Orden de Compra'),
                     ),
@@ -521,6 +540,8 @@ class _ComprasPageState extends State<ComprasPage> {
                         );
 
                         if (ctx.mounted) Navigator.pop(ctx);
+                        _cargarCompras();
+
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -529,8 +550,16 @@ class _ComprasPageState extends State<ComprasPage> {
                               ),
                             ),
                           );
+
+                          await WhatsAppHelper.enviarReporte(
+                            context,
+                            '📥 *MATERIA PRIMA RECIBIDA EN ALMACÉN*\n'
+                            'Orden: *#${txt(compra, 'folio')}*\n'
+                            'Proveedor: ${txt(compra, 'proveedor_nombre')}\n'
+                            'Estatus: $baseEst\n'
+                            'Total Final c/IVA: *\$${impFinal['total']!.toStringAsFixed(2)}*',
+                          );
                         }
-                        _cargarCompras();
                       },
                     ),
                   ),
