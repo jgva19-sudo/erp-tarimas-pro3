@@ -178,7 +178,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final precioFinalCtrl = TextEditingController(
       text: esEdicion ? numVal(cotExistente, 'precio_sin_iva').toStringAsFixed(2) : '0.00',
     );
-
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -229,6 +228,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
               ? (montoUtilidadReal / costoBaseTotal) * 100
               : 0.0;
           final imp = CalculosMadera.calcularImpuestos(precioElegidoSinIva);
+
           return Padding(
             padding: EdgeInsets.only(
               left: 16,
@@ -452,8 +452,11 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             precioManualActivo = false;
                             precioFinalCtrl.text = precioSistemaSinIva.toStringAsFixed(2);
                           }),
-                          child: const Text('Usar Sistema\n(\$${precioSistemaSinIva.toStringAsFixed(2)})',
-                              textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
+                          child: Text(
+                            'Usar Sistema\n(\$${precioSistemaSinIva.toStringAsFixed(2)})',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                         ),
                       ],
                     ],
@@ -591,41 +594,45 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
                     if (tipoMostrar.startsWith('{')) {
                       final dec = jsonDecode(tipoMostrar) as Map<String, dynamic>;
-tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
-yaAprobada = dec['aprobada'] == true;
-codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
-}
-return Card(
-margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-child: ListTile(
-title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
-style: const TextStyle(fontWeight: FontWeight.bold)),
-subtitle: Text(
-'${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: $${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: $${numVal(c, 'total_con_iva').toStringAsFixed(2)}'
-'${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
-),
-onTap: () => _abrirFormularioCotizacion(cotExistente: c),
-trailing: Row(
-mainAxisSize: MainAxisSize.min,
-children: [
-if (!yaAprobada)
-IconButton(
-icon: const Icon(Icons.playlist_add_check_circle,
-color: Color(0xFF1B5E20)),
-tooltip: 'Aprobar y Pasar a Modelos',
-onPressed: () => _aprobarYCrearModelo(c),
-),
-IconButton(
-icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
-tooltip: 'PDF para Cliente',
-onPressed: () => _verPdfCotizacion(c),
-),
-],
-),
-),
-);
-},
-),
-);
-}
+                      tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
+                      yaAprobada = dec['aprobada'] == true;
+                      codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
+                    }
+
+                    final pSinIvaTxt = numVal(c, 'precio_sin_iva').toStringAsFixed(2);
+                    final totalIvaTxt = numVal(c, 'total_con_iva').toStringAsFixed(2);
+
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      child: ListTile(
+                        title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(
+                          '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$$pSinIvaTxt | Total c/IVA: \$$totalIvaTxt'
+                          '${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
+                        ),
+                        onTap: () => _abrirFormularioCotizacion(cotExistente: c),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!yaAprobada)
+                              IconButton(
+                                icon: const Icon(Icons.playlist_add_check_circle,
+                                    color: Color(0xFF1B5E20)),
+                                tooltip: 'Aprobar y Pasar a Modelos',
+                                onPressed: () => _aprobarYCrearModelo(c),
+                              ),
+                            IconButton(
+                              icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
+                              tooltip: 'PDF para Cliente',
+                              onPressed: () => _verPdfCotizacion(c),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
 }
