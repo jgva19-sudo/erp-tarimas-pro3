@@ -2,8 +2,30 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../db/db_helper.dart';
+import 'calculos_madera.dart';
 
 class GeneradorPdf {
+  static double calcularConsumoRealUnitario(Map<String, dynamic> item) {
+    final cantPiezas = numVal(item, 'cantidad');
+    final esMadera = txt(item, 'categoria') == 'Madera';
+    if (!esMadera) return cantPiezas;
+
+    final detalle = txt(item, 'detalle_corte');
+    final matchCorte = RegExp(r'Corte:\s*([0-9./\s]+)"').firstMatch(detalle);
+    double largoUsar = numVal(item, 'largo_in');
+    if (matchCorte != null) {
+      final parsed = CalculosMadera.parsearFraccion(matchCorte.group(1) ?? '');
+      if (parsed > 0) largoUsar = parsed;
+    }
+
+    final ptPorPieza = CalculosMadera.calcularPiesTablares(
+      gruesoIn: numVal(item, 'grueso_in'),
+      anchoIn: numVal(item, 'ancho_in'),
+      largoIn: largoUsar,
+    );
+    return ptPorPieza * cantPiezas;
+  }
+
   static pw.Widget _encabezadoEjecutivo({
     required String empresa,
     required String rfc,
@@ -188,14 +210,23 @@ class GeneradorPdf {
     final cantLote = numVal(orden, 'cantidad');
     final notas = txt(orden, 'notas');
 
+    double granTotalPT = 0.0;
     final filasMat = despiece.map((d) {
-      final cantUnit = numVal(d, 'cantidad');
+      final esMadera = txt(d, 'categoria') == 'Madera';
+      final cantPiezasUnit = numVal(d, 'cantidad');
+      final consumoRealUnit = calcularConsumoRealUnitario(d);
+      final totalAlmacenLote = consumoRealUnit * cantLote;
+      final totalPiezasLote = cantPiezasUnit * cantLote;
+      if (esMadera) granTotalPT += totalAlmacenLote;
+
       return <String>[
         txt(d, 'mp_codigo', def: '-'),
         txt(d, 'mp_nombre', def: txt(d, 'descripcion_pieza')),
         txt(d, 'detalle_corte'),
-        cantUnit.toStringAsFixed(2),
-        (cantUnit * cantLote).toStringAsFixed(2),
+        '${totalPiezasLote.toStringAsFixed(0)} pzas',
+        esMadera
+            ? '${totalAlmacenLote.toStringAsFixed(2)} PT'
+            : '${totalAlmacenLote.toStringAsFixed(2)} ${txt(d, 'unidad', def: 'pzas')}',
       ];
     }).toList();
 
@@ -218,13 +249,21 @@ class GeneradorPdf {
           if (notas.isNotEmpty) pw.Text('Notas: $notas', style: const pw.TextStyle(fontSize: 9.5)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['CÓDIGO', 'MATERIAL', 'SECCIÓN / CORTE', 'X TARIMA', 'TOTAL LOTE'],
+            headers: ['CÓDIGO', 'MATERIAL', 'SECCIÓN / CORTE', 'PIEZAS LOTE', 'TOTAL ALMACÉN (PT)'],
             data: filasMat,
             headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
-          pw.SizedBox(height: 30),
+          pw.SizedBox(height: 12),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'TOTAL MADERA A DESCONTAR DE ALMACÉN: ${granTotalPT.toStringAsFixed(2)} PT',
+              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: colorPrimario),
+            ),
+          ),
+          pw.SizedBox(height: 28),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
             children: [
