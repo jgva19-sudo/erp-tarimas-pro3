@@ -16,13 +16,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
   List<Map<String, dynamic>> _cotizaciones = [];
   bool _cargando = true;
 
-  static const List<String> _tiposProducto = [
-    'Tarima Tacón',
-    'Tarima Barrote Liso',
-    'Tarima Barrote Resaque',
-    'Huacal',
-    'Tarima Reciclada',
-    'Embalaje Especial',
+  static const List<Map<String, String>> _tiposProducto = [
+    {'nombre': 'Tarima Tacón', 'prefijo': 'TT'},
+    {'nombre': 'Tarima Barrote Liso', 'prefijo': 'TBARLI'},
+    {'nombre': 'Tarima Barrote Resaque', 'prefijo': 'TBARRE'},
+    {'nombre': 'Huacal', 'prefijo': 'THUA'},
+    {'nombre': 'Tarima Reciclada', 'prefijo': 'TREC'},
+    {'nombre': 'Embalaje Especial', 'prefijo': 'TEMB'},
   ];
 
   @override
@@ -40,6 +40,86 @@ class _CotizadorPageState extends State<CotizadorPage> {
     });
   }
 
+  Future<void> _aprobarYCrearModelo(Map<String, dynamic> cot) async {
+    final rawTipo = txt(cot, 'tipo_producto');
+    if (!rawTipo.startsWith('{')) return;
+
+    final decoded = jsonDecode(rawTipo) as Map<String, dynamic>;
+    final tipoNombre = decoded['tipo']?.toString() ?? 'Tarima Tacón';
+    final infoTipo = _tiposProducto.firstWhere(
+      (e) => e['nombre'] == tipoNombre,
+      orElse: () => _tiposProducto.first,
+    );
+
+    final nuevoCodigo = await DBHelper.generarCodigoAscendente(
+      tabla: 'modelos',
+      prefijo: infoTipo['prefijo']!,
+      inicio: 1000001,
+    );
+
+    final listaItems = (decoded['items'] as List<dynamic>? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+
+    double costoMatTotal = 0.0;
+    for (final it in listaItems) {
+      costoMatTotal += numVal(it, 'subtotal');
+    }
+
+    final db = await DBHelper.database;
+
+    final modeloId = await db.insert('modelos', {
+      'codigo': nuevoCodigo,
+      'nombre': txt(cot, 'nombre_proyecto'),
+      'tipo': tipoNombre,
+      'largo_in': numVal(cot, 'largo_in'),
+      'ancho_in': numVal(cot, 'ancho_in'),
+      'costo_total': costoMatTotal,
+      'precio_sugerido': numVal(cot, 'precio_sin_iva'),
+    });
+
+    for (final it in listaItems) {
+      int mpId = (it['materia_prima_id'] as num?)?.toInt() ?? 0;
+      if (mpId == 0 && txt(it, 'mp_codigo').isNotEmpty) {
+        final buscarMp = await db.query(
+          'materia_prima',
+          where: 'codigo = ?',
+          whereArgs: [txt(it, 'mp_codigo')],
+        );
+        if (buscarMp.isNotEmpty) {
+          mpId = (buscarMp.first['id'] as num).toInt();
+        }
+      }
+
+      await db.insert('modelo_items', {
+        'modelo_id': modeloId,
+        'materia_prima_id': mpId,
+        'descripcion_pieza': txt(it, 'mp_nombre', def: txt(it, 'descripcion_pieza')),
+        'cantidad': numVal(it, 'cantidad'),
+        'detalle_corte': txt(it, 'detalle_corte'),
+        'subtotal': numVal(it, 'subtotal'),
+      });
+    }
+
+    decoded['aprobada'] = true;
+    decoded['modelo_codigo'] = nuevoCodigo;
+    await db.update(
+      'cotizaciones',
+      {'tipo_producto': jsonEncode(decoded)},
+      where: 'id = ?',
+      whereArgs: [cot['id']],
+    );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('¡Aprobada! Modelo agregado a producción como $nuevoCodigo'),
+          backgroundColor: const Color(0xFF1B5E20),
+        ),
+      );
+    }
+    _cargarCotizaciones();
+  }
   Future<void> _abrirFormularioCotizacion({Map<String, dynamic>? cotExistente}) async {
     final db = await DBHelper.database;
     final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
@@ -58,18 +138,16 @@ class _CotizadorPageState extends State<CotizadorPage> {
       datosInternos = jsonDecode(txt(cotExistente, 'tipo_producto')) as Map<String, dynamic>;
     }
 
+    final nombresTipos = _tiposProducto.map((e) => e['nombre']!).toList();
+    String tipoProducto = datosInternos['tipo']?.toString() ?? nombresTipos.first;
+    if (!nombresTipos.contains(tipoProducto)) {
+      tipoProducto = nombresTipos.first;
+    }
+
     final clienteCtrl = TextEditingController(
         text: esEdicion ? txt(cotExistente, 'cliente_nombre') : '');
     final proyectoCtrl = TextEditingController(
         text: esEdicion ? txt(cotExistente, 'nombre_proyecto') : '');
-    String tipoProducto = datosInternos['tipo']?.toString() ??
-        (esEdicion && !txt(cotExistente, 'tipo_producto').startsWith('{')
-            ? txt(cotExistente, 'tipo_producto', def: _tiposProducto.first)
-            : _tiposProducto.first);
-    if (!_tiposProducto.contains(tipoProducto)) {
-      tipoProducto = _tiposProducto.first;
-    }
-
     final largoGralCtrl = TextEditingController(
         text: esEdicion ? numVal(cotExistente, 'largo_in').toString() : '');
     final anchoGralCtrl = TextEditingController(
@@ -165,7 +243,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                           value: tipoProducto,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Tipo Producto'),
-                          items: _tiposProducto.map((t) {
+                          items: nombresTipos.map((t) {
                             return DropdownMenuItem<String>(value: t, child: Text(t));
                           }).toList(),
                           onChanged: (v) => setStateSheet(() => tipoProducto = v!),
@@ -201,7 +279,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     controller: condicionesPagoCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Condiciones / Plazo de Pago',
-                      helperText: 'Ej. Crédito 15 días, Crédito 30 días, Contado, 50% anticipo...',
+                      helperText: 'Ej. Crédito 15 días, Crédito 30 días, Contado...',
                     ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
@@ -258,6 +336,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
                           setStateSheet(() {
                             materialesCot.add({
+                              'materia_prima_id': mpActual['id'],
                               'mp_codigo': txt(mpActual, 'codigo'),
                               'mp_nombre': txt(mpActual, 'nombre'),
                               'descripcion_pieza': txt(mpActual, 'nombre'),
@@ -369,6 +448,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                 'transporte': gastoTransp,
                                 'certificacion': gastoCert,
                                 'utilidad_pct': utilidadPct,
+                                'aprobada': datosInternos['aprobada'] ?? false,
+                                'modelo_codigo': datosInternos['modelo_codigo'] ?? '',
                                 'items': materialesCot,
                               });
 
@@ -450,28 +531,47 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   itemBuilder: (ctx, i) {
                     final c = _cotizaciones[i];
                     String tipoMostrar = txt(c, 'tipo_producto');
+                    bool yaAprobada = false;
+                    String codigoAsignado = '';
+
                     if (tipoMostrar.startsWith('{')) {
                       final dec = jsonDecode(tipoMostrar) as Map<String, dynamic>;
                       tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
+                      yaAprobada = dec['aprobada'] == true;
+                      codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
                     }
+
                     return Card(
                       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       child: ListTile(
                         title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
                             style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(
-                          '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
+                          '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(c, 'total_con_iva').toStringAsFixed(2)}'
+                          '${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
                         ),
                         onTap: () => _abrirFormularioCotizacion(cotExistente: c),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
-                          tooltip: 'PDF para Cliente',
-                          onPressed: () => _verPdfCotizacion(c),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!yaAprobada)
+                              IconButton(
+                                icon: const Icon(Icons.playlist_add_check_circle,
+                                    color: Color(0xFF1B5E20)),
+                                tooltip: 'Aprobar y Pasar a Modelos',
+                                onPressed: () => _aprobarYCrearModelo(c),
+                              ),
+                            IconButton(
+                              icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
+                              tooltip: 'PDF para Cliente',
+                              onPressed: () => _verPdfCotizacion(c),
+                            ),
+                          ],
                         ),
-                      ),
-                    );
-                  },
-                ),
-    );
-  }
+),
+);
+},
+),
+);
+}
 }
