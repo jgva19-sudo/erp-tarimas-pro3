@@ -444,6 +444,7 @@ class GeneradorPdf {
     final subtotal = numVal(compra, 'subtotal');
     final iva = numVal(compra, 'iva');
     final total = numVal(compra, 'total');
+    final dirigidoA = txt(compra, 'dirigido_a');
 
     pdf.addPage(
       pw.MultiPage(
@@ -471,28 +472,42 @@ class GeneradorPdf {
             ),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'PROVEEDOR ASIGNADO:',
-                      style: pw.TextStyle(
-                        fontSize: 8,
-                        fontWeight: pw.FontWeight.bold,
-                        color: colorTextoGris,
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'PROVEEDOR ASIGNADO:',
+                        style: pw.TextStyle(
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
+                          color: colorTextoGris,
+                        ),
                       ),
-                    ),
-                    pw.SizedBox(height: 2),
-                    pw.Text(
-                      txt(compra, 'proveedor_nombre').toUpperCase(),
-                      style: pw.TextStyle(
-                        fontSize: 13,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.black,
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        txt(compra, 'proveedor_nombre').toUpperCase(),
+                        style: pw.TextStyle(
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.black,
+                        ),
                       ),
-                    ),
-                  ],
+                      if (dirigidoA.isNotEmpty) ...[
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          'DIRIGIDO A: $dirigidoA',
+                          style: pw.TextStyle(
+                            fontSize: 10,
+                            fontWeight: pw.FontWeight.bold,
+                            color: colorPrimario,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -666,7 +681,8 @@ class GeneradorPdf {
                   pw.SizedBox(height: 4),
                   pw.Text('Recibe / Acuse Proveedor',
                       style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                  pw.Text(txt(compra, 'proveedor_nombre'), style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text(dirigidoA.isNotEmpty ? dirigidoA : txt(compra, 'proveedor_nombre'),
+                      style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
             ],
