@@ -146,6 +146,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
     final clienteCtrl = TextEditingController(
         text: esEdicion ? txt(cotExistente, 'cliente_nombre') : '');
+    final dirigidoACtrl = TextEditingController(
+        text: datosInternos['dirigido_a']?.toString() ?? '');
     final proyectoCtrl = TextEditingController(
         text: esEdicion ? txt(cotExistente, 'nombre_proyecto') : '');
     final largoGralCtrl = TextEditingController(
@@ -249,7 +251,14 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   ),
                   TextField(
                     controller: clienteCtrl,
-                    decoration: const InputDecoration(labelText: 'Cliente / Prospecto'),
+                    decoration: const InputDecoration(labelText: 'Empresa / Cliente'),
+                  ),
+                  TextField(
+                    controller: dirigidoACtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Dirigido a (Nombre / Puesto)',
+                      helperText: 'Ej. Ing. Juan Pérez - Gerente de Compras',
+                    ),
                   ),
                   Row(
                     children: [
@@ -501,6 +510,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                               if (clienteCtrl.text.trim().isEmpty) return;
                               final paqueteDatos = jsonEncode({
                                 'tipo': tipoProducto,
+                                'dirigido_a': dirigidoACtrl.text.trim(),
                                 'condiciones_pago': condicionesPagoCtrl.text.trim(),
                                 'transporte': gastoTransp,
                                 'certificacion': gastoCert,
@@ -564,6 +574,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
     if (rawTipo.startsWith('{')) {
       final decoded = jsonDecode(rawTipo) as Map<String, dynamic>;
       copiaCot['tipo_producto'] = decoded['tipo'] ?? '';
+      copiaCot['dirigido_a'] = decoded['dirigido_a'] ?? '';
       copiaCot['condiciones_pago'] = decoded['condiciones_pago'] ?? '';
     }
 
@@ -589,12 +600,14 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   itemBuilder: (ctx, i) {
                     final c = _cotizaciones[i];
                     String tipoMostrar = txt(c, 'tipo_producto');
+                    String dirigidoMostrar = '';
                     bool yaAprobada = false;
                     String codigoAsignado = '';
 
                     if (tipoMostrar.startsWith('{')) {
                       final dec = jsonDecode(tipoMostrar) as Map<String, dynamic>;
                       tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
+                      dirigidoMostrar = dec['dirigido_a']?.toString() ?? '';
                       yaAprobada = dec['aprobada'] == true;
                       codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
                     }
@@ -608,6 +621,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
                             style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(
+                          '${dirigidoMostrar.isNotEmpty ? 'Atención: $dirigidoMostrar\n' : ''}'
                           '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$$pSinIvaTxt | Total c/IVA: \$$totalIvaTxt'
                           '${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
                         ),
