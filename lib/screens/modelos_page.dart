@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
+import '../utils/generador_pdf.dart';
 import '../utils/whatsapp_helper.dart';
 
 class ModelosPage extends StatefulWidget {
@@ -54,7 +55,8 @@ class _ModelosPageState extends State<ModelosPage>
     final db = await DBHelper.database;
     final mods = await db.query('modelos', orderBy: 'codigo ASC');
     final ofs = await db.rawQuery('''
-      SELECT ofab.*, m.codigo as mod_codigo, m.nombre as mod_nombre
+      SELECT ofab.*, m.codigo as mod_codigo, m.nombre as mod_nombre,
+             m.largo_in, m.ancho_in
       FROM ordenes_fabricacion ofab
       LEFT JOIN modelos m ON ofab.modelo_id = m.id
       ORDER BY ofab.id DESC
@@ -66,7 +68,18 @@ class _ModelosPageState extends State<ModelosPage>
     });
   }
 
-  /// Verifica si hay materia prima suficiente en almacén para fabricar [cantidad] piezas del [modeloId]
+  Future<void> _verPdfOrdenFabricacion(Map<String, dynamic> ofab) async {
+    final db = await DBHelper.database;
+    final despiece = await db.rawQuery('''
+      SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre
+      FROM modelo_items mi
+      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
+      WHERE mi.modelo_id = ?
+    ''', [ofab['modelo_id']]);
+
+    await GeneradorPdf.imprimirOrdenFabricacion(ofab, despiece);
+  }
+
   Future<List<String>> _verificarFaltantesMateriaPrima(
       int modeloId, double cantidad) async {
     final db = await DBHelper.database;
@@ -186,7 +199,6 @@ class _ModelosPageState extends State<ModelosPage>
                   final c = double.tryParse(cantCtrl.text) ?? 0.0;
                   if (c <= 0) return;
 
-                  // Bloquea la orden si falta materia prima en almacén
                   final faltantes =
                       await _verificarFaltantesMateriaPrima(modeloId, c);
                   if (faltantes.isNotEmpty) {
@@ -247,7 +259,6 @@ class _ModelosPageState extends State<ModelosPage>
     final cantProd = numVal(orden, 'cantidad');
     final modeloId = (orden['modelo_id'] as num).toInt();
 
-    // Verifica nuevamente antes de descontar materia prima
     final faltantes =
         await _verificarFaltantesMateriaPrima(modeloId, cantProd);
     if (faltantes.isNotEmpty) {
@@ -307,7 +318,7 @@ class _ModelosPageState extends State<ModelosPage>
 
       await WhatsAppHelper.enviarReporte(
         context,
-        '✅ *PRODUCCIÓN TERMINADA*\n'
+        '✅ *OF TERMINADA E INGRESADA A INVENTARIO*\n'
         'Orden: *${txt(orden, 'folio')}*\n'
         'Modelo: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}\n'
         'Producido: ${cantProd.toStringAsFixed(0)} pzas listas en Producto Terminado\n'
@@ -821,33 +832,57 @@ class _ModelosPageState extends State<ModelosPage>
                           return Card(
                             margin: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
-                            child: ListTile(
-                              title: Text(
-                                '${txt(ofab, 'folio')} | ${txt(ofab, 'mod_codigo')} - ${txt(ofab, 'mod_nombre')}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: Text(
-                                'Cantidad: ${numVal(ofab, 'cantidad').toStringAsFixed(0)} pzas | Fecha: ${txt(ofab, 'fecha')}\n'
-                                'Estatus: ${txt(ofab, 'estatus')}${notasTxt.isNotEmpty ? ' | $notasTxt' : ''}',
-                              ),
-                              trailing: enProceso
-                                  ? IconButton(
-                                      icon: const Icon(Icons.check_circle,
-                                          color: Color(0xFF1B5E20), size: 30),
-                                      tooltip:
-                                          'Terminar Producción (Descontar MP y Sumar Terminado)',
-                                      onPressed: () =>
-                                          _completarOrdenFabricacion(ofab),
-                                    )
-                                  : const Icon(Icons.verified,
-                                      color: Colors.green),
-                            ),
-                          );
-                        },
-                      ),
-              ],
-            ),
-    );
-  }
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${txt(ofab, 'folio')} | ${txt(ofab, 'mod_codigo')} - ${txt(ofab, 'mod_nombre')}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.picture_as_pdf,
+                                            color: Colors.red),
+                                        tooltip: 'Imprimir PDF Desglose OF',
+                                        onPressed: () =>
+                                            _verPdfOrdenFabricacion(ofab),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    'Cantidad: ${numVal(ofab, 'cantidad').toStringAsFixed(0)} pzas | Fecha: ${txt(ofab, 'fecha')} | Estatus: ${txt(ofab, 'estatus')}'
+                                    '${notasTxt.isNotEmpty ? '\nNotas: $notasTxt' : ''}',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  if (enProceso) ...[
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+icon: const Icon(Icons.check_circle),
+label: const Text('OF Terminada'),
+onPressed: () =>
+_completarOrdenFabricacion(ofab),
+),
+),
+],
+],
+),
+),
+);
+},
+),
+],
+),
+);
+}
 }
