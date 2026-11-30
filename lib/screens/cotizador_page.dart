@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/whatsapp_helper.dart';
 
 class CotizadorPage extends StatefulWidget {
   const CotizadorPage({super.key});
@@ -76,6 +77,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       'ancho_in': numVal(cot, 'ancho_in'),
       'costo_total': costoMatTotal,
       'precio_sugerido': numVal(cot, 'precio_sin_iva'),
+      'stock_terminado': 0.0,
     });
 
     for (final it in listaItems) {
@@ -94,7 +96,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
       await db.insert('modelo_items', {
         'modelo_id': modeloId,
         'materia_prima_id': mpId,
-        'descripcion_pieza': txt(it, 'mp_nombre', def: txt(it, 'descripcion_pieza')),
+        'descripcion_pieza':
+            txt(it, 'mp_nombre', def: txt(it, 'descripcion_pieza')),
         'cantidad': numVal(it, 'cantidad'),
         'detalle_corte': txt(it, 'detalle_corte'),
         'subtotal': numVal(it, 'subtotal'),
@@ -110,24 +113,37 @@ class _CotizadorPageState extends State<CotizadorPage> {
       whereArgs: [cot['id']],
     );
 
+    _cargarCotizaciones();
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('¡Aprobada! Modelo agregado a producción como $nuevoCodigo'),
+          content: Text(
+              '¡Aprobada! Modelo agregado a producción como $nuevoCodigo'),
           backgroundColor: const Color(0xFF1B5E20),
         ),
       );
+
+      await WhatsAppHelper.enviarReporte(
+        context,
+        '✅ *COTIZACIÓN APROBADA PARA PRODUCCIÓN*\n'
+        'Cotización: *#${txt(cot, 'folio')}*\n'
+        'Cliente: ${txt(cot, 'cliente_nombre')}\n'
+        'Nuevo Modelo: *$nuevoCodigo* (${txt(cot, 'nombre_proyecto')})\n'
+        'Precio Venta Unit. s/IVA: \$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)}',
+      );
     }
-    _cargarCotizaciones();
   }
-  Future<void> _abrirFormularioCotizacion({Map<String, dynamic>? cotExistente}) async {
+  Future<void> _abrirFormularioCotizacion(
+      {Map<String, dynamic>? cotExistente}) async {
     final db = await DBHelper.database;
     final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
 
     if (materias.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Primero registra materia prima en Almacén.')),
+        const SnackBar(
+            content: Text('Primero registra materia prima en Almacén.')),
       );
       return;
     }
@@ -135,11 +151,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final esEdicion = cotExistente != null;
     Map<String, dynamic> datosInternos = {};
     if (esEdicion && txt(cotExistente, 'tipo_producto').startsWith('{')) {
-      datosInternos = jsonDecode(txt(cotExistente, 'tipo_producto')) as Map<String, dynamic>;
+      datosInternos =
+          jsonDecode(txt(cotExistente, 'tipo_producto')) as Map<String, dynamic>;
     }
 
     final nombresTipos = _tiposProducto.map((e) => e['nombre']!).toList();
-    String tipoProducto = datosInternos['tipo']?.toString() ?? nombresTipos.first;
+    String tipoProducto =
+        datosInternos['tipo']?.toString() ?? nombresTipos.first;
     if (!nombresTipos.contains(tipoProducto)) {
       tipoProducto = nombresTipos.first;
     }
@@ -178,7 +196,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
     bool precioManualActivo = datosInternos['precio_manual'] == true;
     final precioFinalCtrl = TextEditingController(
-      text: esEdicion ? numVal(cotExistente, 'precio_sin_iva').toStringAsFixed(2) : '0.00',
+      text: esEdicion
+          ? numVal(cotExistente, 'precio_sin_iva').toStringAsFixed(2)
+          : '0.00',
     );
     if (!mounted) return;
     await showModalBottomSheet(
@@ -193,7 +213,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
           final mpActual = materias.firstWhere((e) => e['id'] == mpId);
           final esMaderaActual = txt(mpActual, 'categoria') == 'Madera';
-          final largoCorteIn = CalculosMadera.parsearFraccion(largoCorteCtrl.text);
+          final largoCorteIn =
+              CalculosMadera.parsearFraccion(largoCorteCtrl.text);
           final cantPiezas = CalculosMadera.parsearFraccion(cantCtrl.text);
 
           double cUnitPreview = numVal(mpActual, 'costo_unitario');
@@ -210,14 +231,16 @@ class _CotizadorPageState extends State<CotizadorPage> {
               costoPorPieTablar: numVal(mpActual, 'costo_pie_tablar'),
             );
           }
-          final subPreview = cUnitPreview * (cantPiezas > 0 ? cantPiezas : 0);
+          final subPreview =
+              cUnitPreview * (cantPiezas > 0 ? cantPiezas : 0);
 
           final gastoTransp = double.tryParse(transporteCtrl.text) ?? 0.0;
           final gastoCert = double.tryParse(certificacionCtrl.text) ?? 0.0;
           final costoBaseTotal = costoMateriales + gastoTransp + gastoCert;
 
           final utilidadPct = double.tryParse(utilidadPctCtrl.text) ?? 0.0;
-          final precioSistemaSinIva = costoBaseTotal * (1 + (utilidadPct / 100.0));
+          final precioSistemaSinIva =
+              costoBaseTotal * (1 + (utilidadPct / 100.0));
 
           if (!precioManualActivo) {
             precioFinalCtrl.text = precioSistemaSinIva.toStringAsFixed(2);
@@ -247,11 +270,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     esEdicion
                         ? 'Editar Cotización #${txt(cotExistente, 'folio')}'
                         : 'Cotización de Producto Desde Cero',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   TextField(
                     controller: clienteCtrl,
-                    decoration: const InputDecoration(labelText: 'Empresa / Cliente'),
+                    decoration:
+                        const InputDecoration(labelText: 'Empresa / Cliente'),
                   ),
                   TextField(
                     controller: dirigidoACtrl,
@@ -266,18 +291,22 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         child: DropdownButtonFormField<String>(
                           value: tipoProducto,
                           isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Tipo Producto'),
+                          decoration:
+                              const InputDecoration(labelText: 'Tipo Producto'),
                           items: nombresTipos.map((t) {
-                            return DropdownMenuItem<String>(value: t, child: Text(t));
+                            return DropdownMenuItem<String>(
+                                value: t, child: Text(t));
                           }).toList(),
-                          onChanged: (v) => setStateSheet(() => tipoProducto = v!),
+                          onChanged: (v) =>
+                              setStateSheet(() => tipoProducto = v!),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: proyectoCtrl,
-                          decoration: const InputDecoration(labelText: 'Modelo / Nombre Proyecto'),
+                          decoration: const InputDecoration(
+                              labelText: 'Modelo / Nombre Proyecto'),
                         ),
                       ),
                     ],
@@ -287,14 +316,16 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       Expanded(
                         child: TextField(
                           controller: largoGralCtrl,
-                          decoration: const InputDecoration(labelText: 'Largo Gral"'),
+                          decoration:
+                              const InputDecoration(labelText: 'Largo Gral"'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: anchoGralCtrl,
-                          decoration: const InputDecoration(labelText: 'Ancho Gral"'),
+                          decoration:
+                              const InputDecoration(labelText: 'Ancho Gral"'),
                         ),
                       ),
                     ],
@@ -303,16 +334,20 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     controller: condicionesPagoCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Condiciones / Plazo de Pago',
-                      helperText: 'Ej. Crédito 15 días, Crédito 30 días, Contado...',
+                      helperText:
+                          'Ej. Crédito 15 días, Crédito 30 días, Contado...',
                     ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
                   const Text('1. MATERIALES Y CONSUMOS INTERNOS',
-                      style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1B5E20))),
                   DropdownButtonFormField<int>(
                     value: mpId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Seleccionar Materia Prima'),
+                    decoration: const InputDecoration(
+                        labelText: 'Seleccionar Materia Prima'),
                     items: materias.map((m) {
                       final esMad = txt(m, 'categoria') == 'Madera';
                       return DropdownMenuItem<int>(
@@ -345,12 +380,14 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       Expanded(
                         child: TextField(
                           controller: cantCtrl,
-                          decoration: const InputDecoration(labelText: 'Cantidad'),
+                          decoration:
+                              const InputDecoration(labelText: 'Cantidad'),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20), size: 36),
+                        icon: const Icon(Icons.add_circle,
+                            color: Color(0xFF1B5E20), size: 36),
                         tooltip: 'Agregar material',
                         onPressed: () {
                           if (cantPiezas <= 0) return;
@@ -385,16 +422,21 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      title: Text('${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
+                      title: Text(
+                          '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
                       subtitle: Text(txt(it, 'detalle_corte')),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-                              style: const TextStyle(fontWeight: FontWeight.bold)),
+                          Text(
+                              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold)),
                           IconButton(
-                            icon: const Icon(Icons.delete, color: Colors.red, size: 18),
-                            onPressed: () => setStateSheet(() => materialesCot.removeAt(idx)),
+                            icon: const Icon(Icons.delete,
+                                color: Colors.red, size: 18),
+                            onPressed: () =>
+                                setStateSheet(() => materialesCot.removeAt(idx)),
                           ),
                         ],
                       ),
@@ -402,14 +444,18 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   }),
                   const Divider(height: 18, thickness: 1.5),
                   const Text('2. GASTOS ADICIONALES Y PRECIO DE VENTA',
-                      style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1B5E20))),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: transporteCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Transportación (\$)'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Transportación (\$)'),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
@@ -417,8 +463,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       Expanded(
                         child: TextField(
                           controller: certificacionCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Certificación (\$)'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Certificación (\$)'),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
@@ -426,8 +474,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       Expanded(
                         child: TextField(
                           controller: utilidadPctCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: '% Utilidad'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration:
+                              const InputDecoration(labelText: '% Utilidad'),
                           onChanged: (_) => setStateSheet(() {
                             precioManualActivo = false;
                           }),
@@ -442,7 +492,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         flex: 2,
                         child: TextField(
                           controller: precioFinalCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
                           decoration: InputDecoration(
                             labelText: precioManualActivo
                                 ? 'Precio Venta Manual (sin IVA) (\$)'
@@ -459,7 +510,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         ElevatedButton(
                           onPressed: () => setStateSheet(() {
                             precioManualActivo = false;
-                            precioFinalCtrl.text = precioSistemaSinIva.toStringAsFixed(2);
+                            precioFinalCtrl.text =
+                                precioSistemaSinIva.toStringAsFixed(2);
                           }),
                           child: Text(
                             'Usar Sistema\n(\$${precioSistemaSinIva.toStringAsFixed(2)})',
@@ -478,21 +530,29 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Consumo Materiales: \$${costoMateriales.toStringAsFixed(2)} | Gastos: \$${(gastoTransp + gastoCert).toStringAsFixed(2)}'),
-                        Text('Costo Total Base: \$${costoBaseTotal.toStringAsFixed(2)}'),
-                        Text('Precio Sugerido Sistema: \$${precioSistemaSinIva.toStringAsFixed(2)}'),
+                        Text(
+                            'Consumo Materiales: \$${costoMateriales.toStringAsFixed(2)} | Gastos: \$${(gastoTransp + gastoCert).toStringAsFixed(2)}'),
+                        Text(
+                            'Costo Total Base: \$${costoBaseTotal.toStringAsFixed(2)}'),
+                        Text(
+                            'Precio Sugerido Sistema: \$${precioSistemaSinIva.toStringAsFixed(2)}'),
                         Text(
                           'Utilidad Real: +\$${montoUtilidadReal.toStringAsFixed(2)} (${pctUtilidadReal.toStringAsFixed(1)}%)',
                           style: TextStyle(
-                            color: montoUtilidadReal >= 0 ? Colors.blue : Colors.red,
+                            color: montoUtilidadReal >= 0
+                                ? Colors.blue
+                                : Colors.red,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const Divider(),
-                        Text('PRECIO VENTA FINAL (sin IVA): \$${imp['subtotal']!.toStringAsFixed(2)}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        Text(
+                            'PRECIO VENTA FINAL (sin IVA): \$${imp['subtotal']!.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15)),
                         Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
-                        Text('TOTAL CON IVA: \$${imp['total']!.toStringAsFixed(2)}',
+                        Text(
+                            'TOTAL CON IVA: \$${imp['total']!.toStringAsFixed(2)}',
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
@@ -508,34 +568,43 @@ class _CotizadorPageState extends State<CotizadorPage> {
                           ? null
                           : () async {
                               if (clienteCtrl.text.trim().isEmpty) return;
+                              final nombreProy =
+                                  proyectoCtrl.text.trim().isEmpty
+                                      ? tipoProducto
+                                      : proyectoCtrl.text.trim();
+
                               final paqueteDatos = jsonEncode({
                                 'tipo': tipoProducto,
                                 'dirigido_a': dirigidoACtrl.text.trim(),
-                                'condiciones_pago': condicionesPagoCtrl.text.trim(),
+                                'condiciones_pago':
+                                    condicionesPagoCtrl.text.trim(),
                                 'transporte': gastoTransp,
                                 'certificacion': gastoCert,
                                 'utilidad_pct': utilidadPct,
                                 'precio_manual': precioManualActivo,
                                 'aprobada': datosInternos['aprobada'] ?? false,
-                                'modelo_codigo': datosInternos['modelo_codigo'] ?? '',
+                                'modelo_codigo':
+                                    datosInternos['modelo_codigo'] ?? '',
                                 'items': materialesCot,
                               });
 
                               final datosGuardar = {
                                 'cliente_nombre': clienteCtrl.text.trim(),
                                 'modelo_id': 0,
-                                'nombre_proyecto': proyectoCtrl.text.trim().isEmpty
-                                    ? tipoProducto
-                                    : proyectoCtrl.text.trim(),
+                                'nombre_proyecto': nombreProy,
                                 'tipo_producto': paqueteDatos,
-                                'largo_in': CalculosMadera.parsearFraccion(largoGralCtrl.text),
-                                'ancho_in': CalculosMadera.parsearFraccion(anchoGralCtrl.text),
+                                'largo_in': CalculosMadera.parsearFraccion(
+                                    largoGralCtrl.text),
+                                'ancho_in': CalculosMadera.parsearFraccion(
+                                    anchoGralCtrl.text),
                                 'precio_sin_iva': imp['subtotal'],
                                 'iva': imp['iva'],
                                 'total_con_iva': imp['total'],
                               };
 
+                              String folioMostrar;
                               if (esEdicion) {
+                                folioMostrar = txt(cotExistente, 'folio');
                                 await db.update(
                                   'cotizaciones',
                                   datosGuardar,
@@ -543,19 +612,38 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                   whereArgs: [cotExistente['id']],
                                 );
                               } else {
-                                final folio = await DBHelper.generarFolioDiario('cotizaciones');
-                                final fecha = DateFormat('yyyy-MM-dd').format(DateTime.now());
+                                folioMostrar =
+                                    await DBHelper.generarFolioDiario(
+                                        'cotizaciones');
+                                final fecha = DateFormat('yyyy-MM-dd')
+                                    .format(DateTime.now());
                                 await db.insert('cotizaciones', {
                                   ...datosGuardar,
-                                  'folio': folio,
+                                  'folio': folioMostrar,
                                   'fecha': fecha,
                                 });
                               }
 
                               if (ctx.mounted) Navigator.pop(ctx);
                               _cargarCotizaciones();
+
+                              if (mounted) {
+                                await WhatsAppHelper.enviarReporte(
+                                  context,
+                                  '📋 *COTIZACIÓN ${esEdicion ? 'ACTUALIZADA' : 'GENERADA'}*\n'
+                                  'Folio: *#$folioMostrar*\n'
+                                  'Cliente: ${clienteCtrl.text.trim()}\n'
+                                  '${dirigidoACtrl.text.trim().isNotEmpty ? 'Atención: ${dirigidoACtrl.text.trim()}\n' : ''}'
+                                  'Modelo: $nombreProy ($tipoProducto)\n'
+                                  'Costo Base: \$${costoBaseTotal.toStringAsFixed(2)}\n'
+                                  'Precio Unit. s/IVA: *\$${imp['subtotal']!.toStringAsFixed(2)}*\n'
+                                  'Total c/IVA: *\$${imp['total']!.toStringAsFixed(2)}*',
+                                );
+                              }
                             },
-                      child: Text(esEdicion ? 'Actualizar Cotización' : 'Guardar Cotización'),
+                      child: Text(esEdicion
+                          ? 'Actualizar Cotización'
+                          : 'Guardar Cotización'),
                     ),
                   ),
                 ],
@@ -605,39 +693,48 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     String codigoAsignado = '';
 
                     if (tipoMostrar.startsWith('{')) {
-                      final dec = jsonDecode(tipoMostrar) as Map<String, dynamic>;
+                      final dec =
+                          jsonDecode(tipoMostrar) as Map<String, dynamic>;
                       tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
                       dirigidoMostrar = dec['dirigido_a']?.toString() ?? '';
                       yaAprobada = dec['aprobada'] == true;
                       codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
                     }
 
-                    final pSinIvaTxt = numVal(c, 'precio_sin_iva').toStringAsFixed(2);
-                    final totalIvaTxt = numVal(c, 'total_con_iva').toStringAsFixed(2);
+                    final pSinIvaTxt =
+                        numVal(c, 'precio_sin_iva').toStringAsFixed(2);
+                    final totalIvaTxt =
+                        numVal(c, 'total_con_iva').toStringAsFixed(2);
 
                     return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                       child: ListTile(
-                        title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        title: Text(
+                            'Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(
                           '${dirigidoMostrar.isNotEmpty ? 'Atención: $dirigidoMostrar\n' : ''}'
                           '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$$pSinIvaTxt | Total c/IVA: \$$totalIvaTxt'
                           '${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
                         ),
-                        onTap: () => _abrirFormularioCotizacion(cotExistente: c),
+                        onTap: () =>
+                            _abrirFormularioCotizacion(cotExistente: c),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (!yaAprobada)
                               IconButton(
-                                icon: const Icon(Icons.playlist_add_check_circle,
+                                icon: const Icon(
+                                    Icons.playlist_add_check_circle,
                                     color: Color(0xFF1B5E20)),
                                 tooltip: 'Aprobar y Pasar a Modelos',
                                 onPressed: () => _aprobarYCrearModelo(c),
                               ),
                             IconButton(
-                              icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
+                              icon: const Icon(Icons.picture_as_pdf,
+                                  color: Colors.red),
                               tooltip: 'PDF para Cliente',
                               onPressed: () => _verPdfCotizacion(c),
                             ),
