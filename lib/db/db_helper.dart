@@ -25,11 +25,29 @@ class DBHelper {
     return _db!;
   }
 
+  static Future<void> _asegurarTablasProduccion(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ordenes_fabricacion (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folio TEXT UNIQUE,
+        modelo_id INTEGER,
+        cantidad REAL,
+        fecha TEXT,
+        estatus TEXT,
+        notas TEXT
+      )
+    ''');
+    try {
+      await db.execute(
+          'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0');
+    } catch (_) {}
+  }
+
   static Future<Database> _initDB() async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, 'erp_tarimas_pro_v1.db');
 
-    return await openDatabase(
+    final database = await openDatabase(
       path,
       version: 1,
       onCreate: (db, version) async {
@@ -46,7 +64,8 @@ class DBHelper {
           'id': 1,
           'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
           'rfc': 'VAAG8208193D5',
-          'direccion': 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
+          'direccion':
+              'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
           'telefono': ''
         });
 
@@ -66,7 +85,6 @@ class DBHelper {
             unidad TEXT
           )
         ''');
-
         await db.execute('''
           CREATE TABLE modelos (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,9 +94,11 @@ class DBHelper {
             largo_in REAL,
             ancho_in REAL,
             costo_total REAL,
-            precio_sugerido REAL
+            precio_sugerido REAL,
+            stock_terminado REAL DEFAULT 0
           )
         ''');
+
         await db.execute('''
           CREATE TABLE modelo_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,7 +146,6 @@ class DBHelper {
             subtotal REAL
           )
         ''');
-
         await db.execute('''
           CREATE TABLE clientes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,6 +158,7 @@ class DBHelper {
             telefono TEXT
           )
         ''');
+
         await db.execute('''
           CREATE TABLE cotizaciones (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -182,14 +202,17 @@ class DBHelper {
         ''');
       },
     );
-  }
 
+    await _asegurarTablasProduccion(database);
+    return database;
+  }
   static Future<Map<String, dynamic>> obtenerConfig() async {
     final db = await database;
     const datosFiscales = {
       'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
       'rfc': 'VAAG8208193D5',
-      'direccion': 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
+      'direccion':
+          'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
       'telefono': '',
     };
     final res = await db.query('config', where: 'id = 1');
@@ -205,7 +228,8 @@ class DBHelper {
 
   static Future<String> obtenerNombreNegocio() async {
     final cfg = await obtenerConfig();
-    return txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    return txt(cfg, 'nombre_negocio',
+        def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
   }
 
   static Future<String> generarFolioDiario(String tabla) async {
@@ -218,6 +242,24 @@ class DBHelper {
     final conteo = (res.first['total'] as int? ?? 0) + 1;
     final consecutivo = conteo.toString().padLeft(2, '0');
     return '$hoyPrefijo.$consecutivo';
+  }
+
+  static Future<String> generarFolioOF() async {
+    final db = await database;
+    final res = await db.rawQuery(
+      "SELECT folio FROM ordenes_fabricacion WHERE folio LIKE 'OF-%'",
+    );
+    int maxNum = 0;
+    for (final row in res) {
+      final f = txt(row, 'folio');
+      final partes = f.split('-');
+      if (partes.length == 2) {
+        final actual = int.tryParse(partes.last) ?? 0;
+        if (actual > maxNum) maxNum = actual;
+      }
+    }
+    final siguiente = (maxNum + 1).toString().padLeft(7, '0');
+    return 'OF-$siguiente';
   }
 
   static Future<String> generarCodigoAscendente({
