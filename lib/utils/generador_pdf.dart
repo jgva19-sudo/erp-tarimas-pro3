@@ -123,6 +123,7 @@ class GeneradorPdf {
     final precioSinIva = numVal(cot, 'precio_sin_iva');
     final iva = numVal(cot, 'iva');
     final totalConIva = numVal(cot, 'total_con_iva');
+    final dirigidoA = txt(cot, 'dirigido_a');
     final condicionesPago = txt(cot, 'condiciones_pago',
         def: '50% anticipo al confirmar pedido y 50% contra entrega.');
 
@@ -152,28 +153,42 @@ class GeneradorPdf {
             ),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'ATENCIÓN A CLIENTE / PROSPECTO:',
-                      style: pw.TextStyle(
-                        fontSize: 8,
-                        fontWeight: pw.FontWeight.bold,
-                        color: colorTextoGris,
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'EMPRESA / CLIENTE:',
+                        style: pw.TextStyle(
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
+                          color: colorTextoGris,
+                        ),
                       ),
-                    ),
-                    pw.SizedBox(height: 2),
-                    pw.Text(
-                      txt(cot, 'cliente_nombre').toUpperCase(),
-                      style: pw.TextStyle(
-                        fontSize: 13,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.black,
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        txt(cot, 'cliente_nombre').toUpperCase(),
+                        style: pw.TextStyle(
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.black,
+                        ),
                       ),
-                    ),
-                  ],
+                      if (dirigidoA.isNotEmpty) ...[
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          'DIRIGIDO A: $dirigidoA',
+                          style: pw.TextStyle(
+                            fontSize: 10,
+                            fontWeight: pw.FontWeight.bold,
+                            color: colorPrimario,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -386,7 +401,8 @@ class GeneradorPdf {
                   pw.SizedBox(height: 4),
                   pw.Text('Aceptación y Firma del Cliente',
                       style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                  pw.Text(txt(cot, 'cliente_nombre'), style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text(dirigidoA.isNotEmpty ? dirigidoA : txt(cot, 'cliente_nombre'),
+                      style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
             ],
