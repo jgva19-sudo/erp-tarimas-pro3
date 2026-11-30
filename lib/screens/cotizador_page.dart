@@ -174,6 +174,11 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final utilidadPctCtrl = TextEditingController(
         text: (datosInternos['utilidad_pct'] ?? 30).toString());
 
+    bool precioManualActivo = datosInternos['precio_manual'] == true;
+    final precioFinalCtrl = TextEditingController(
+      text: esEdicion ? numVal(cotExistente, 'precio_sin_iva').toStringAsFixed(2) : '0.00',
+    );
+
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -211,9 +216,19 @@ class _CotizadorPageState extends State<CotizadorPage> {
           final costoBaseTotal = costoMateriales + gastoTransp + gastoCert;
 
           final utilidadPct = double.tryParse(utilidadPctCtrl.text) ?? 0.0;
-          final montoUtilidad = costoBaseTotal * (utilidadPct / 100.0);
-          final precioVentaSinIva = costoBaseTotal + montoUtilidad;
-          final imp = CalculosMadera.calcularImpuestos(precioVentaSinIva);
+          final precioSistemaSinIva = costoBaseTotal * (1 + (utilidadPct / 100.0));
+
+          if (!precioManualActivo) {
+            precioFinalCtrl.text = precioSistemaSinIva.toStringAsFixed(2);
+          }
+
+          final precioElegidoSinIva =
+              double.tryParse(precioFinalCtrl.text) ?? precioSistemaSinIva;
+          final montoUtilidadReal = precioElegidoSinIva - costoBaseTotal;
+          final pctUtilidadReal = costoBaseTotal > 0
+              ? (montoUtilidadReal / costoBaseTotal) * 100
+              : 0.0;
+          final imp = CalculosMadera.calcularImpuestos(precioElegidoSinIva);
           return Padding(
             padding: EdgeInsets.only(
               left: 16,
@@ -377,7 +392,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     );
                   }),
                   const Divider(height: 18, thickness: 1.5),
-                  const Text('2. GASTOS ADICIONALES Y UTILIDAD',
+                  const Text('2. GASTOS ADICIONALES Y PRECIO DE VENTA',
                       style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
                   Row(
                     children: [
@@ -404,9 +419,43 @@ class _CotizadorPageState extends State<CotizadorPage> {
                           controller: utilidadPctCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: const InputDecoration(labelText: '% Utilidad'),
-                          onChanged: (_) => setStateSheet(() {}),
+                          onChanged: (_) => setStateSheet(() {
+                            precioManualActivo = false;
+                          }),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: precioFinalCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: InputDecoration(
+                            labelText: precioManualActivo
+                                ? 'Precio Venta Manual (sin IVA) (\$)'
+                                : 'Precio Venta Sistema (sin IVA) (\$)',
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: (_) => setStateSheet(() {
+                            precioManualActivo = true;
+                          }),
+                        ),
+                      ),
+                      if (precioManualActivo) ...[
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: () => setStateSheet(() {
+                            precioManualActivo = false;
+                            precioFinalCtrl.text = precioSistemaSinIva.toStringAsFixed(2);
+                          }),
+                          child: const Text('Usar Sistema\n(\$${precioSistemaSinIva.toStringAsFixed(2)})',
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -417,13 +466,18 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Consumo Materiales: \$${costoMateriales.toStringAsFixed(2)}'),
-                        Text('Transportación: \$${gastoTransp.toStringAsFixed(2)} | Certificación: \$${gastoCert.toStringAsFixed(2)}'),
+                        Text('Consumo Materiales: \$${costoMateriales.toStringAsFixed(2)} | Gastos: \$${(gastoTransp + gastoCert).toStringAsFixed(2)}'),
                         Text('Costo Total Base: \$${costoBaseTotal.toStringAsFixed(2)}'),
-                        Text('Utilidad (${utilidadPct.toStringAsFixed(1)}%): +\$${montoUtilidad.toStringAsFixed(2)}',
-                            style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold)),
+                        Text('Precio Sugerido Sistema: \$${precioSistemaSinIva.toStringAsFixed(2)}'),
+                        Text(
+                          'Utilidad Real: +\$${montoUtilidadReal.toStringAsFixed(2)} (${pctUtilidadReal.toStringAsFixed(1)}%)',
+                          style: TextStyle(
+                            color: montoUtilidadReal >= 0 ? Colors.blue : Colors.red,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const Divider(),
-                        Text('PRECIO VENTA (sin IVA): \$${imp['subtotal']!.toStringAsFixed(2)}',
+                        Text('PRECIO VENTA FINAL (sin IVA): \$${imp['subtotal']!.toStringAsFixed(2)}',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                         Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
                         Text('TOTAL CON IVA: \$${imp['total']!.toStringAsFixed(2)}',
@@ -448,6 +502,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                 'transporte': gastoTransp,
                                 'certificacion': gastoCert,
                                 'utilidad_pct': utilidadPct,
+                                'precio_manual': precioManualActivo,
                                 'aprobada': datosInternos['aprobada'] ?? false,
                                 'modelo_codigo': datosInternos['modelo_codigo'] ?? '',
                                 'items': materialesCot,
@@ -536,38 +591,37 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
                     if (tipoMostrar.startsWith('{')) {
                       final dec = jsonDecode(tipoMostrar) as Map<String, dynamic>;
-                      tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
-                      yaAprobada = dec['aprobada'] == true;
-                      codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
-                    }
-
-                    return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      child: ListTile(
-                        title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(
-                          '${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: \$${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(c, 'total_con_iva').toStringAsFixed(2)}'
-                          '${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
-                        ),
-                        onTap: () => _abrirFormularioCotizacion(cotExistente: c),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (!yaAprobada)
-                              IconButton(
-                                icon: const Icon(Icons.playlist_add_check_circle,
-                                    color: Color(0xFF1B5E20)),
-                                tooltip: 'Aprobar y Pasar a Modelos',
-                                onPressed: () => _aprobarYCrearModelo(c),
-                              ),
-                            IconButton(
-                              icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
-                              tooltip: 'PDF para Cliente',
-                              onPressed: () => _verPdfCotizacion(c),
-                            ),
-                          ],
-                        ),
+tipoMostrar = dec['tipo']?.toString() ?? 'Cotización';
+yaAprobada = dec['aprobada'] == true;
+codigoAsignado = dec['modelo_codigo']?.toString() ?? '';
+}
+return Card(
+margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+child: ListTile(
+title: Text('Cot. #${txt(c, 'folio')} - ${txt(c, 'cliente_nombre')}',
+style: const TextStyle(fontWeight: FontWeight.bold)),
+subtitle: Text(
+'${txt(c, 'nombre_proyecto')} ($tipoMostrar) | ${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}"\nPrecio Unit. s/IVA: $${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: $${numVal(c, 'total_con_iva').toStringAsFixed(2)}'
+'${yaAprobada ? '\n✔ Aprobada -> Modelo $codigoAsignado' : ''}',
+),
+onTap: () => _abrirFormularioCotizacion(cotExistente: c),
+trailing: Row(
+mainAxisSize: MainAxisSize.min,
+children: [
+if (!yaAprobada)
+IconButton(
+icon: const Icon(Icons.playlist_add_check_circle,
+color: Color(0xFF1B5E20)),
+tooltip: 'Aprobar y Pasar a Modelos',
+onPressed: () => _aprobarYCrearModelo(c),
+),
+IconButton(
+icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
+tooltip: 'PDF para Cliente',
+onPressed: () => _verPdfCotizacion(c),
+),
+],
+),
 ),
 );
 },
