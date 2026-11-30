@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import 'catalogos_page.dart';
 
 class ComprasPage extends StatefulWidget {
   const ComprasPage({super.key});
@@ -35,55 +36,6 @@ class _ComprasPageState extends State<ComprasPage> {
     });
   }
 
-  Future<void> _nuevoProveedor() async {
-    final codCtrl = TextEditingController();
-    final nomCtrl = TextEditingController();
-    final rfcCtrl = TextEditingController();
-    final telCtrl = TextEditingController();
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nuevo Proveedor'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: codCtrl, decoration: const InputDecoration(labelText: 'Código Único (Ej. PROV-01)')),
-              TextField(controller: nomCtrl, decoration: const InputDecoration(labelText: 'Razón Social / Nombre')),
-              TextField(controller: rfcCtrl, decoration: const InputDecoration(labelText: 'RFC')),
-              TextField(controller: telCtrl, decoration: const InputDecoration(labelText: 'Teléfono')),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          ElevatedButton(
-            onPressed: () async {
-              if (nomCtrl.text.trim().isEmpty) return;
-              final db = await DBHelper.database;
-              await db.insert('proveedores', {
-                'codigo': codCtrl.text.trim().isEmpty
-                    ? 'PROV-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}'
-                    : codCtrl.text.trim(),
-                'nombre': nomCtrl.text.trim(),
-                'rfc': rfcCtrl.text.trim(),
-                'telefono': telCtrl.text.trim(),
-                'contacto': '',
-              });
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Proveedor registrado')),
-                );
-              }
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-  }
   Future<void> _nuevaOrdenCompra() async {
     final db = await DBHelper.database;
     final proveedores = await db.query('proveedores', orderBy: 'nombre ASC');
@@ -92,7 +44,7 @@ class _ComprasPageState extends State<ComprasPage> {
     if (proveedores.isEmpty || materias.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registra al menos 1 proveedor y 1 materia prima primero.')),
+        const SnackBar(content: Text('Registra al menos 1 proveedor en Catálogos y 1 materia prima primero.')),
       );
       return;
     }
@@ -519,9 +471,14 @@ class _ComprasPageState extends State<ComprasPage> {
         title: const Text('Compras Materia Prima'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.person_add),
-            tooltip: 'Nuevo Proveedor',
-            onPressed: _nuevoProveedor,
+            icon: const Icon(Icons.contacts),
+            tooltip: 'Catálogo Proveedores y Clientes',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CatalogosPage(tabInicial: 1),
+              ),
+            ),
           ),
         ],
       ),
