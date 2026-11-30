@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import 'catalogos_page.dart';
 
 class VentasPage extends StatefulWidget {
   const VentasPage({super.key});
@@ -99,66 +100,6 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
-  Future<void> _nuevoCliente() async {
-    final codCtrl = TextEditingController();
-    final nomCtrl = TextEditingController();
-    final rfcCtrl = TextEditingController();
-    final cpCtrl = TextEditingController();
-    final dirFiscalCtrl = TextEditingController();
-    final dirEntregaCtrl = TextEditingController();
-    final telCtrl = TextEditingController();
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nuevo Cliente'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: codCtrl, decoration: const InputDecoration(labelText: 'Código Único (Ej. CLI-01)')),
-              TextField(controller: nomCtrl, decoration: const InputDecoration(labelText: 'Nombre / Razón Social')),
-              TextField(controller: rfcCtrl, decoration: const InputDecoration(labelText: 'RFC')),
-              TextField(controller: cpCtrl, decoration: const InputDecoration(labelText: 'Código Postal (CP)')),
-              TextField(controller: dirFiscalCtrl, decoration: const InputDecoration(labelText: 'Dirección Fiscal')),
-              TextField(controller: dirEntregaCtrl, decoration: const InputDecoration(labelText: 'Dirección de Entrega')),
-              TextField(controller: telCtrl, decoration: const InputDecoration(labelText: 'Teléfono')),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          ElevatedButton(
-            onPressed: () async {
-              if (nomCtrl.text.trim().isEmpty) return;
-              final db = await DBHelper.database;
-              await db.insert('clientes', {
-                'codigo': codCtrl.text.trim().isEmpty
-                    ? 'CLI-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}'
-                    : codCtrl.text.trim(),
-                'nombre': nomCtrl.text.trim(),
-                'rfc': rfcCtrl.text.trim(),
-                'cp': cpCtrl.text.trim(),
-                'direccion_fiscal': dirFiscalCtrl.text.trim(),
-                'direccion_entrega': dirEntregaCtrl.text.trim().isEmpty
-                    ? dirFiscalCtrl.text.trim()
-                    : dirEntregaCtrl.text.trim(),
-                'telefono': telCtrl.text.trim(),
-              });
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Cliente registrado')),
-                );
-              }
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _nuevaVenta() async {
     final db = await DBHelper.database;
     final clientes = await db.query('clientes', orderBy: 'nombre ASC');
@@ -167,7 +108,7 @@ class _VentasPageState extends State<VentasPage> {
     if (clientes.isEmpty || modelos.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registra al menos 1 cliente y 1 modelo primero.')),
+        const SnackBar(content: Text('Registra al menos 1 cliente en Catálogos y 1 modelo primero.')),
       );
       return;
     }
@@ -364,7 +305,6 @@ class _VentasPageState extends State<VentasPage> {
         where: 'venta_id = ?', whereArgs: [venta['id']]);
     await GeneradorPdf.imprimirVenta(venta, items);
   }
-
   @override
   Widget build(BuildContext context) {
     final utilidad = _totalVentas - _totalCompras;
@@ -380,9 +320,14 @@ class _VentasPageState extends State<VentasPage> {
             onPressed: _menuRespaldo,
           ),
           IconButton(
-            icon: const Icon(Icons.person_add),
-            tooltip: 'Nuevo Cliente',
-            onPressed: _nuevoCliente,
+            icon: const Icon(Icons.contacts),
+            tooltip: 'Catálogo Clientes y Proveedores',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CatalogosPage(tabInicial: 0),
+              ),
+            ),
           ),
         ],
       ),
