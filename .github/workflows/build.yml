@@ -22,7 +22,20 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Crear estructura Android y corregir repositorios Kotlin
+      - name: Restaurar o crear firma digital unica (Keystore fijo)
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: erp-tarimas-keystore-v1
+
+      - name: Generar llave si no existia en cache
+        if: steps.cache-keystore.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ERP Tarimas Pro,O=Soluciones Integrales,C=MX"
+
+      - name: Crear estructura Android y corregir repositorios
         run: |
           flutter create . --platforms=android --project-name erp_tarimas_pro
           rm -rf test
@@ -37,11 +50,6 @@ jobs:
               }
           }
           EOF
-
-      - name: Generar firma constante para actualizaciones
-        run: |
-          mkdir -p ~/.android
-          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ERP Tarimas Pro,O=Soluciones Integrales,C=MX"
 
       - name: Instalar dependencias
         run: flutter pub get
