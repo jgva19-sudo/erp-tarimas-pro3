@@ -2,30 +2,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../db/db_helper.dart';
-import 'calculos_madera.dart';
 
 class GeneradorPdf {
-  static double calcularConsumoRealUnitario(Map<String, dynamic> item) {
-    final cantPiezas = numVal(item, 'cantidad');
-    final esMadera = txt(item, 'categoria') == 'Madera';
-    if (!esMadera) return cantPiezas;
-
-    final detalle = txt(item, 'detalle_corte');
-    final matchCorte = RegExp(r'Corte:\s*([0-9./\s]+)"').firstMatch(detalle);
-    double largoUsar = numVal(item, 'largo_in');
-    if (matchCorte != null) {
-      final parsed = CalculosMadera.parsearFraccion(matchCorte.group(1) ?? '');
-      if (parsed > 0) largoUsar = parsed;
-    }
-
-    final ptPorPieza = CalculosMadera.calcularPiesTablares(
-      gruesoIn: numVal(item, 'grueso_in'),
-      anchoIn: numVal(item, 'ancho_in'),
-      largoIn: largoUsar,
-    );
-    return ptPorPieza * cantPiezas;
-  }
-
   static pw.Widget _encabezadoEjecutivo({
     required String empresa,
     required String rfc,
@@ -210,23 +188,14 @@ class GeneradorPdf {
     final cantLote = numVal(orden, 'cantidad');
     final notas = txt(orden, 'notas');
 
-    double granTotalPT = 0.0;
     final filasMat = despiece.map((d) {
-      final esMadera = txt(d, 'categoria') == 'Madera';
-      final cantPiezasUnit = numVal(d, 'cantidad');
-      final consumoRealUnit = calcularConsumoRealUnitario(d);
-      final totalAlmacenLote = consumoRealUnit * cantLote;
-      final totalPiezasLote = cantPiezasUnit * cantLote;
-      if (esMadera) granTotalPT += totalAlmacenLote;
-
+      final cantUnit = numVal(d, 'cantidad');
       return <String>[
         txt(d, 'mp_codigo', def: '-'),
         txt(d, 'mp_nombre', def: txt(d, 'descripcion_pieza')),
         txt(d, 'detalle_corte'),
-        '${totalPiezasLote.toStringAsFixed(0)} pzas',
-        esMadera
-            ? '${totalAlmacenLote.toStringAsFixed(2)} PT'
-            : '${totalAlmacenLote.toStringAsFixed(2)} ${txt(d, 'unidad', def: 'pzas')}',
+        cantUnit.toStringAsFixed(2),
+        (cantUnit * cantLote).toStringAsFixed(2),
       ];
     }).toList();
 
@@ -249,21 +218,13 @@ class GeneradorPdf {
           if (notas.isNotEmpty) pw.Text('Notas: $notas', style: const pw.TextStyle(fontSize: 9.5)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['CÓDIGO', 'MATERIAL', 'SECCIÓN / CORTE', 'PIEZAS LOTE', 'TOTAL ALMACÉN (PT)'],
+            headers: ['CÓDIGO', 'MATERIAL', 'SECCIÓN / CORTE', 'X TARIMA', 'TOTAL LOTE'],
             data: filasMat,
             headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
-          pw.SizedBox(height: 12),
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-              'TOTAL MADERA A DESCONTAR DE ALMACÉN: ${granTotalPT.toStringAsFixed(2)} PT',
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: colorPrimario),
-            ),
-          ),
-          pw.SizedBox(height: 28),
+          pw.SizedBox(height: 30),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
             children: [
@@ -323,6 +284,123 @@ class GeneradorPdf {
                     style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+    await Printing.layoutPdf(onLayout: (format) async => pdf.save());
+  }
+  static Future<void> imprimirNotaEmbalaje({
+    required Map<String, dynamic> nota,
+    required List<Map<String, dynamic>> partidas,
+    Map<String, dynamic>? clienteEmisor,
+  }) async {
+    final cfg = await DBHelper.obtenerConfig();
+    final usarCliente = clienteEmisor != null;
+
+    final empresa = usarCliente
+        ? txt(clienteEmisor, 'nombre')
+        : txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final rfcEmisor = usarCliente
+        ? txt(clienteEmisor, 'rfc', def: 'N/A')
+        : txt(cfg, 'rfc', def: 'VAAG8208193D5');
+    final dirEmisor = usarCliente
+        ? '${txt(clienteEmisor, 'direccion_fiscal')} ${txt(clienteEmisor, 'cp').isNotEmpty ? 'CP ${txt(clienteEmisor, 'cp')}' : ''}'
+        : txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+
+    final pdf = pw.Document();
+    final colorPrimario = PdfColor.fromHex('#1B5E20');
+    final colorBorde = PdfColor.fromHex('#C8E6C9');
+    final colorTextoGris = PdfColor.fromHex('#424242');
+
+    int idx = 1;
+    final filas = partidas.map((p) => <String>[
+      '${idx++}',
+      txt(p, 'codigo', def: '-'),
+      txt(p, 'descripcion'),
+      txt(p, 'unidad', def: 'PZA'),
+      numVal(p, 'cantidad').toStringAsFixed(0),
+    ]).toList();
+
+    final receptor = txt(nota, 'receptor_nombre');
+    final dirEntrega = txt(nota, 'receptor_direccion');
+    final obs = txt(nota, 'observaciones');
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => [
+          _encabezadoEjecutivo(
+            empresa: empresa, rfc: rfcEmisor, direccion: dirEmisor,
+            subtituloEmpresa: 'Embalaje Industrial, Tarimas y Remisión de Mercancía',
+            etiquetaDoc: 'REMISIÓN / ENTREGA', tituloFolio: 'ENTREGA #${txt(nota, 'folio')}',
+            fecha: txt(nota, 'fecha'), colorPrimario: colorPrimario,
+          ),
+          pw.SizedBox(height: 16),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.grey100,
+              border: pw.Border(left: pw.BorderSide(color: colorPrimario, width: 4)),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('DATOS DE ENTREGA / DESTINATARIO:',
+                    style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: colorTextoGris)),
+                pw.SizedBox(height: 2),
+                pw.Text(receptor.isNotEmpty ? receptor.toUpperCase() : 'ENTREGA GENERAL',
+                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+                if (dirEntrega.isNotEmpty)
+                  pw.Text('Lugar de Entrega: $dirEntrega', style: pw.TextStyle(fontSize: 9.5, color: colorTextoGris)),
+                if (obs.isNotEmpty)
+                  pw.Text('Observaciones: $obs',
+                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Text('RELACIÓN DE MATERIAL Y EMBALAJE ENTREGADO:',
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+          pw.SizedBox(height: 8),
+          pw.TableHelper.fromTextArray(
+            headers: ['PART.', 'CÓDIGO', 'DESCRIPCIÓN DEL PRODUCTO', 'UNIDAD', 'CANTIDAD'],
+            data: filas,
+            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headerDecoration: pw.BoxDecoration(color: colorPrimario),
+            cellStyle: const pw.TextStyle(fontSize: 10),
+            cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+            border: pw.TableBorder.all(color: colorBorde, width: 0.8),
+            cellAlignments: {
+              0: pw.Alignment.center,
+              1: pw.Alignment.centerLeft,
+              2: pw.Alignment.centerLeft,
+              3: pw.Alignment.center,
+              4: pw.Alignment.centerRight,
+            },
+          ),
+          pw.SizedBox(height: 34),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+            children: [
+              pw.Column(
+                children: [
+                  pw.Container(width: 170, height: 1, color: PdfColors.grey700),
+                  pw.SizedBox(height: 4),
+                  pw.Text('Entrega (Nombre y Firma)', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                  pw.Text(empresa, style: const pw.TextStyle(fontSize: 8)),
+                ],
+              ),
+              pw.Column(
+                children: [
+                  pw.Container(width: 170, height: 1, color: PdfColors.grey700),
+                  pw.SizedBox(height: 4),
+                  pw.Text('Recibe de Conformidad', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                  pw.Text(receptor.isNotEmpty ? receptor : 'Cliente / Almacén', style: const pw.TextStyle(fontSize: 8)),
+                ],
+              ),
+            ],
           ),
         ],
       ),
