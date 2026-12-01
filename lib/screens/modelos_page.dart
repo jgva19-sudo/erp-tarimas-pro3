@@ -50,7 +50,6 @@ class _ModelosPageState extends State<ModelosPage>
     _tabCtrl.dispose();
     super.dispose();
   }
-
   Future<void> _cargarTodo() async {
     final db = await DBHelper.database;
     final mods = await db.query('modelos', orderBy: 'codigo ASC');
@@ -68,61 +67,121 @@ class _ModelosPageState extends State<ModelosPage>
     });
   }
 
-  Future<List<Map<String, dynamic>>> _obtenerDespieceConDimensiones(
-      int modeloId) async {
+  /// Calcula el consumo real en unidades de almacén y en Pies Tablares (PT) de un renglón del despiece
+  Map<String, double> _calcularConsumoRealRenglon(
+      Map<String, dynamic> d, double cantTarimas) {
+    final cantPiezasPorTarima = numVal(d, 'cantidad');
+    final esMadera = txt(d, 'categoria') == 'Madera';
+    final ptPorUnidadAlmacen = numVal(d, 'pies_tablares_unidad');
+    final detalle = txt(d, 'detalle_corte');
+
+    if (!esMadera || ptPorUnidadAlmacen <= 0) {
+      final totalPzas = cantPiezasPorTarima * cantTarimas;
+      return {'unidades_almacen': totalPzas, 'pies_tablares': 0.0};
+    }
+
+    // Extrae el largo de corte si existe (ej: "Corte: 40" (2.222 PT c/u)")
+    double ptPorPiezaCortada = ptPorUnidadAlmacen;
+    final matchCorte = RegExp(r'Corte:\s*([0-9./\s]+)"').firstMatch(detalle);
+    if (matchCorte != null) {
+      final largoCorteIn =
+          CalculosMadera.parsearFraccion(matchCorte.group(1) ?? '');
+      if (largoCorteIn > 0) {
+        ptPorPiezaCortada = CalculosMadera.calcularPiesTablares(
+          gruesoIn: numVal(d, 'grueso_in'),
+          anchoIn: numVal(d, 'ancho_in'),
+          largoIn: largoCorteIn,
+        );
+      }
+    }
+
+    final ptTotalesLote = ptPorPiezaCortada * cantPiezasPorTarima * cantTarimas;
+    final unidadesAlmacen = ptTotalesLote / ptPorUnidadAlmacen;
+    return {
+      'unidades_almacen': unidadesAlmacen,
+      'pies_tablares': ptTotalesLote,
+    };
+  }
+  Future<void> _verPdfOrdenFabricacion(Map<String, dynamic> ofab) async {
     final db = await DBHelper.database;
-    return await db.rawQuery('''
+    final cantLote = numVal(ofab, 'cantidad');
+    final rawDespiece = await db.rawQuery('''
       SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre,
-             mp.categoria, mp.grueso_in, mp.ancho_in, mp.largo_in,
-             mp.stock, mp.unidad
+             mp.categoria, mp.grueso_in, mp.ancho_in, mp.pies_tablares_unidad
+      FROM modelo_items mi
+      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
+      WHERE mi.modelo_id = ?
+    ''', [ofab['modelo_id']]);
+
+    // Prepara las filas con el consumo real en PT / unidades de almacén
+    final List<Map<String, dynamic>> despieceConPT = rawDespiece.map((d) {
+      final calc = _calcularConsumoRealRenglon(d, cantLote);
+      final ptTot = calc['pies_tablares']!;
+      final unidAlm = calc['unidades_almacen']!;
+      final textoTotal = ptTot > 0
+          ? '${ptTot.toStringAsFixed(2)} PT (${unidAlm.toStringAsFixed(2)} pzas)'
+          : '${unidAlm.toStringAsFixed(2)} pzas';
+
+      return {
+        ...d,
+        'detalle_corte': '${txt(d, 'detalle_corte')} -> Req: $textoTotal',
+      };
+    }).toList();
+
+    await GeneradorPdf.imprimirOrdenFabricacion(ofab, despieceConPT);
+  }
+
+  Future<List<String>> _verificarFaltantesMateriaPrima(
+      int modeloId, double cantidad) async {
+    final db = await DBHelper.database;
+    final despiece = await db.rawQuery('''
+      SELECT mi.*, mp.codigo, mp.nombre, mp.stock,
+             mp.categoria, mp.grueso_in, mp.ancho_in, mp.pies_tablares_unidad
       FROM modelo_items mi
       LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
       WHERE mi.modelo_id = ?
     ''', [modeloId]);
-  }
 
-  Future<void> _verPdfOrdenFabricacion(Map<String, dynamic> ofab) async {
-    final despiece = await _obtenerDespieceConDimensiones(
-        (ofab['modelo_id'] as num).toInt());
-    await GeneradorPdf.imprimirOrdenFabricacion(ofab, despiece);
-  }
-  Future<List<String>> _verificarFaltantesMateriaPrima(
-      int modeloId, double cantidad) async {
-    final despiece = await _obtenerDespieceConDimensiones(modeloId);
     if (despiece.isEmpty) {
       return ['El modelo no tiene materiales asignados en su despiece.'];
     }
 
-    final Map<String, double> requeridoPorCodigo = {};
-    final Map<String, double> stockPorCodigo = {};
-    final Map<String, String> nombrePorCodigo = {};
-    final Map<String, String> unidadPorCodigo = {};
+    final Map<String, double> reqUnidPorCod = {};
+    final Map<String, double> reqPtPorCod = {};
+    final Map<String, double> stockUnidPorCod = {};
+    final Map<String, double> ptUnitPorCod = {};
+    final Map<String, String> nombrePorCod = {};
 
     for (final d in despiece) {
-      final cod = txt(d, 'mp_codigo', def: 'SIN-COD');
-      final esMadera = txt(d, 'categoria') == 'Madera';
-      final consumoUnitReal = GeneradorPdf.calcularConsumoRealUnitario(d);
-      final req = consumoUnitReal * cantidad;
-
-      requeridoPorCodigo[cod] = (requeridoPorCodigo[cod] ?? 0.0) + req;
-      stockPorCodigo[cod] = numVal(d, 'stock');
-      nombrePorCodigo[cod] = txt(d, 'mp_nombre');
-      unidadPorCodigo[cod] = esMadera ? 'PT' : txt(d, 'unidad', def: 'pzas');
+      final cod = txt(d, 'codigo', def: 'SIN-COD');
+      final calc = _calcularConsumoRealRenglon(d, cantidad);
+      reqUnidPorCod[cod] =
+          (reqUnidPorCod[cod] ?? 0.0) + calc['unidades_almacen']!;
+      reqPtPorCod[cod] = (reqPtPorCod[cod] ?? 0.0) + calc['pies_tablares']!;
+      stockUnidPorCod[cod] = numVal(d, 'stock');
+      ptUnitPorCod[cod] = numVal(d, 'pies_tablares_unidad');
+      nombrePorCod[cod] = txt(d, 'nombre');
     }
 
     final List<String> faltantes = [];
-    requeridoPorCodigo.forEach((cod, reqTotal) {
-      final disp = stockPorCodigo[cod] ?? 0.0;
-      final unid = unidadPorCodigo[cod] ?? '';
-      if (disp + 0.0001 < reqTotal) {
-        faltantes.add(
-          '$cod (${nombrePorCodigo[cod]}): Requiere ${reqTotal.toStringAsFixed(2)} $unid | Disponible: ${disp.toStringAsFixed(2)} $unid',
-        );
+    reqUnidPorCod.forEach((cod, reqUnid) {
+      final dispUnid = stockUnidPorCod[cod] ?? 0.0;
+      if (dispUnid + 0.0001 < reqUnid) {
+        final reqPt = reqPtPorCod[cod] ?? 0.0;
+        final dispPt = dispUnid * (ptUnitPorCod[cod] ?? 0.0);
+        if (reqPt > 0) {
+          faltantes.add(
+            '$cod (${nombrePorCod[cod]}): Requiere ${reqPt.toStringAsFixed(2)} PT (${reqUnid.toStringAsFixed(2)} tablas) | Disponible: ${dispPt.toStringAsFixed(2)} PT (${dispUnid.toStringAsFixed(2)} tablas)',
+          );
+        } else {
+          faltantes.add(
+            '$cod (${nombrePorCod[cod]}): Requiere ${reqUnid.toStringAsFixed(2)} | Disponible: ${dispUnid.toStringAsFixed(2)}',
+          );
+        }
       }
     });
     return faltantes;
   }
-
   Future<void> _nuevaOrdenFabricacion() async {
     final db = await DBHelper.database;
     if (_modelos.isEmpty) {
@@ -139,20 +198,6 @@ class _ModelosPageState extends State<ModelosPage>
     int modeloId = _modelos.first['id'] as int;
     final cantCtrl = TextEditingController(text: '20');
     final notasCtrl = TextEditingController();
-    double ptPorTarima = 0.0;
-
-    Future<void> recalcularPTModelo(int mId) async {
-      final desp = await _obtenerDespieceConDimensiones(mId);
-      double suma = 0.0;
-      for (final d in desp) {
-        if (txt(d, 'categoria') == 'Madera') {
-          suma += GeneradorPdf.calcularConsumoRealUnitario(d);
-        }
-      }
-      ptPorTarima = suma;
-    }
-
-    await recalcularPTModelo(modeloId);
 
     if (!mounted) return;
     await showDialog(
@@ -162,7 +207,6 @@ class _ModelosPageState extends State<ModelosPage>
           final modSel = _modelos.firstWhere((e) => e['id'] == modeloId);
           final cant = double.tryParse(cantCtrl.text) ?? 0.0;
           final costoEst = numVal(modSel, 'costo_total') * cant;
-          final totalPTLote = ptPorTarima * cant;
 
           return AlertDialog(
             title: Text('Nueva Orden: $folioOF'),
@@ -182,11 +226,7 @@ class _ModelosPageState extends State<ModelosPage>
                         child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
                       );
                     }).toList(),
-                    onChanged: (v) async {
-                      if (v == null) return;
-                      await recalcularPTModelo(v);
-                      setStateDlg(() => modeloId = v);
-                    },
+                    onChanged: (v) => setStateDlg(() => modeloId = v!),
                   ),
                   TextField(
                     controller: cantCtrl,
@@ -206,25 +246,10 @@ class _ModelosPageState extends State<ModelosPage>
                     width: double.infinity,
                     padding: const EdgeInsets.all(8),
                     color: Colors.green.shade50,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Madera por tarima: ${ptPorTarima.toStringAsFixed(3)} PT',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        Text(
-                          'Total madera lote: ${totalPTLote.toStringAsFixed(2)} PT',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: Color(0xFF1B5E20)),
-                        ),
-                        Text(
-                          'Costo estimado MP: \$${costoEst.toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
+                    child: Text(
+                      'Costo estimado de materia prima: \$${costoEst.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12),
                     ),
                   ),
                 ],
@@ -248,7 +273,7 @@ class _ModelosPageState extends State<ModelosPage>
                       builder: (errCtx) => AlertDialog(
                         title: const Text('Materia Prima Insuficiente'),
                         content: Text(
-                          'No se puede lanzar la orden de fabricación porque falta material en almacén:\n\n• ${faltantes.join('\n• ')}',
+                          'No se puede lanzar la orden porque falta material en almacén:\n\n• ${faltantes.join('\n• ')}',
                         ),
                         actions: [
                           TextButton(
@@ -280,7 +305,7 @@ class _ModelosPageState extends State<ModelosPage>
                       '🏭 *ORDEN DE FABRICACIÓN PROGRAMADA*\n'
                       'Folio: *$folioOF*\n'
                       'Modelo: ${txt(modSel, 'codigo')} - ${txt(modSel, 'nombre')}\n'
-                      'Cantidad: ${c.toStringAsFixed(0)} pzas (${totalPTLote.toStringAsFixed(2)} PT)\n'
+                      'Cantidad: ${c.toStringAsFixed(0)} pzas\n'
                       'Fecha: $fecha\n'
                       'Estatus: EN PROCESO',
                     );
@@ -321,19 +346,22 @@ class _ModelosPageState extends State<ModelosPage>
       return;
     }
 
-    final despiece = await _obtenerDespieceConDimensiones(modeloId);
-    double totalPTDescontado = 0.0;
+    final despiece = await db.rawQuery('''
+      SELECT mi.*, mp.categoria, mp.grueso_in, mp.ancho_in, mp.pies_tablares_unidad
+      FROM modelo_items mi
+      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
+      WHERE mi.modelo_id = ?
+    ''', [modeloId]);
 
+    double ptDescontadosTotales = 0.0;
     for (final d in despiece) {
-      final consumoUnitReal = GeneradorPdf.calcularConsumoRealUnitario(d);
-      final consumoTotalAlmacen = consumoUnitReal * cantProd;
-      if (txt(d, 'categoria') == 'Madera') {
-        totalPTDescontado += consumoTotalAlmacen;
-      }
+      final calc = _calcularConsumoRealRenglon(d, cantProd);
+      final unidDescontar = calc['unidades_almacen']!;
+      ptDescontadosTotales += calc['pies_tablares']!;
 
       await db.rawUpdate(
         'UPDATE materia_prima SET stock = MAX(0, stock - ?) WHERE id = ?',
-        [consumoTotalAlmacen, d['materia_prima_id']],
+        [unidDescontar, d['materia_prima_id']],
       );
     }
 
@@ -355,7 +383,7 @@ class _ModelosPageState extends State<ModelosPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${txt(orden, 'folio')} terminada: se descontaron ${totalPTDescontado.toStringAsFixed(2)} PT y se sumaron ${cantProd.toStringAsFixed(0)} pzas a Producto Terminado.',
+            '${txt(orden, 'folio')} terminada: descontados ${ptDescontadosTotales.toStringAsFixed(2)} PT y sumadas ${cantProd.toStringAsFixed(0)} pzas a Producto Terminado.',
           ),
           backgroundColor: const Color(0xFF1B5E20),
         ),
@@ -366,8 +394,8 @@ class _ModelosPageState extends State<ModelosPage>
         '✅ *OF TERMINADA E INGRESADA A INVENTARIO*\n'
         'Orden: *${txt(orden, 'folio')}*\n'
         'Modelo: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}\n'
-        'Producido: ${cantProd.toStringAsFixed(0)} pzas listas en Producto Terminado\n'
-        'Madera descontada de almacén: ${totalPTDescontado.toStringAsFixed(2)} PT',
+        'Producido: ${cantProd.toStringAsFixed(0)} pzas listas\n'
+        'Consumo Madera: ${ptDescontadosTotales.toStringAsFixed(2)} PT descontados',
       );
     }
   }
@@ -429,7 +457,6 @@ class _ModelosPageState extends State<ModelosPage>
     int mpId = materias.first['id'] as int;
     final largoCorteCtrl = TextEditingController();
     final cantCtrl = TextEditingController(text: '1');
-
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -648,66 +675,40 @@ class _ModelosPageState extends State<ModelosPage>
                               'detalle_corte': corteTexto,
                               'subtotal': subtotalPreview,
                             });
-                            largoCorteCtrl.clear();
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 6),
-                    padding: const EdgeInsets.all(6),
-                    color: Colors.amber.shade50,
-                    child: Text(
-                      'Cálculo pieza: \$${costoUnitarioCalculado.toStringAsFixed(4)} c/u  ×  ${cantPiezas.toStringAsFixed(2)}  =  \$${subtotalPreview.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (listaMateriales.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('Aún no has agregado materiales a la lista.',
-                          style: TextStyle(color: Colors.grey)),
-                    )
-                  else
-                    Container(
-                      constraints: const BoxConstraints(maxHeight: 160),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey.shade300),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: listaMateriales.length,
-                        itemBuilder: (ctx, idx) {
-                          final it = listaMateriales[idx];
-                          return ListTile(
-                            dense: true,
-                            title: Text(
-                                '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
-                            subtitle: Text(txt(it, 'detalle_corte')),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                    '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold)),
-                                IconButton(
-                                  icon: const Icon(Icons.delete,
-                                      color: Colors.red, size: 20),
-                                  onPressed: () {
-                                    setStateSheet(() {
-                                      listaMateriales.removeAt(idx);
-                                    });
-                                  },
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+largoCorteCtrl.clear();
+});
+},
+),
+],
+),
+Text(
+'Cálculo pieza: $${costoUnitarioCalculado.toStringAsFixed(4)} c/u  ×  ${cantPiezas.toStringAsFixed(2)}  =  $${subtotalPreview.toStringAsFixed(2)}',
+style: const TextStyle(
+fontSize: 12, fontWeight: FontWeight.bold),
+),
+const SizedBox(height: 8),
+...listaMateriales.asMap().entries.map((entry) {
+final idx = entry.key;
+final it = entry.value;
+return ListTile(
+dense: true,
+contentPadding: EdgeInsets.zero,
+title: Text(
+'${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
+subtitle: Text(txt(it, 'detalle_corte')),
+trailing: Row(
+mainAxisSize: MainAxisSize.min,
+children: [
+Text('$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+style:
+const TextStyle(fontWeight: FontWeight.bold)),
+IconButton(
+icon: const Icon(Icons.delete,
+color: Colors.red, size: 20),
+onPressed: () =>
+setStateSheet(() => listaMateriales.removeAt(idx)),
+),
+],
+),
+);
+}),
