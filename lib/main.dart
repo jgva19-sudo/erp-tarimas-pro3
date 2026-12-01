@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'screens/almacen_page.dart';
+import 'screens/inventarios_page.dart';
 import 'screens/modelos_page.dart';
 import 'screens/compras_page.dart';
 import 'screens/cotizador_page.dart';
@@ -44,7 +44,7 @@ class _HomeNavigationPageState extends State<HomeNavigationPage> {
   int _selectedIndex = 0;
 
   static const List<Widget> _pages = <Widget>[
-    AlmacenPage(),
+    InventariosPage(),
     ModelosPage(),
     ComprasPage(),
     CotizadorPage(),
