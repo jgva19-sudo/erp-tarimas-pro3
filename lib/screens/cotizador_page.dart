@@ -40,7 +40,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
       _cargando = false;
     });
   }
-
   Future<void> _aprobarYCrearModelo(Map<String, dynamic> cot) async {
     final rawTipo = txt(cot, 'tipo_producto');
     if (!rawTipo.startsWith('{')) return;
@@ -206,10 +205,14 @@ class _CotizadorPageState extends State<CotizadorPage> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
-          double costoMateriales = 0;
+          double costoMaterialesConIva = 0;
           for (final it in materialesCot) {
-            costoMateriales += numVal(it, 'subtotal');
+            costoMaterialesConIva += numVal(it, 'subtotal');
           }
+          // Desglosa el IVA que ya incluyen los precios de materia prima
+          final desgloseMat =
+              CalculosMadera.desglosarIvaIncluido(costoMaterialesConIva);
+          final costoMateriales = desgloseMat['subtotal']!;
 
           final mpActual = materias.firstWhere((e) => e['id'] == mpId);
           final esMaderaActual = txt(mpActual, 'categoria') == 'Madera';
@@ -253,7 +256,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
               ? (montoUtilidadReal / costoBaseTotal) * 100
               : 0.0;
           final imp = CalculosMadera.calcularImpuestos(precioElegidoSinIva);
-
           return Padding(
             padding: EdgeInsets.only(
               left: 16,
@@ -339,7 +341,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
-                  const Text('1. MATERIALES Y CONSUMOS INTERNOS',
+                  const Text('1. MATERIALES Y CONSUMOS INTERNOS (Precios c/IVA)',
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1B5E20))),
@@ -412,7 +414,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     ],
                   ),
                   Text(
-                    'Consumo actual: \$${cUnitPreview.toStringAsFixed(4)} c/u × ${cantPiezas.toStringAsFixed(2)} = \$${subPreview.toStringAsFixed(2)}',
+                    'Consumo actual (c/IVA): \$${cUnitPreview.toStringAsFixed(4)} c/u × ${cantPiezas.toStringAsFixed(2)} = \$${subPreview.toStringAsFixed(2)}',
                     style: const TextStyle(fontSize: 12, color: Colors.brown),
                   ),
                   const SizedBox(height: 6),
@@ -531,11 +533,11 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                            'Consumo Materiales: \$${costoMateriales.toStringAsFixed(2)} | Gastos: \$${(gastoTransp + gastoCert).toStringAsFixed(2)}'),
+                            'Materiales (s/IVA): \$${costoMateriales.toStringAsFixed(2)} (c/IVA: \$${costoMaterialesConIva.toStringAsFixed(2)})'),
                         Text(
-                            'Costo Total Base: \$${costoBaseTotal.toStringAsFixed(2)}'),
+                            'Gastos Adicionales: \$${(gastoTransp + gastoCert).toStringAsFixed(2)} | Costo Base s/IVA: \$${costoBaseTotal.toStringAsFixed(2)}'),
                         Text(
-                            'Precio Sugerido Sistema: \$${precioSistemaSinIva.toStringAsFixed(2)}'),
+                            'Precio Sugerido Sistema (s/IVA): \$${precioSistemaSinIva.toStringAsFixed(2)}'),
                         Text(
                           'Utilidad Real: +\$${montoUtilidadReal.toStringAsFixed(2)} (${pctUtilidadReal.toStringAsFixed(1)}%)',
                           style: TextStyle(
@@ -550,7 +552,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             'PRECIO VENTA FINAL (sin IVA): \$${imp['subtotal']!.toStringAsFixed(2)}',
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
+                        Text(
+                            'IVA Venta (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
                         Text(
                             'TOTAL CON IVA: \$${imp['total']!.toStringAsFixed(2)}',
                             style: const TextStyle(
@@ -635,7 +638,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                   'Cliente: ${clienteCtrl.text.trim()}\n'
                                   '${dirigidoACtrl.text.trim().isNotEmpty ? 'Atención: ${dirigidoACtrl.text.trim()}\n' : ''}'
                                   'Modelo: $nombreProy ($tipoProducto)\n'
-                                  'Costo Base: \$${costoBaseTotal.toStringAsFixed(2)}\n'
+                                  'Costo Base s/IVA: \$${costoBaseTotal.toStringAsFixed(2)}\n'
                                   'Precio Unit. s/IVA: *\$${imp['subtotal']!.toStringAsFixed(2)}*\n'
                                   'Total c/IVA: *\$${imp['total']!.toStringAsFixed(2)}*',
                                 );
