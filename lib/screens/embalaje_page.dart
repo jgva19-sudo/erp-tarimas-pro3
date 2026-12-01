@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 import '../db/db_helper.dart';
 import '../utils/generador_pdf.dart';
 import '../utils/whatsapp_helper.dart';
@@ -23,7 +27,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
     _cargarNotas();
   }
 
-  Future<void> _asegurarTablaEmbalaje() async {
+  Future<void> _asegurarTablasEmbalaje() async {
     final db = await DBHelper.database;
     await db.execute('''
       CREATE TABLE IF NOT EXISTS notas_embalaje (
@@ -35,32 +39,308 @@ class _EmbalajePageState extends State<EmbalajePage> {
         receptor_nombre TEXT,
         receptor_direccion TEXT,
         observaciones TEXT,
-        items_json TEXT
+        items_json TEXT,
+        certificado_id INTEGER DEFAULT 0
+      )
+    ''');
+    try {
+      await db.execute(
+          'ALTER TABLE notas_embalaje ADD COLUMN certificado_id INTEGER DEFAULT 0');
+    } catch (_) {}
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS certificados_tratamiento (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT,
+        folio_cert TEXT,
+        fecha TEXT,
+        ruta_archivo TEXT
       )
     ''');
   }
-
   Future<void> _cargarNotas() async {
-    await _asegurarTablaEmbalaje();
+    await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
-    final data = await db.query('notas_embalaje', orderBy: 'id DESC');
+    final data = await db.rawQuery('''
+      SELECT ne.*, ct.nombre as cert_nombre, ct.folio_cert as cert_folio,
+             ct.ruta_archivo as cert_ruta
+      FROM notas_embalaje ne
+      LEFT JOIN certificados_tratamiento ct ON ne.certificado_id = ct.id
+      ORDER BY ne.id DESC
+    ''');
     setState(() {
       _notasEntrega = data;
       _cargando = false;
     });
   }
-  Future<void> _nuevaNotaEntrega() async {
-    await _asegurarTablaEmbalaje();
+
+  Future<void> _abrirGestorCertificados() async {
+    await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
-    final clientes = await db.query('clientes', orderBy: 'nombre ASC');
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateSheet) {
+          return FutureBuilder<List<Map<String, dynamic>>>(
+            future:
+                db.query('certificados_tratamiento', orderBy: 'id DESC'),
+            builder: (ctx, snap) {
+              final listaCerts = snap.data ?? [];
+              return Padding(
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 16,
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Certificados de Tratamiento (PDF)',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.upload_file),
+                          label: const Text('Subir PDF'),
+                          onPressed: () async {
+                            final res = await FilePicker.platform.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: ['pdf'],
+                            );
+                            if (res == null ||
+                                res.files.single.path == null) {
+                              return;
+                            }
+                            final origen = File(res.files.single.path!);
+                            final nombreOrig = res.files.single.name;
+
+                            final nomCtrl = TextEditingController(
+                              text: nombreOrig.replaceAll('.pdf', ''),
+                            );
+                            final folioCertCtrl = TextEditingController();
+
+                            if (!ctx.mounted) return;
+                            await showDialog(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Datos del Certificado'),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextField(
+                                      controller: nomCtrl,
+                                      decoration: const InputDecoration(
+                                          labelText: 'Nombre / Descripción'),
+                                    ),
+                                    TextField(
+                                      controller: folioCertCtrl,
+                                      decoration: const InputDecoration(
+                                          labelText:
+                                              'Folio Certificado / Lote NIMF-15'),
+                                    ),
+                                  ],
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(dCtx),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () async {
+                                      final dbDir = await getDatabasesPath();
+                                      final carpetaCerts =
+                                          Directory(p.join(dbDir, 'certs'));
+                                      if (!await carpetaCerts.exists()) {
+                                        await carpetaCerts.create(
+                                            recursive: true);
+                                      }
+                                      final destino = p.join(
+                                        carpetaCerts.path,
+                                        'cert_${DateTime.now().millisecondsSinceEpoch}.pdf',
+                                      );
+                                      await origen.copy(destino);
+
+                                      await db.insert(
+                                          'certificados_tratamiento', {
+                                        'nombre': nomCtrl.text.trim().isEmpty
+                                            ? nombreOrig
+                                            : nomCtrl.text.trim(),
+                                        'folio_cert':
+                                            folioCertCtrl.text.trim(),
+                                        'fecha': DateFormat('yyyy-MM-dd')
+                                            .format(DateTime.now()),
+                                        'ruta_archivo': destino,
+                                      });
+                                      if (dCtx.mounted) Navigator.pop(dCtx);
+                                      setStateSheet(() {});
+                                    },
+                                    child: const Text('Guardar'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    if (listaCerts.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                            child: Text(
+                                'No hay certificados subidos. Toca "Subir PDF".')),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 280),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: listaCerts.length,
+                          itemBuilder: (_, i) {
+                            final c = listaCerts[i];
+                            return ListTile(
+                              leading: const Icon(Icons.picture_as_pdf,
+                                  color: Colors.red),
+                              title: Text(txt(c, 'nombre'),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              subtitle: Text(
+                                  'Folio: ${txt(c, 'folio_cert', def: 'S/N')} | Fecha: ${txt(c, 'fecha')}'),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete,
+                                    color: Colors.red),
+                                onPressed: () async {
+                                  await db.delete('certificados_tratamiento',
+                                      where: 'id = ?', whereArgs: [c['id']]);
+                                  setStateSheet(() {});
+                                  _cargarNotas();
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+  Future<void> _seleccionarYAdjuntarCertificado(
+      Map<String, dynamic> nota) async {
+    await _asegurarTablasEmbalaje();
+    final db = await DBHelper.database;
+    final certs =
+        await db.query('certificados_tratamiento', orderBy: 'id DESC');
+
+    if (!mounted) return;
+    if (certs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'No tienes certificados guardados. Súbelos primero en el ícono de escudo arriba.'),
+        ),
+      );
+      return;
+    }
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Adjuntar Certificado a #${txt(nota, 'folio')}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.block, color: Colors.grey),
+                title: const Text('Sin certificado adjunto'),
+                onTap: () async {
+                  await db.update('notas_embalaje', {'certificado_id': 0},
+                      where: 'id = ?', whereArgs: [nota['id']]);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _cargarNotas();
+                },
+              ),
+              const Divider(),
+              ...certs.map((c) {
+                final seleccionado = nota['certificado_id'] == c['id'];
+                return ListTile(
+                  leading: Icon(
+                    Icons.verified_user,
+                    color: seleccionado
+                        ? const Color(0xFF1B5E20)
+                        : Colors.blueGrey,
+                  ),
+                  title: Text(txt(c, 'nombre'),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(
+                      'Folio: ${txt(c, 'folio_cert', def: 'S/N')} | ${txt(c, 'fecha')}'),
+                  trailing: seleccionado
+                      ? const Icon(Icons.check_circle,
+                          color: Color(0xFF1B5E20))
+                      : null,
+                  onTap: () async {
+                    await db.update(
+                      'notas_embalaje',
+                      {'certificado_id': c['id']},
+                      where: 'id = ?',
+                      whereArgs: [nota['id']],
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    _cargarNotas();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                              'Certificado "${txt(c, 'nombre')}" adjuntado listo para imprimir.'),
+                          backgroundColor: const Color(0xFF1B5E20),
+                        ),
+                      );
+                    }
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  Future<void> _nuevaNotaEntrega() async {
+    await _asegurarTablasEmbalaje();
+    final db = await DBHelper.database;
+    List<Map<String, dynamic>> clientes =
+        await db.query('clientes', orderBy: 'nombre ASC');
     final modelos = await db.query('modelos', orderBy: 'codigo ASC');
 
-    String modoEncabezado = 'PROPIO'; // 'PROPIO' o 'CLIENTE'
+    String modoEncabezado = 'PROPIO';
     int emisorClienteId =
         clientes.isNotEmpty ? (clientes.first['id'] as int) : 0;
 
-    final receptorCtrl = TextEditingController();
-    final dirEntregaCtrl = TextEditingController();
+    int? destinatarioAgendaId =
+        clientes.isNotEmpty ? (clientes.first['id'] as int) : null;
+    final receptorCtrl = TextEditingController(
+      text: clientes.isNotEmpty ? txt(clientes.first, 'nombre') : '',
+    );
+    final dirEntregaCtrl = TextEditingController(
+      text: clientes.isNotEmpty
+          ? txt(clientes.first, 'direccion_entrega',
+              def: txt(clientes.first, 'direccion_fiscal'))
+          : '',
+    );
     final obsCtrl = TextEditingController();
 
     int? modeloSelId =
@@ -117,34 +397,86 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     onChanged: (v) =>
                         setStateSheet(() => modoEncabezado = v!),
                   ),
-                  if (modoEncabezado == 'CLIENTE')
-                    clientes.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 6),
-                            child: Text(
-                              'No hay clientes dados de alta. Agrégalos en el ícono de contactos arriba.',
-                              style: TextStyle(color: Colors.red, fontSize: 12),
+                  if (modoEncabezado == 'CLIENTE' && clientes.isNotEmpty)
+                    DropdownButtonFormField<int>(
+                      value: emisorClienteId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          labelText: 'Cliente que aparece en el Encabezado'),
+                      items: clientes.map((c) {
+                        return DropdownMenuItem<int>(
+                          value: c['id'] as int,
+                          child: Text(
+                              '${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
+                        );
+                      }).toList(),
+                      onChanged: (v) =>
+                          setStateSheet(() => emisorClienteId = v!),
+                    ),
+                  const Divider(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          value: destinatarioAgendaId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                              labelText: '2. Elegir Destinatario de Agenda'),
+                          items: clientes.map((c) {
+                            return DropdownMenuItem<int>(
+                              value: c['id'] as int,
+                              child: Text(
+                                  '${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
+                            );
+                          }).toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            final sel =
+                                clientes.firstWhere((e) => e['id'] == v);
+                            setStateSheet(() {
+                              destinatarioAgendaId = v;
+                              receptorCtrl.text = txt(sel, 'nombre');
+                              dirEntregaCtrl.text = txt(sel, 'direccion_entrega',
+                                  def: txt(sel, 'direccion_fiscal'));
+                            });
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.person_add_alt_1,
+                            color: Color(0xFF1B5E20)),
+                        tooltip: 'Abrir Agenda de Clientes y Direcciones',
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const CatalogosPage(tabInicial: 0),
                             ),
-                          )
-                        : DropdownButtonFormField<int>(
-                            value: emisorClienteId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                                labelText: 'Seleccionar Cliente para Encabezado'),
-                            items: clientes.map((c) {
-                              return DropdownMenuItem<int>(
-                                value: c['id'] as int,
-                                child: Text(
-                                    '${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
-                              );
-                            }).toList(),
-                            onChanged: (v) =>
-                                setStateSheet(() => emisorClienteId = v!),
-                          ),
+                          );
+                          final nuevosCli = await db.query('clientes',
+                              orderBy: 'nombre ASC');
+                          setStateSheet(() {
+                            clientes = nuevosCli;
+                            if (clientes.isNotEmpty) {
+                              destinatarioAgendaId =
+                                  clientes.first['id'] as int;
+                              emisorClienteId = clientes.first['id'] as int;
+                              receptorCtrl.text =
+                                  txt(clientes.first, 'nombre');
+                              dirEntregaCtrl.text = txt(
+                                  clientes.first, 'direccion_entrega',
+                                  def: txt(clientes.first, 'direccion_fiscal'));
+                            }
+                          });
+                        },
+                      ),
+                    ],
+                  ),
                   TextField(
                     controller: receptorCtrl,
                     decoration: const InputDecoration(
-                      labelText: '2. Entregar a (Destinatario / Planta)',
+                      labelText: 'Entregar a (Nombre Destinatario / Planta)',
                     ),
                   ),
                   TextField(
@@ -156,7 +488,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
                   TextField(
                     controller: obsCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Observaciones / Orden o Transporte (Opcional)',
+                      labelText:
+                          'Observaciones / Orden o Transporte (Opcional)',
                     ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
@@ -169,7 +502,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
                       value: modeloSelId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                          labelText: 'Cargar desde Catálogo de Modelos (Opcional)'),
+                          labelText:
+                              'Cargar desde Catálogo de Modelos (Opcional)'),
                       items: modelos.map((m) {
                         return DropdownMenuItem<int>(
                           value: m['id'] as int,
@@ -255,12 +589,12 @@ class _EmbalajePageState extends State<EmbalajePage> {
                   const SizedBox(height: 6),
                   ...partidas.asMap().entries.map((entry) {
                     final idx = entry.key;
-                    final p = entry.value;
+                    final pItem = entry.value;
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                          '${numVal(p, 'cantidad').toStringAsFixed(0)} ${txt(p, 'unidad')} | ${txt(p, 'codigo')} - ${txt(p, 'descripcion')}'),
+                          '${numVal(pItem, 'cantidad').toStringAsFixed(0)} ${txt(pItem, 'unidad')} | ${txt(pItem, 'codigo')} - ${txt(pItem, 'descripcion')}'),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete,
                             color: Colors.red, size: 18),
@@ -297,6 +631,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                     dirEntregaCtrl.text.trim(),
                                 'observaciones': obsCtrl.text.trim(),
                                 'items_json': jsonEncode(partidas),
+                                'certificado_id': 0,
                               };
 
                               await db.insert('notas_embalaje', notaGuardar);
@@ -313,6 +648,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                   '📦 *NOTA DE ENTREGA EMBALAJE*\n'
                                   'Folio: *#$folio*\n'
                                   'Destino: ${receptorCtrl.text.trim()}\n'
+                                  'Dirección: ${dirEntregaCtrl.text.trim()}\n'
                                   'Fecha: $fecha\n\n'
                                   '*Material entregado:*\n$lineas',
                                 );
@@ -329,7 +665,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
       ),
     );
   }
-
   Future<void> _verPdfNotaEntrega(Map<String, dynamic> nota) async {
     final db = await DBHelper.database;
     final modo = txt(nota, 'modo_encabezado', def: 'PROPIO');
@@ -350,10 +685,19 @@ class _EmbalajePageState extends State<EmbalajePage> {
             .toList()
         : [];
 
+    final certRuta = txt(nota, 'cert_ruta');
+    final certNombre = txt(nota, 'cert_nombre');
+    final certFolio = txt(nota, 'cert_folio');
+    final descCert = certNombre.isNotEmpty
+        ? '$certNombre ${certFolio.isNotEmpty ? '(Folio: $certFolio)' : ''}'
+        : '';
+
     await GeneradorPdf.imprimirNotaEmbalaje(
       nota: nota,
       partidas: partidas,
       clienteEmisor: clienteEmisor,
+      rutaCertificadoPdf: certRuta,
+      nombreCertificado: descCert,
     );
   }
 
@@ -364,8 +708,13 @@ class _EmbalajePageState extends State<EmbalajePage> {
         title: const Text('Embalaje y Entregas'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.verified_user),
+            tooltip: 'Certificados de Tratamiento (Subir PDF)',
+            onPressed: _abrirGestorCertificados,
+          ),
+          IconButton(
             icon: const Icon(Icons.contacts),
-            tooltip: 'Catálogo Clientes (Encabezados)',
+            tooltip: 'Agenda de Clientes y Direcciones',
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
@@ -392,23 +741,61 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     final n = _notasEntrega[i];
                     final esCliente =
                         txt(n, 'modo_encabezado') == 'CLIENTE';
+                    final certNom = txt(n, 'cert_nombre');
+
                     return Card(
                       margin: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
-                      child: ListTile(
-                        title: Text(
-                          'Entrega #${txt(n, 'folio')} - ${txt(n, 'receptor_nombre', def: 'Cliente')}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          'Fecha: ${txt(n, 'fecha')} | Formato: ${esCliente ? 'Encabezado Cliente' : 'Soluciones Integrales'}\n'
-                          'Destino: ${txt(n, 'receptor_direccion')}',
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.picture_as_pdf,
-                              color: Colors.red),
-                          tooltip: 'PDF Nota de Entrega',
-                          onPressed: () => _verPdfNotaEntrega(n),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Entrega #${txt(n, 'folio')} - ${txt(n, 'receptor_nombre', def: 'Cliente')}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15),
+                            ),
+                            Text(
+                              'Fecha: ${txt(n, 'fecha')} | Formato: ${esCliente ? 'Encabezado Cliente' : 'Soluciones Integrales'}\n'
+                              'Destino: ${txt(n, 'receptor_direccion')}',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            if (certNom.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '✔ Certificado Adjunto: $certNom',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF1B5E20)),
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.attach_file,
+                                        size: 18),
+                                    label: const Text('Adjuntar'),
+                                    onPressed: () =>
+                                        _seleccionarYAdjuntarCertificado(n),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    icon: const Icon(Icons.picture_as_pdf,
+                                        size: 18),
+                                    label: const Text('Imprimir PDF'),
+                                    onPressed: () => _verPdfNotaEntrega(n),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     );
