@@ -82,11 +82,12 @@ class _ComprasPageState extends State<ComprasPage> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
-          double subtotal = 0;
+          double totalConIva = 0;
           for (final it in carrito) {
-            subtotal += numVal(it, 'subtotal');
+            totalConIva += numVal(it, 'subtotal');
           }
-          final imp = CalculosMadera.calcularImpuestos(subtotal);
+          // Desglosa el IVA que ya viene incluido en el precio de materia prima
+          final imp = CalculosMadera.desglosarIvaIncluido(totalConIva);
 
           return Padding(
             padding: EdgeInsets.only(
@@ -100,9 +101,9 @@ class _ComprasPageState extends State<ComprasPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Nueva Orden de Compra (Materia Prima)',
+                  const Text('Nueva Orden de Compra (Precios c/IVA incluido)',
                       style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   DropdownButtonFormField<int>(
                     value: provId,
                     isExpanded: true,
@@ -165,7 +166,7 @@ class _ComprasPageState extends State<ComprasPage> {
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
                           decoration: const InputDecoration(
-                              labelText: 'Costo x PT / Caja (\$)'),
+                              labelText: 'Costo c/IVA PT / Caja (\$)'),
                         ),
                       ),
                       IconButton(
@@ -207,14 +208,14 @@ class _ComprasPageState extends State<ComprasPage> {
                         title: Text(
                             '${numVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')}'),
                         subtitle: Text(
-                            'C. Unit: \$${numVal(it, 'costo_unitario').toStringAsFixed(2)}'),
+                            'C. Unit c/IVA: \$${numVal(it, 'costo_unitario').toStringAsFixed(2)}'),
                         trailing: Text(
                             '\$${numVal(it, 'subtotal').toStringAsFixed(2)}'),
                       )),
                   const Divider(),
                   Text(
-                      'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)} | IVA: \$${imp['iva']!.toStringAsFixed(2)}'),
-                  Text('TOTAL: \$${imp['total']!.toStringAsFixed(2)}',
+                      'Subtotal (s/IVA): \$${imp['subtotal']!.toStringAsFixed(2)} | IVA incluido (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
+                  Text('TOTAL ORDEN (c/IVA): \$${imp['total']!.toStringAsFixed(2)}',
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 10),
@@ -271,6 +272,8 @@ class _ComprasPageState extends State<ComprasPage> {
                                   '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
                                   'Fecha: $fecha\n\n'
                                   '*Materiales:*\n${lineasMsg.join('\n')}\n\n'
+                                  'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}\n'
+                                  'IVA Incluido: \$${imp['iva']!.toStringAsFixed(2)}\n'
                                   'Total c/IVA: *\$${imp['total']!.toStringAsFixed(2)}*',
                                 );
                               }
@@ -441,7 +444,7 @@ class _ComprasPageState extends State<ComprasPage> {
                       title: Text(
                           '+ ${numVal(ad, 'cantidad')}x ${txt(ad, 'mp_codigo')} ${txt(ad, 'mp_nombre')}'),
                       subtitle: Text(
-                          'Costo extra: \$${numVal(ad, 'subtotal').toStringAsFixed(2)}'),
+                          'Costo extra c/IVA: \$${numVal(ad, 'subtotal').toStringAsFixed(2)}'),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete,
                             color: Colors.red, size: 18),
@@ -455,10 +458,10 @@ class _ComprasPageState extends State<ComprasPage> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.check_circle),
-                      label: const Text('Confirmar Ingreso y Actualizar Total'),
+                      label: const Text('Confirmar Ingreso y Desglosar Total'),
                       onPressed: () async {
                         bool huboExtra = adicionales.isNotEmpty;
-                        double nuevoSubtotalOrden = 0.0;
+                        double nuevoTotalConIva = 0.0;
 
                         for (int i = 0; i < items.length; i++) {
                           final it = items[i];
@@ -469,7 +472,7 @@ class _ComprasPageState extends State<ComprasPage> {
 
                           final cUnit = numVal(it, 'costo_unitario');
                           final nuevoSubItem = cantRecibida * cUnit;
-                          nuevoSubtotalOrden += nuevoSubItem;
+                          nuevoTotalConIva += nuevoSubItem;
 
                           await db.update(
                             'compra_items',
@@ -497,7 +500,7 @@ class _ComprasPageState extends State<ComprasPage> {
                         }
                         for (final ad in adicionales) {
                           final subAd = numVal(ad, 'subtotal');
-                          nuevoSubtotalOrden += subAd;
+                          nuevoTotalConIva += subAd;
 
                           await db.insert('compra_items', {
                             'compra_id': compra['id'],
@@ -518,8 +521,9 @@ class _ComprasPageState extends State<ComprasPage> {
                           );
                         }
 
-                        final impFinal = CalculosMadera.calcularImpuestos(
-                            nuevoSubtotalOrden);
+                        // Desglosa IVA incluido del total real recibido
+                        final impFinal = CalculosMadera.desglosarIvaIncluido(
+                            nuevoTotalConIva);
                         final dirigidoPrevio = _extraerDirigidoA(compra);
                         final baseEst =
                             huboExtra ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA';
@@ -546,7 +550,7 @@ class _ComprasPageState extends State<ComprasPage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                'Ingreso confirmado. Total actualizado: \$${impFinal['total']!.toStringAsFixed(2)}',
+                                'Ingreso confirmado. Total c/IVA: \$${impFinal['total']!.toStringAsFixed(2)}',
                               ),
                             ),
                           );
@@ -557,6 +561,8 @@ class _ComprasPageState extends State<ComprasPage> {
                             'Orden: *#${txt(compra, 'folio')}*\n'
                             'Proveedor: ${txt(compra, 'proveedor_nombre')}\n'
                             'Estatus: $baseEst\n'
+                            'Subtotal: \$${impFinal['subtotal']!.toStringAsFixed(2)}\n'
+                            'IVA Incluido: \$${impFinal['iva']!.toStringAsFixed(2)}\n'
                             'Total Final c/IVA: *\$${impFinal['total']!.toStringAsFixed(2)}*',
                           );
                         }
@@ -624,6 +630,8 @@ class _ComprasPageState extends State<ComprasPage> {
                     final dirigidoTxt = _extraerDirigidoA(c);
                     final esPendiente = estLimpio == 'PENDIENTE';
                     final totalTxt = numVal(c, 'total').toStringAsFixed(2);
+                    final subTxt = numVal(c, 'subtotal').toStringAsFixed(2);
+                    final ivaTxt = numVal(c, 'iva').toStringAsFixed(2);
 
                     return Card(
                       margin: const EdgeInsets.symmetric(
@@ -635,7 +643,7 @@ class _ComprasPageState extends State<ComprasPage> {
                                 const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(
                           '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
-                          'Fecha: ${txt(c, 'fecha')} | Total: \$$totalTxt\nEstatus: $estLimpio',
+                          'Fecha: ${txt(c, 'fecha')} | Sub: \$$subTxt | IVA: \$$ivaTxt | Total: \$$totalTxt\nEstatus: $estLimpio',
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
