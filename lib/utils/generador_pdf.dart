@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -294,6 +295,8 @@ class GeneradorPdf {
     required Map<String, dynamic> nota,
     required List<Map<String, dynamic>> partidas,
     Map<String, dynamic>? clienteEmisor,
+    String? rutaCertificadoPdf,
+    String? nombreCertificado,
   }) async {
     final cfg = await DBHelper.obtenerConfig();
     final usarCliente = clienteEmisor != null;
@@ -357,6 +360,9 @@ class GeneradorPdf {
                 if (obs.isNotEmpty)
                   pw.Text('Observaciones: $obs',
                       style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+                if (nombreCertificado != null && nombreCertificado.isNotEmpty)
+                  pw.Text('Certificado de Tratamiento Adjunto: $nombreCertificado',
+                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
               ],
             ),
           ),
@@ -405,6 +411,28 @@ class GeneradorPdf {
         ],
       ),
     );
+
+    // Si hay un Certificado de Tratamiento PDF adjunto, anexa sus páginas automáticamente
+    if (rutaCertificadoPdf != null && rutaCertificadoPdf.isNotEmpty) {
+      final archCert = File(rutaCertificadoPdf);
+      if (await archCert.exists()) {
+        final bytesCert = await archCert.readAsBytes();
+        await for (final page in Printing.raster(bytesCert, dpi: 150)) {
+          final imgBytes = await page.toPng();
+          final imgPdf = pw.MemoryImage(imgBytes);
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.letter,
+              margin: const pw.EdgeInsets.all(14),
+              build: (_) => pw.Center(
+                child: pw.Image(imgPdf, fit: pw.BoxFit.contain),
+              ),
+            ),
+          );
+        }
+      }
+    }
+
     await Printing.layoutPdf(onLayout: (format) async => pdf.save());
   }
 }
