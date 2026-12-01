@@ -67,7 +67,6 @@ class _ModelosPageState extends State<ModelosPage>
     });
   }
 
-  /// Calcula el consumo real en unidades de almacén y en Pies Tablares (PT) de un renglón del despiece
   Map<String, double> _calcularConsumoRealRenglon(
       Map<String, dynamic> d, double cantTarimas) {
     final cantPiezasPorTarima = numVal(d, 'cantidad');
@@ -80,7 +79,6 @@ class _ModelosPageState extends State<ModelosPage>
       return {'unidades_almacen': totalPzas, 'pies_tablares': 0.0};
     }
 
-    // Extrae el largo de corte si existe (ej: "Corte: 40" (2.222 PT c/u)")
     double ptPorPiezaCortada = ptPorUnidadAlmacen;
     final matchCorte = RegExp(r'Corte:\s*([0-9./\s]+)"').firstMatch(detalle);
     if (matchCorte != null) {
@@ -113,7 +111,6 @@ class _ModelosPageState extends State<ModelosPage>
       WHERE mi.modelo_id = ?
     ''', [ofab['modelo_id']]);
 
-    // Prepara las filas con el consumo real en PT / unidades de almacén
     final List<Map<String, dynamic>> despieceConPT = rawDespiece.map((d) {
       final calc = _calcularConsumoRealRenglon(d, cantLote);
       final ptTot = calc['pies_tablares']!;
@@ -675,40 +672,259 @@ class _ModelosPageState extends State<ModelosPage>
                               'detalle_corte': corteTexto,
                               'subtotal': subtotalPreview,
                             });
-largoCorteCtrl.clear();
-});
-},
-),
-],
-),
-Text(
-'Cálculo pieza: $${costoUnitarioCalculado.toStringAsFixed(4)} c/u  ×  ${cantPiezas.toStringAsFixed(2)}  =  $${subtotalPreview.toStringAsFixed(2)}',
-style: const TextStyle(
-fontSize: 12, fontWeight: FontWeight.bold),
-),
-const SizedBox(height: 8),
-...listaMateriales.asMap().entries.map((entry) {
-final idx = entry.key;
-final it = entry.value;
-return ListTile(
-dense: true,
-contentPadding: EdgeInsets.zero,
-title: Text(
-'${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
-subtitle: Text(txt(it, 'detalle_corte')),
-trailing: Row(
-mainAxisSize: MainAxisSize.min,
-children: [
-Text('$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-style:
-const TextStyle(fontWeight: FontWeight.bold)),
-IconButton(
-icon: const Icon(Icons.delete,
-color: Colors.red, size: 20),
-onPressed: () =>
-setStateSheet(() => listaMateriales.removeAt(idx)),
-),
-],
-),
-);
-}),
+                            largoCorteCtrl.clear();
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Cálculo pieza: \$${costoUnitarioCalculado.toStringAsFixed(4)} c/u  ×  ${cantPiezas.toStringAsFixed(2)}  =  \$${subtotalPreview.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  ...listaMateriales.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final it = entry.value;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                          '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
+                      subtitle: Text(txt(it, 'detalle_corte')),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold)),
+                          IconButton(
+                            icon: const Icon(Icons.delete,
+                                color: Colors.red, size: 20),
+                            onPressed: () => setStateSheet(
+                                () => listaMateriales.removeAt(idx)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    color: Colors.green.shade50,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Renglones: ${listaMateriales.length}'),
+                        Text(
+                            'COSTO TOTAL: \$${costoTotal.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: Color(0xFF1B5E20))),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        if (nomCtrl.text.trim().isEmpty) return;
+                        final datosModelo = {
+                          'codigo': codCtrl.text.trim(),
+                          'nombre': nomCtrl.text.trim(),
+                          'tipo': tipoSeleccionado,
+                          'largo_in':
+                              CalculosMadera.parsearFraccion(largoCtrl.text),
+                          'ancho_in':
+                              CalculosMadera.parsearFraccion(anchoCtrl.text),
+                          'costo_total': costoTotal,
+                          'precio_sugerido':
+                              double.tryParse(precioCtrl.text) ?? 0.0,
+                          'stock_terminado':
+                              double.tryParse(stockTermCtrl.text) ?? 0.0,
+                        };
+
+                        int modeloId;
+                        if (esEdicion) {
+                          modeloId = modeloExistente['id'] as int;
+                          await db.update('modelos', datosModelo,
+                              where: 'id = ?', whereArgs: [modeloId]);
+                          await db.delete('modelo_items',
+                              where: 'modelo_id = ?', whereArgs: [modeloId]);
+                        } else {
+                          modeloId = await db.insert('modelos', datosModelo);
+                        }
+
+                        for (final it in listaMateriales) {
+                          await db.insert('modelo_items', {
+                            'modelo_id': modeloId,
+                            'materia_prima_id': it['materia_prima_id'],
+                            'descripcion_pieza': txt(it, 'mp_nombre',
+                                def: txt(it, 'descripcion_pieza')),
+                            'cantidad': numVal(it, 'cantidad'),
+                            'detalle_corte': txt(it, 'detalle_corte'),
+                            'subtotal': numVal(it, 'subtotal'),
+                          });
+                        }
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _cargarTodo();
+                      },
+                      child: const Text('Guardar Modelo Completo'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+  @override
+  Widget build(BuildContext context) {
+    final enCatalogo = _tabCtrl.index == 0;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Producción y Prod. Terminado'),
+        bottom: TabBar(
+          controller: _tabCtrl,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          indicatorColor: Colors.amberAccent,
+          tabs: const [
+            Tab(icon: Icon(Icons.inventory), text: 'Modelos y Terminado'),
+            Tab(
+                icon: Icon(Icons.precision_manufacturing),
+                text: 'Órdenes Fab. (OF)'),
+          ],
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => enCatalogo
+            ? _abrirConstructorModelo()
+            : _nuevaOrdenFabricacion(),
+        icon: const Icon(Icons.add),
+        label: Text(enCatalogo ? 'Nuevo Modelo' : 'Orden Fabricación'),
+      ),
+      body: _cargando
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              controller: _tabCtrl,
+              children: [
+                _modelos.isEmpty
+                    ? const Center(child: Text('No hay modelos registrados.'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 80),
+                        itemCount: _modelos.length,
+                        itemBuilder: (ctx, i) {
+                          final m = _modelos[i];
+                          final stockTerm = numVal(m, 'stock_terminado');
+                          return Card(
+                            margin: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            child: ListTile(
+                              title: Text(
+                                  '${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              subtitle: Text(
+                                '${txt(m, 'tipo')} | ${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}"\nCosto Mat: \$${numVal(m, 'costo_total').toStringAsFixed(2)} | Sugerido: \$${numVal(m, 'precio_sugerido').toStringAsFixed(2)}',
+                              ),
+                              trailing: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '${stockTerm.toStringAsFixed(0)} LISTAS',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: stockTerm > 0
+                                          ? const Color(0xFF1B5E20)
+                                          : Colors.grey,
+                                    ),
+                                  ),
+                                  const Icon(Icons.edit_note,
+                                      color: Color(0xFF1B5E20), size: 20),
+                                ],
+                              ),
+                              onTap: () =>
+                                  _abrirConstructorModelo(modeloExistente: m),
+                            ),
+                          );
+                        },
+                      ),
+                _ordenesFab.isEmpty
+                    ? const Center(
+                        child:
+                            Text('No hay órdenes de fabricación registradas.'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 80),
+                        itemCount: _ordenesFab.length,
+                        itemBuilder: (ctx, i) {
+                          final ofab = _ordenesFab[i];
+                          final enProceso =
+                              txt(ofab, 'estatus') == 'EN PROCESO';
+                          final notasTxt = txt(ofab, 'notas');
+                          return Card(
+                            margin: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${txt(ofab, 'folio')} | ${txt(ofab, 'mod_codigo')} - ${txt(ofab, 'mod_nombre')}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.picture_as_pdf,
+                                            color: Colors.red),
+                                        tooltip: 'Imprimir PDF Desglose OF',
+                                        onPressed: () =>
+                                            _verPdfOrdenFabricacion(ofab),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    'Cantidad: ${numVal(ofab, 'cantidad').toStringAsFixed(0)} pzas | Fecha: ${txt(ofab, 'fecha')} | Estatus: ${txt(ofab, 'estatus')}'
+                                    '${notasTxt.isNotEmpty ? '\nNotas: $notasTxt' : ''}',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  if (enProceso) ...[
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        icon: const Icon(Icons.check_circle),
+                                        label: const Text('OF Terminada'),
+                                        onPressed: () =>
+                                            _completarOrdenFabricacion(ofab),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ],
+            ),
+    );
+  }
+}
