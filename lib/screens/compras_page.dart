@@ -289,7 +289,6 @@ class _ComprasPageState extends State<ComprasPage> {
       ),
     );
   }
-  /// Sirve tanto para recibir una orden pendiente como para MODIFICAR/CORREGIR una ya recibida
   Future<void> _recibirOCorregirCompra(Map<String, dynamic> compra) async {
     final db = await DBHelper.database;
     final estActual = _extraerEstatusLimpio(txt(compra, 'estatus'));
@@ -475,7 +474,6 @@ class _ComprasPageState extends State<ComprasPage> {
                         bool huboExtra = adicionales.isNotEmpty;
                         double nuevoTotalConIva = 0.0;
 
-                        // Si ya estaba recibida, primero revierte del inventario lo que había entrado antes
                         if (yaEstabaRecibida) {
                           for (final it in items) {
                             final cantAnterior = numVal(it, 'cantidad');
@@ -576,17 +574,6 @@ class _ComprasPageState extends State<ComprasPage> {
                               ),
                             ),
                           );
-
-                          await WhatsAppHelper.enviarReporte(
-                            context,
-                            '📥 *${yaEstabaRecibida ? 'INGRESO CORREGIDO EN ALMACÉN' : 'MATERIA PRIMA RECIBIDA EN ALMACÉN'}*\n'
-                            'Orden: *#${txt(compra, 'folio')}*\n'
-                            'Proveedor: ${txt(compra, 'proveedor_nombre')}\n'
-                            'Estatus: $baseEst\n'
-                            'Subtotal: \$${impFinal['subtotal']!.toStringAsFixed(2)}\n'
-                            'IVA Incluido: \$${impFinal['iva']!.toStringAsFixed(2)}\n'
-                            'Total Final c/IVA: *\$${impFinal['total']!.toStringAsFixed(2)}*',
-                          );
                         }
                       },
                     ),
@@ -599,7 +586,10 @@ class _ComprasPageState extends State<ComprasPage> {
       ),
     );
   }
-  Future<void> _verPdfCompra(Map<String, dynamic> compra) async {
+  Future<void> _procesarPdfCompra(
+    Map<String, dynamic> compra, {
+    required bool compartirDirecto,
+  }) async {
     final db = await DBHelper.database;
     final items = await db.rawQuery('''
       SELECT ci.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre
@@ -612,7 +602,11 @@ class _ComprasPageState extends State<ComprasPage> {
     copiaCompra['estatus'] = _extraerEstatusLimpio(txt(compra, 'estatus'));
     copiaCompra['dirigido_a'] = _extraerDirigidoA(compra);
 
-    await GeneradorPdf.imprimirOrdenCompra(copiaCompra, items);
+    await GeneradorPdf.imprimirOrdenCompra(
+      copiaCompra,
+      items,
+      compartirDirecto: compartirDirecto,
+    );
   }
 
   @override
@@ -657,36 +651,65 @@ class _ComprasPageState extends State<ComprasPage> {
                     return Card(
                       margin: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
-                      child: ListTile(
-                        title: Text(
-                            'Orden #${txt(c, 'folio')} - ${txt(c, 'proveedor_nombre')}',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(
-                          '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
-                          'Fecha: ${txt(c, 'fecha')} | Sub: \$$subTxt | IVA: \$$ivaTxt | Total: \$$totalTxt\nEstatus: $estLimpio',
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            IconButton(
-                              icon: Icon(
-                                esPendiente
-                                    ? Icons.check_circle
-                                    : Icons.edit_note,
-                                color:
-                                    esPendiente ? Colors.orange : Colors.blue,
-                              ),
-                              tooltip: esPendiente
-                                  ? 'Recibir en Almacén'
-                                  : 'Corregir / Modificar Ingreso',
-                              onPressed: () => _recibirOCorregirCompra(c),
+                            Text(
+                              'Orden #${txt(c, 'folio')} - ${txt(c, 'proveedor_nombre')}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15),
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.picture_as_pdf,
-                                  color: Colors.red),
-                              tooltip: 'PDF Orden',
-                              onPressed: () => _verPdfCompra(c),
+                            Text(
+                              '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
+                              'Fecha: ${txt(c, 'fecha')} | Sub: \$$subTxt | IVA: \$$ivaTxt | Total: \$$totalTxt\nEstatus: $estLimpio',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    icon: Icon(
+                                      esPendiente
+                                          ? Icons.check_circle
+                                          : Icons.edit_note,
+                                      color: esPendiente
+                                          ? Colors.orange
+                                          : Colors.blue,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      esPendiente ? 'Recibir' : 'Corregir',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    onPressed: () =>
+                                        _recibirOCorregirCompra(c),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.print,
+                                        color: Colors.red, size: 16),
+                                    label: const Text('Ver PDF',
+                                        style: TextStyle(fontSize: 12)),
+                                    onPressed: () => _procesarPdfCompra(c,
+                                        compartirDirecto: false),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    icon: const Icon(Icons.send, size: 16),
+                                    label: const Text('Enviar PDF',
+                                        style: TextStyle(fontSize: 12)),
+                                    onPressed: () => _procesarPdfCompra(c,
+                                        compartirDirecto: true),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
