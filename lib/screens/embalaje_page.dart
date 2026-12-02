@@ -38,6 +38,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
         emisor_id INTEGER,
         receptor_nombre TEXT,
         receptor_direccion TEXT,
+        hora_salida TEXT,
+        hora_arribo TEXT,
         observaciones TEXT,
         items_json TEXT,
         certificado_id INTEGER DEFAULT 0
@@ -46,6 +48,12 @@ class _EmbalajePageState extends State<EmbalajePage> {
     try {
       await db.execute(
           'ALTER TABLE notas_embalaje ADD COLUMN certificado_id INTEGER DEFAULT 0');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE notas_embalaje ADD COLUMN hora_salida TEXT');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE notas_embalaje ADD COLUMN hora_arribo TEXT');
     } catch (_) {}
 
     await db.execute('''
@@ -68,7 +76,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
     ''');
   }
 
-  /// Genera código ascendente de 4 dígitos iniciando en EMB-0001
   Future<String> _generarCodigoEmbalaje() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -509,7 +516,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
     List<Map<String, dynamic>> catEmbalaje =
         await db.query('catalogo_embalaje', orderBy: 'codigo ASC');
 
-    // Construye lista unificada de Códigos de Embalaje + Productos dados de alta
     List<Map<String, String>> construirOpcionesProductos(
       List<Map<String, dynamic>> embs,
       List<Map<String, dynamic>> mods,
@@ -558,6 +564,10 @@ class _EmbalajePageState extends State<EmbalajePage> {
               def: txt(clientes.first, 'direccion_fiscal'))
           : '',
     );
+    final horaSalidaCtrl = TextEditingController(
+      text: DateFormat('HH:mm').format(DateTime.now()),
+    );
+    final horaArriboCtrl = TextEditingController();
     final obsCtrl = TextEditingController();
 
     String? claveProdSel = opcionesProductos.isNotEmpty
@@ -669,7 +679,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                       IconButton(
                         icon: const Icon(Icons.person_add_alt_1,
                             color: Color(0xFF1B5E20)),
-                        tooltip: 'Abrir Agenda de Clientes y Direcciones',
+                        tooltip: 'Abrir Agenda de Clientes (CLI-00001)',
                         onPressed: () async {
                           await Navigator.push(
                             context,
@@ -708,6 +718,27 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     decoration: const InputDecoration(
                       labelText: 'Dirección / Punto de Entrega',
                     ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: horaSalidaCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Hora de Salida (Ej. 08:30)',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: horaArriboCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Hora de Arribo (Ej. 10:15)',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   TextField(
                     controller: obsCtrl,
@@ -830,7 +861,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
                               ? 'PZA'
                               : unidadProdCtrl.text.trim().toUpperCase();
 
-                          // Si empieza con EMB- y aún no existe en catálogo, lo guarda automático
                           if (codFinal.toUpperCase().startsWith('EMB-')) {
                             await db.insert(
                               'catalogo_embalaje',
@@ -906,6 +936,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                 'receptor_nombre': receptorCtrl.text.trim(),
                                 'receptor_direccion':
                                     dirEntregaCtrl.text.trim(),
+                                'hora_salida': horaSalidaCtrl.text.trim(),
+                                'hora_arribo': horaArriboCtrl.text.trim(),
                                 'observaciones': obsCtrl.text.trim(),
                                 'items_json': jsonEncode(partidas),
                                 'certificado_id': 0,
@@ -926,6 +958,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                   'Folio: *#$folio*\n'
                                   'Destino: ${receptorCtrl.text.trim()}\n'
                                   'Dirección: ${dirEntregaCtrl.text.trim()}\n'
+                                  'Salida: ${horaSalidaCtrl.text.trim()} | Arribo: ${horaArriboCtrl.text.trim()}\n'
                                   'Fecha: $fecha\n\n'
                                   '*Material entregado:*\n$lineas',
                                 );
@@ -1024,6 +1057,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     final esCliente =
                         txt(n, 'modo_encabezado') == 'CLIENTE';
                     final certNom = txt(n, 'cert_nombre');
+                    final hSal = txt(n, 'hora_salida');
+                    final hArr = txt(n, 'hora_arribo');
 
                     return Card(
                       margin: const EdgeInsets.symmetric(
@@ -1040,7 +1075,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
                             ),
                             Text(
                               'Fecha: ${txt(n, 'fecha')} | Formato: ${esCliente ? 'Encabezado Cliente' : 'Soluciones Integrales'}\n'
-                              'Destino: ${txt(n, 'receptor_direccion')}',
+                              'Destino: ${txt(n, 'receptor_direccion')}'
+                              '${(hSal.isNotEmpty || hArr.isNotEmpty) ? '\nSalida: $hSal | Arribo: $hArr' : ''}',
                               style: const TextStyle(fontSize: 13),
                             ),
                             if (certNom.isNotEmpty)
@@ -1071,7 +1107,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                   child: ElevatedButton.icon(
                                     icon: const Icon(Icons.picture_as_pdf,
                                         size: 18),
-                                    label: const Text('Imprimir PDF'),
+                                    label: const Text('PDF / Enviar'),
                                     onPressed: () => _verPdfNotaEntrega(n),
                                   ),
                                 ),
