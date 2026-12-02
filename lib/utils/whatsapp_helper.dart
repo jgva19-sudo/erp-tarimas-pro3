@@ -1,15 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../db/db_helper.dart';
 
 class WhatsAppHelper {
+  static String _normalizarTelefonoMx(String raw) {
+    final digitos = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digitos.length == 10) {
+      return '521$digitos';
+    }
+    if (digitos.length == 12 && digitos.startsWith('52')) {
+      return '521${digitos.substring(2)}';
+    }
+    return digitos;
+  }
+
   static Future<void> enviarReporte(
     BuildContext context,
     String mensaje,
   ) async {
     final db = await DBHelper.database;
     final cfg = await DBHelper.obtenerConfig();
-    String telefono = txt(cfg, 'telefono').replaceAll(RegExp(r'[^0-9]'), '');
+    String telefono = _normalizarTelefonoMx(txt(cfg, 'telefono'));
 
     if (telefono.isEmpty && context.mounted) {
       final telCtrl = TextEditingController();
@@ -21,8 +33,8 @@ class WhatsAppHelper {
             controller: telCtrl,
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(
-              labelText: 'Tu número con lada (Ej. 524111234567)',
-              helperText: 'Se guardará para tus reportes automáticos',
+              labelText: 'Tu celular a 10 dígitos (Ej. 4111234567)',
+              helperText: 'Se guardará con clave México (+52) para tus reportes',
             ),
           ),
           actions: [
@@ -32,15 +44,14 @@ class WhatsAppHelper {
             ),
             ElevatedButton(
               onPressed: () async {
-                final limpio =
-                    telCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-                if (limpio.length < 10) return;
+                final norm = _normalizarTelefonoMx(telCtrl.text);
+                if (norm.length < 10) return;
                 await db.update(
                   'config',
-                  {'telefono': limpio},
+                  {'telefono': norm},
                   where: 'id = 1',
                 );
-                telefono = limpio;
+                telefono = norm;
                 if (ctx.mounted) Navigator.pop(ctx, true);
               },
               child: const Text('Guardar y Enviar'),
@@ -52,13 +63,20 @@ class WhatsAppHelper {
     }
 
     final textoCodificado = Uri.encodeComponent(mensaje);
-    final urlApp = Uri.parse('whatsapp://send?phone=$telefono&text=$textoCodificado');
-    final urlWeb = Uri.parse('https://wa.me');
+    final urlApi = Uri.parse(
+      'https://whatsapp.com',
+    );
 
-    if (await canLaunchUrl(urlApp)) {
-      await launchUrl(urlApp, mode: LaunchMode.externalApplication);
-    } else {
-      await launchUrl(urlWeb, mode: LaunchMode.externalApplication);
+    try {
+      final abrio = await launchUrl(
+        urlApi,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!abrio) {
+        await Share.share(mensaje);
+      }
+    } catch (_) {
+      await Share.share(mensaje);
     }
   }
 }
