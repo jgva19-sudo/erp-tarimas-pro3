@@ -1,10 +1,44 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:path/path.dart' as p;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:sqflite/sqflite.dart';
 import '../db/db_helper.dart';
 
 class GeneradorPdf {
+  static Future<void> _entregarPdf(
+    Uint8List bytes,
+    String nombreArchivo, {
+    required bool compartirDirecto,
+  }) async {
+    if (compartirDirecto) {
+      try {
+        final dbDir = await getDatabasesPath();
+        final carpetaTemp = Directory(p.join(dbDir, 'pdfs_envio'));
+        if (!await carpetaTemp.exists()) {
+          await carpetaTemp.create(recursive: true);
+        }
+        final archivoPdf = File(p.join(carpetaTemp.path, nombreArchivo));
+        await archivoPdf.writeAsBytes(bytes, flush: true);
+
+        await Share.shareXFiles(
+          [XFile(archivoPdf.path, mimeType: 'application/pdf')],
+          subject: nombreArchivo.replaceAll('.pdf', ''),
+        );
+      } catch (_) {
+        await Printing.sharePdf(bytes: bytes, filename: nombreArchivo);
+      }
+    } else {
+      await Printing.layoutPdf(
+        name: nombreArchivo,
+        onLayout: (format) async => bytes,
+      );
+    }
+  }
+
   static pw.Widget _encabezadoEjecutivo({
     required String empresa,
     required String rfc,
@@ -57,6 +91,7 @@ class GeneradorPdf {
   static Future<void> imprimirCotizacion(
     Map<String, dynamic> cot, [
     List<Map<String, dynamic>> items = const [],
+    bool compartirDirecto = false,
   ]) async {
     final cfg = await DBHelper.obtenerConfig();
     final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
@@ -111,15 +146,14 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(
-      name: 'Cotizacion_${txt(cot, 'folio')}.pdf',
-      onLayout: (format) async => pdf.save(),
-    );
+    final bytes = await pdf.save();
+    await _entregarPdf(bytes, 'Cotizacion_${txt(cot, 'folio')}.pdf', compartirDirecto: compartirDirecto);
   }
   static Future<void> imprimirOrdenCompra(
     Map<String, dynamic> compra,
-    List<Map<String, dynamic>> items,
-  ) async {
+    List<Map<String, dynamic>> items, {
+    bool compartirDirecto = false,
+  }) async {
     final cfg = await DBHelper.obtenerConfig();
     final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
@@ -176,15 +210,14 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(
-      name: 'Orden_Compra_${txt(compra, 'folio')}.pdf',
-      onLayout: (format) async => pdf.save(),
-    );
+    final bytes = await pdf.save();
+    await _entregarPdf(bytes, 'Orden_Compra_${txt(compra, 'folio')}.pdf', compartirDirecto: compartirDirecto);
   }
   static Future<void> imprimirOrdenFabricacion(
     Map<String, dynamic> orden,
-    List<Map<String, dynamic>> despiece,
-  ) async {
+    List<Map<String, dynamic>> despiece, {
+    bool compartirDirecto = false,
+  }) async {
     final cfg = await DBHelper.obtenerConfig();
     final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
@@ -243,15 +276,14 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(
-      name: '${txt(orden, 'folio')}.pdf',
-      onLayout: (format) async => pdf.save(),
-    );
+    final bytes = await pdf.save();
+    await _entregarPdf(bytes, '${txt(orden, 'folio')}.pdf', compartirDirecto: compartirDirecto);
   }
   static Future<void> imprimirVenta(
     Map<String, dynamic> venta,
-    List<Map<String, dynamic>> items,
-  ) async {
+    List<Map<String, dynamic>> items, {
+    bool compartirDirecto = false,
+  }) async {
     final cfg = await DBHelper.obtenerConfig();
     final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
@@ -309,10 +341,8 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(
-      name: 'Nota_Venta_${txt(venta, 'folio')}.pdf',
-      onLayout: (format) async => pdf.save(),
-    );
+    final bytes = await pdf.save();
+    await _entregarPdf(bytes, 'Nota_Venta_${txt(venta, 'folio')}.pdf', compartirDirecto: compartirDirecto);
   }
   static Future<void> imprimirNotaEmbalaje({
     required Map<String, dynamic> nota,
@@ -320,6 +350,7 @@ class GeneradorPdf {
     Map<String, dynamic>? clienteEmisor,
     String? rutaCertificadoPdf,
     String? nombreCertificado,
+    bool compartirDirecto = false,
   }) async {
     final cfg = await DBHelper.obtenerConfig();
     final usarCliente = clienteEmisor != null;
@@ -474,9 +505,11 @@ class GeneradorPdf {
       }
     }
 
-    await Printing.layoutPdf(
-      name: 'Nota_Entrega_${txt(nota, 'folio')}.pdf',
-      onLayout: (format) async => pdf.save(),
+    final bytes = await pdf.save();
+    await _entregarPdf(
+      bytes,
+      'Nota_Entrega_${txt(nota, 'folio')}.pdf',
+      compartirDirecto: compartirDirecto,
     );
   }
 }
