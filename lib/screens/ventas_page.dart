@@ -43,7 +43,6 @@ class _VentasPageState extends State<VentasPage> {
     super.initState();
     _cargarVentas();
   }
-
   Future<void> _asegurarColumnasSatVentas() async {
     final db = await DBHelper.database;
     final cols = [
@@ -79,7 +78,10 @@ class _VentasPageState extends State<VentasPage> {
     final uuidCtrl = TextEditingController(text: txt(venta, 'uuid_sat'));
     final nombreFiscalReceptor = txt(venta, 'cliente_nombre')
         .toUpperCase()
-        .replaceAll(RegExp(r',?\s*(S\.?A\.?\s*DE\s*C\.?V\.?|S\.?\s*DE\s*R\.?L\.?\s*DE\s*C\.?V\.?|S\.?C\.?|A\.?C\.?)$'), '')
+        .replaceAll(
+            RegExp(
+                r',?\s*(S\.?A\.?\s*DE\s*C\.?V\.?|S\.?\s*DE\s*R\.?L\.?\s*DE\s*C\.?V\.?|S\.?C\.?|A\.?C\.?)$'),
+            '')
         .trim();
 
     if (!mounted) return;
@@ -125,10 +127,15 @@ class _VentasPageState extends State<VentasPage> {
               _filaCopiable(ctx, 'Forma de Pago', txt(venta, 'forma_pago')),
               _filaCopiable(ctx, 'Método de Pago', txt(venta, 'metodo_pago')),
               const Divider(),
-              const Text('CONCEPTOS CFDI 4.0 (Clave SAT Tarimas/Embalaje):',
+              const Text('CONCEPTOS CFDI 4.0 (Claves SAT automáticas):',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               ...items.map((it) {
                 final desc = txt(it, 'descripcion');
+                final esServicioEmb =
+                    desc.toUpperCase().contains('SERVICIO EMBALAJE');
+                final claveSat = esServicioEmb
+                    ? 'ClaveProdServ: 78121500 (Servicios de embalaje) | ClaveUnidad: E48 (Unidad de servicio) | ObjImp: 02'
+                    : 'ClaveProdServ: 24112700 (Palets o tarimas) | ClaveUnidad: H87 (Pieza) | ObjImp: 02';
                 final cant = numVal(it, 'cantidad').toStringAsFixed(0);
                 final pUnit = numVal(it, 'precio_unitario').toStringAsFixed(2);
                 final sub = numVal(it, 'subtotal').toStringAsFixed(2);
@@ -141,7 +148,7 @@ class _VentasPageState extends State<VentasPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'ClaveProdServ: 24112700 (Palets o tarimas) | ClaveUnidad: H87 (Pieza) | ObjImp: 02',
+                          claveSat,
                           style: const TextStyle(
                               fontSize: 11, fontWeight: FontWeight.bold),
                         ),
@@ -207,7 +214,6 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
-
   Widget _filaCopiable(BuildContext ctx, String etiqueta, String valor) {
     return InkWell(
       onTap: () {
@@ -243,6 +249,7 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
+
   Future<void> _nuevaVenta() async {
     await _asegurarColumnasSatVentas();
     final db = await DBHelper.database;
@@ -282,7 +289,6 @@ class _VentasPageState extends State<VentasPage> {
           : '0',
     );
     List<Map<String, dynamic>> partidas = [];
-
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -433,61 +439,62 @@ class _VentasPageState extends State<VentasPage> {
                       children: [
                         Expanded(
                           child: TextField(
-                            controller: cantCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration:
-                                const InputDecoration(labelText: 'Cantidad'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: precioUnitCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
-                            decoration: const InputDecoration(
-                                labelText: 'Precio Unit. (\$)'),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle,
-                              color: Color(0xFF1B5E20), size: 32),
-                          onPressed: () {
-                            final mod =
-                                modelos.firstWhere((e) => e['id'] == modeloId);
-                            final cant = double.tryParse(cantCtrl.text) ?? 0;
-                            final pUnit =
-                                double.tryParse(precioUnitCtrl.text) ?? 0;
-                            if (cant <= 0) return;
-                            setStateSheet(() {
-                              partidas.add({
-                                'modelo_id': mod['id'],
-                                'descripcion':
-                                    '${txt(mod, 'codigo')} - ${txt(mod, 'nombre')}',
-                                'cantidad': cant,
-                                'precio_unitario': pUnit,
-                                'subtotal': cant * pUnit,
-                              });
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                  ...partidas.map((p) => ListTile(
-                        dense: true,
-                        title: Text(
-                            '${numVal(p, 'cantidad')}x ${txt(p, 'descripcion')}'),
-                        trailing: Text(
-                            '\$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
-                      )),
-                  const Divider(),
-                  Text('Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}'),
-                  Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
-                  Text('TOTAL: \$${imp['total']!.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 10),
+                            
+controller: cantCtrl,
+keyboardType: TextInputType.number,
+decoration:
+const InputDecoration(labelText: 'Cantidad'),
+),
+),
+const SizedBox(width: 8),
+Expanded(
+child: TextField(
+controller: precioUnitCtrl,
+keyboardType: const TextInputType.numberWithOptions(
+decimal: true),
+decoration: const InputDecoration(
+labelText: 'Precio Unit. ($)'),
+),
+),
+IconButton(
+icon: const Icon(Icons.add_circle,
+color: Color(0xFF1B5E20), size: 32),
+onPressed: () {
+final mod =
+modelos.firstWhere((e) => e['id'] == modeloId);
+final cant = double.tryParse(cantCtrl.text) ?? 0;
+final pUnit =
+double.tryParse(precioUnitCtrl.text) ?? 0;
+if (cant <= 0) return;
+setStateSheet(() {
+partidas.add({
+'modelo_id': mod['id'],
+'descripcion':
+'txt(mod, 'codigo') - {txt(mod, 'nombre')}',
+'cantidad': cant,
+'precio_unitario': pUnit,
+'subtotal': cant * pUnit,
+});
+});
+},
+),
+],
+),
+],
+...partidas.map((p) => ListTile(
+dense: true,
+title: Text(
+'numVal(p, 'cantidad')x {txt(p, 'descripcion')}'),
+trailing: Text(
+'$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
+)),
+const Divider(),
+Text('Subtotal: $${imp['subtotal']!.toStringAsFixed(2)}'),
+Text('IVA (16%): $${imp['iva']!.toStringAsFixed(2)}'),
+Text('TOTAL: $${imp['total']!.toStringAsFixed(2)}',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 16)),
+                       const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -567,7 +574,7 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
-  Future<void> _marcarPagada(Map<String, dynamic> venta) async {
+    Future<void> _marcarPagada(Map<String, dynamic> venta) async {
     final db = await DBHelper.database;
     await db.update('ventas', {'estatus': 'PAGADA'},
         where: 'id = ?', whereArgs: [venta['id']]);
@@ -696,9 +703,10 @@ class _VentasPageState extends State<VentasPage> {
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-    );
-  }
+);
+},
+),
+);
 }
+}
+```
