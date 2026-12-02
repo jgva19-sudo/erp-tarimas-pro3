@@ -16,6 +16,22 @@ class _CatalogosPageState extends State<CatalogosPage>
   List<Map<String, dynamic>> _proveedores = [];
   bool _cargando = true;
 
+  static const List<String> _regimenesSat = [
+    '601 - General de Ley Personas Morales',
+    '603 - Personas Morales con Fines no Lucrativos',
+    '612 - Personas Físicas con Actividades Empresariales',
+    '616 - Sin obligaciones fiscales',
+    '621 - Incorporación Fiscal',
+    '626 - Régimen Simplificado de Confianza (RESICO)',
+  ];
+
+  static const List<String> _usosCfdiSat = [
+    'G01 - Adquisición de mercancías',
+    'G03 - Gastos en general',
+    'S01 - Sin efectos fiscales',
+    'CP01 - Pagos',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -31,7 +47,20 @@ class _CatalogosPageState extends State<CatalogosPage>
     super.dispose();
   }
 
+  Future<void> _asegurarColumnasFiscales() async {
+    final db = await DBHelper.database;
+    try {
+      await db.execute(
+          "ALTER TABLE clientes ADD COLUMN regimen_fiscal TEXT DEFAULT '601 - General de Ley Personas Morales'");
+    } catch (_) {}
+    try {
+      await db.execute(
+          "ALTER TABLE clientes ADD COLUMN uso_cfdi TEXT DEFAULT 'G01 - Adquisición de mercancías'");
+    } catch (_) {}
+  }
+
   Future<void> _cargarTodo() async {
+    await _asegurarColumnasFiscales();
     final db = await DBHelper.database;
     final clis = await db.query('clientes', orderBy: 'codigo ASC');
     final provs = await db.query('proveedores', orderBy: 'codigo ASC');
@@ -64,6 +93,7 @@ class _CatalogosPageState extends State<CatalogosPage>
     return '$prefijo-$siguiente';
   }
   Future<void> _abrirFormCliente({Map<String, dynamic>? cliente}) async {
+    await _asegurarColumnasFiscales();
     final db = await DBHelper.database;
     final esEdicion = cliente != null;
     final codigoAuto = esEdicion
@@ -84,114 +114,154 @@ class _CatalogosPageState extends State<CatalogosPage>
     final telCtrl =
         TextEditingController(text: esEdicion ? txt(cliente, 'telefono') : '');
 
+    String regimenSel = esEdicion
+        ? txt(cliente, 'regimen_fiscal', def: _regimenesSat.first)
+        : _regimenesSat.first;
+    if (!_regimenesSat.contains(regimenSel)) {
+      regimenSel = _regimenesSat.first;
+    }
+
+    String usoCfdiSel = esEdicion
+        ? txt(cliente, 'uso_cfdi', def: _usosCfdiSat.first)
+        : _usosCfdiSat.first;
+    if (!_usosCfdiSat.contains(usoCfdiSel)) {
+      usoCfdiSel = _usosCfdiSat.first;
+    }
+
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                esEdicion
-                    ? 'Editar Cliente (${txt(cliente, 'codigo')})'
-                    : 'Nuevo Cliente ($codigoAuto)',
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: codCtrl,
-                      decoration: const InputDecoration(
-                          labelText: 'Código (CLI-00001)'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: nomCtrl,
-                      decoration: const InputDecoration(
-                          labelText: 'Razón Social / Nombre'),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: rfcCtrl,
-                      decoration: const InputDecoration(labelText: 'RFC'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: cpCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'C.P.'),
-                    ),
-                  ),
-                ],
-              ),
-              TextField(
-                controller: telCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                    labelText: 'Teléfono / WhatsApp (10 dígitos)'),
-              ),
-              TextField(
-                controller: dirFiscalCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'Dirección Fiscal'),
-              ),
-              TextField(
-                controller: dirEntregaCtrl,
-                decoration: const InputDecoration(
-                    labelText: 'Dirección de Entrega / Planta'),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    if (nomCtrl.text.trim().isEmpty) return;
-                    final datos = {
-                      'codigo': codCtrl.text.trim(),
-                      'nombre': nomCtrl.text.trim(),
-                      'rfc': rfcCtrl.text.trim().toUpperCase(),
-                      'cp': cpCtrl.text.trim(),
-                      'direccion_fiscal': dirFiscalCtrl.text.trim(),
-                      'direccion_entrega': dirEntregaCtrl.text.trim().isEmpty
-                          ? dirFiscalCtrl.text.trim()
-                          : dirEntregaCtrl.text.trim(),
-                      'telefono': telCtrl.text.trim(),
-                    };
-                    if (esEdicion) {
-                      await db.update('clientes', datos,
-                          where: 'id = ?', whereArgs: [cliente['id']]);
-                    } else {
-                      await db.insert('clientes', datos);
-                    }
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    _cargarTodo();
-                  },
-                  child: const Text('Guardar Cliente'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateSheet) => Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  esEdicion
+                      ? 'Editar Cliente (${txt(cliente, 'codigo')})'
+                      : 'Nuevo Cliente ($codigoAuto)',
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.bold),
                 ),
-              ),
-            ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: codCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'Código (CLI-00001)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: nomCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Nombre Fiscal (Sin S.A. de C.V.)',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: rfcCtrl,
+                        decoration: const InputDecoration(labelText: 'RFC'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: cpCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration:
+                            const InputDecoration(labelText: 'C.P. Fiscal'),
+                      ),
+                    ),
+                  ],
+                ),
+                DropdownButtonFormField<String>(
+                  value: regimenSel,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Régimen Fiscal Receptor (SAT)'),
+                  items: _regimenesSat.map((r) {
+                    return DropdownMenuItem<String>(value: r, child: Text(r));
+                  }).toList(),
+                  onChanged: (v) => setStateSheet(() => regimenSel = v!),
+                ),
+                DropdownButtonFormField<String>(
+                  value: usoCfdiSel,
+                  isExpanded: true,
+                  decoration:
+                      const InputDecoration(labelText: 'Uso de CFDI habitual'),
+                  items: _usosCfdiSat.map((u) {
+                    return DropdownMenuItem<String>(value: u, child: Text(u));
+                  }).toList(),
+                  onChanged: (v) => setStateSheet(() => usoCfdiSel = v!),
+                ),
+                TextField(
+                  controller: telCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                      labelText: 'Teléfono / WhatsApp (10 dígitos)'),
+                ),
+                TextField(
+                  controller: dirFiscalCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Dirección Fiscal'),
+                ),
+                TextField(
+                  controller: dirEntregaCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Dirección de Entrega / Planta'),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      if (nomCtrl.text.trim().isEmpty) return;
+                      final datos = {
+                        'codigo': codCtrl.text.trim(),
+                        'nombre': nomCtrl.text.trim(),
+                        'rfc': rfcCtrl.text.trim().toUpperCase(),
+                        'cp': cpCtrl.text.trim(),
+                        'regimen_fiscal': regimenSel,
+                        'uso_cfdi': usoCfdiSel,
+                        'direccion_fiscal': dirFiscalCtrl.text.trim(),
+                        'direccion_entrega': dirEntregaCtrl.text.trim().isEmpty
+                            ? dirFiscalCtrl.text.trim()
+                            : dirEntregaCtrl.text.trim(),
+                        'telefono': telCtrl.text.trim(),
+                      };
+                      if (esEdicion) {
+                        await db.update('clientes', datos,
+                            where: 'id = ?', whereArgs: [cliente['id']]);
+                      } else {
+                        await db.insert('clientes', datos);
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      _cargarTodo();
+                    },
+                    child: const Text('Guardar Cliente'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -350,8 +420,9 @@ class _CatalogosPageState extends State<CatalogosPage>
                                     fontWeight: FontWeight.bold),
                               ),
                               subtitle: Text(
-                                'Tel: ${txt(c, 'telefono', def: 'Sin tel')} | RFC: ${txt(c, 'rfc')}\n'
-                                'Entrega: ${txt(c, 'direccion_entrega')}',
+                                'RFC: ${txt(c, 'rfc')} | C.P.: ${txt(c, 'cp')}\n'
+                                'Régimen: ${txt(c, 'regimen_fiscal')}\n'
+                                'Uso CFDI: ${txt(c, 'uso_cfdi')}',
                               ),
                               trailing: const Icon(Icons.edit,
                                   color: Color(0xFF1B5E20)),
