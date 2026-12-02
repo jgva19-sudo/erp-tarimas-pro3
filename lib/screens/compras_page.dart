@@ -86,7 +86,6 @@ class _ComprasPageState extends State<ComprasPage> {
           for (final it in carrito) {
             totalConIva += numVal(it, 'subtotal');
           }
-          // Desglosa el IVA que ya viene incluido en el precio de materia prima
           final imp = CalculosMadera.desglosarIvaIncluido(totalConIva);
 
           return Padding(
@@ -215,7 +214,8 @@ class _ComprasPageState extends State<ComprasPage> {
                   const Divider(),
                   Text(
                       'Subtotal (s/IVA): \$${imp['subtotal']!.toStringAsFixed(2)} | IVA incluido (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
-                  Text('TOTAL ORDEN (c/IVA): \$${imp['total']!.toStringAsFixed(2)}',
+                  Text(
+                      'TOTAL ORDEN (c/IVA): \$${imp['total']!.toStringAsFixed(2)}',
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 10),
@@ -375,7 +375,7 @@ class _ComprasPageState extends State<ComprasPage> {
                   }),
                   const Divider(height: 20, thickness: 1.5),
                   const Text(
-                      '¿LLEGÓ MATERIAL ADICIONAL? (Se sumará al pago de la orden)',
+                      '¿LLEGÓ MATERIAL ADICIONAL? (Se sumará al pago e inventario)',
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1B5E20))),
@@ -423,7 +423,6 @@ class _ComprasPageState extends State<ComprasPage> {
                                 'materia_prima_id': mp['id'],
                                 'mp_codigo': txt(mp, 'codigo'),
                                 'mp_nombre': txt(mp, 'nombre'),
-                                'stock': numVal(mp, 'stock'),
                                 'costo_pie_tablar':
                                     numVal(mp, 'costo_pie_tablar'),
                                 'costo_unitario': cUnit,
@@ -484,44 +483,37 @@ class _ComprasPageState extends State<ComprasPage> {
                             whereArgs: [it['id']],
                           );
 
-                          final nuevoStock =
-                              numVal(it, 'stock') + cantRecibida;
-                          await db.update(
-                            'materia_prima',
-                            {
-                              'stock': nuevoStock,
-                              'costo_pie_tablar':
-                                  numVal(it, 'costo_pie_tablar'),
-                              'costo_unitario': cUnit,
-                            },
-                            where: 'id = ?',
-                            whereArgs: [it['materia_prima_id']],
+                          await db.rawUpdate(
+                            'UPDATE materia_prima SET stock = COALESCE(stock, 0) + ?, costo_pie_tablar = ?, costo_unitario = ? WHERE id = ?',
+                            [
+                              cantRecibida,
+                              numVal(it, 'costo_pie_tablar'),
+                              cUnit,
+                              it['materia_prima_id'],
+                            ],
                           );
                         }
+
                         for (final ad in adicionales) {
                           final subAd = numVal(ad, 'subtotal');
+                          final cantAd = numVal(ad, 'cantidad');
                           nuevoTotalConIva += subAd;
 
                           await db.insert('compra_items', {
                             'compra_id': compra['id'],
                             'materia_prima_id': ad['materia_prima_id'],
-                            'cantidad': numVal(ad, 'cantidad'),
+                            'cantidad': cantAd,
                             'costo_pie_tablar': numVal(ad, 'costo_pie_tablar'),
                             'costo_unitario': numVal(ad, 'costo_unitario'),
                             'subtotal': subAd,
                           });
 
-                          final nuevoStockAd =
-                              numVal(ad, 'stock') + numVal(ad, 'cantidad');
-                          await db.update(
-                            'materia_prima',
-                            {'stock': nuevoStockAd},
-                            where: 'id = ?',
-                            whereArgs: [ad['materia_prima_id']],
+                          await db.rawUpdate(
+                            'UPDATE materia_prima SET stock = COALESCE(stock, 0) + ? WHERE id = ?',
+                            [cantAd, ad['materia_prima_id']],
                           );
                         }
 
-                        // Desglosa IVA incluido del total real recibido
                         final impFinal = CalculosMadera.desglosarIvaIncluido(
                             nuevoTotalConIva);
                         final dirigidoPrevio = _extraerDirigidoA(compra);
@@ -550,7 +542,7 @@ class _ComprasPageState extends State<ComprasPage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                'Ingreso confirmado. Total c/IVA: \$${impFinal['total']!.toStringAsFixed(2)}',
+                                'Ingreso confirmado e inventario sumado. Total c/IVA: \$${impFinal['total']!.toStringAsFixed(2)}',
                               ),
                             ),
                           );
@@ -577,7 +569,6 @@ class _ComprasPageState extends State<ComprasPage> {
       ),
     );
   }
-
   Future<void> _verPdfCompra(Map<String, dynamic> compra) async {
     final db = await DBHelper.database;
     final items = await db.rawQuery('''
