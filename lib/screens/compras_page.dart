@@ -289,8 +289,12 @@ class _ComprasPageState extends State<ComprasPage> {
       ),
     );
   }
-  Future<void> _recibirCompra(Map<String, dynamic> compra) async {
+  /// Sirve tanto para recibir una orden pendiente como para MODIFICAR/CORREGIR una ya recibida
+  Future<void> _recibirOCorregirCompra(Map<String, dynamic> compra) async {
     final db = await DBHelper.database;
+    final estActual = _extraerEstatusLimpio(txt(compra, 'estatus'));
+    final yaEstabaRecibida = estActual != 'PENDIENTE';
+
     final items = await db.rawQuery('''
       SELECT ci.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre, mp.stock
       FROM compra_items ci
@@ -329,12 +333,19 @@ class _ComprasPageState extends State<ComprasPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Recepción Orden #${txt(compra, 'folio')}',
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold)),
-                  const Text(
-                      'Escribe la cantidad real recibida por cada material (acepta fracciones):',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text(
+                    yaEstabaRecibida
+                        ? 'Corregir Ingreso Orden #${txt(compra, 'folio')}'
+                        : 'Recepción Orden #${txt(compra, 'folio')}',
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    yaEstabaRecibida
+                        ? 'Modifica las cantidades correctas (en 0 si no entró). El inventario se ajustará automático:'
+                        : 'Escribe la cantidad real recibida por cada material (acepta fracciones):',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
                   const Divider(),
                   ...List.generate(items.length, (i) {
                     final it = items[i];
@@ -352,7 +363,7 @@ class _ComprasPageState extends State<ComprasPage> {
                                     style: const TextStyle(
                                         fontWeight: FontWeight.bold)),
                                 Text(
-                                    'Pedido: ${numVal(it, 'cantidad')} | Stock actual: ${numVal(it, 'stock').toStringAsFixed(2)}',
+                                    '${yaEstabaRecibida ? 'Ingresado antes' : 'Pedido'}: ${numVal(it, 'cantidad')} | Stock hoy: ${numVal(it, 'stock').toStringAsFixed(2)}',
                                     style: const TextStyle(
                                         fontSize: 12, color: Colors.grey)),
                               ],
@@ -363,7 +374,7 @@ class _ComprasPageState extends State<ComprasPage> {
                             child: TextField(
                               controller: cantRecibidaCtrls[i],
                               decoration: const InputDecoration(
-                                labelText: 'Recibido',
+                                labelText: 'Cant. Real',
                                 border: OutlineInputBorder(),
                                 isDense: true,
                               ),
@@ -375,7 +386,7 @@ class _ComprasPageState extends State<ComprasPage> {
                   }),
                   const Divider(height: 20, thickness: 1.5),
                   const Text(
-                      '¿LLEGÓ MATERIAL ADICIONAL? (Se sumará al pago e inventario)',
+                      '¿AGREGAR MATERIAL ADICIONAL? (Se sumará al pago e inventario)',
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1B5E20))),
@@ -457,10 +468,23 @@ class _ComprasPageState extends State<ComprasPage> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.check_circle),
-                      label: const Text('Confirmar Ingreso y Desglosar Total'),
+                      label: Text(yaEstabaRecibida
+                          ? 'Guardar Corrección y Ajustar Inventario'
+                          : 'Confirmar Ingreso y Desglosar Total'),
                       onPressed: () async {
                         bool huboExtra = adicionales.isNotEmpty;
                         double nuevoTotalConIva = 0.0;
+
+                        // Si ya estaba recibida, primero revierte del inventario lo que había entrado antes
+                        if (yaEstabaRecibida) {
+                          for (final it in items) {
+                            final cantAnterior = numVal(it, 'cantidad');
+                            await db.rawUpdate(
+                              'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
+                              [cantAnterior, it['materia_prima_id']],
+                            );
+                          }
+                        }
 
                         for (int i = 0; i < items.length; i++) {
                           final it = items[i];
@@ -473,25 +497,30 @@ class _ComprasPageState extends State<ComprasPage> {
                           final nuevoSubItem = cantRecibida * cUnit;
                           nuevoTotalConIva += nuevoSubItem;
 
-                          await db.update(
-                            'compra_items',
-                            {
-                              'cantidad': cantRecibida,
-                              'subtotal': nuevoSubItem,
-                            },
-                            where: 'id = ?',
-                            whereArgs: [it['id']],
-                          );
+                          if (cantRecibida <= 0) {
+                            await db.delete('compra_items',
+                                where: 'id = ?', whereArgs: [it['id']]);
+                          } else {
+                            await db.update(
+                              'compra_items',
+                              {
+                                'cantidad': cantRecibida,
+                                'subtotal': nuevoSubItem,
+                              },
+                              where: 'id = ?',
+                              whereArgs: [it['id']],
+                            );
 
-                          await db.rawUpdate(
-                            'UPDATE materia_prima SET stock = COALESCE(stock, 0) + ?, costo_pie_tablar = ?, costo_unitario = ? WHERE id = ?',
-                            [
-                              cantRecibida,
-                              numVal(it, 'costo_pie_tablar'),
-                              cUnit,
-                              it['materia_prima_id'],
-                            ],
-                          );
+                            await db.rawUpdate(
+                              'UPDATE materia_prima SET stock = COALESCE(stock, 0) + ?, costo_pie_tablar = ?, costo_unitario = ? WHERE id = ?',
+                              [
+                                cantRecibida,
+                                numVal(it, 'costo_pie_tablar'),
+                                cUnit,
+                                it['materia_prima_id'],
+                              ],
+                            );
+                          }
                         }
 
                         for (final ad in adicionales) {
@@ -517,8 +546,9 @@ class _ComprasPageState extends State<ComprasPage> {
                         final impFinal = CalculosMadera.desglosarIvaIncluido(
                             nuevoTotalConIva);
                         final dirigidoPrevio = _extraerDirigidoA(compra);
-                        final baseEst =
-                            huboExtra ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA';
+                        final baseEst = yaEstabaRecibida
+                            ? 'RECIBIDA (CORREGIDA)'
+                            : (huboExtra ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA');
                         final nuevoEstatus = dirigidoPrevio.isNotEmpty
                             ? '$baseEst||$dirigidoPrevio'
                             : baseEst;
@@ -542,14 +572,14 @@ class _ComprasPageState extends State<ComprasPage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                'Ingreso confirmado e inventario sumado. Total c/IVA: \$${impFinal['total']!.toStringAsFixed(2)}',
+                                '${yaEstabaRecibida ? 'Ingreso corregido' : 'Ingreso confirmado'} e inventario actualizado. Total c/IVA: \$${impFinal['total']!.toStringAsFixed(2)}',
                               ),
                             ),
                           );
 
                           await WhatsAppHelper.enviarReporte(
                             context,
-                            '📥 *MATERIA PRIMA RECIBIDA EN ALMACÉN*\n'
+                            '📥 *${yaEstabaRecibida ? 'INGRESO CORREGIDO EN ALMACÉN' : 'MATERIA PRIMA RECIBIDA EN ALMACÉN'}*\n'
                             'Orden: *#${txt(compra, 'folio')}*\n'
                             'Proveedor: ${txt(compra, 'proveedor_nombre')}\n'
                             'Estatus: $baseEst\n'
@@ -639,13 +669,19 @@ class _ComprasPageState extends State<ComprasPage> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (esPendiente)
-                              IconButton(
-                                icon: const Icon(Icons.check_circle,
-                                    color: Colors.orange),
-                                tooltip: 'Recibir en Almacén',
-                                onPressed: () => _recibirCompra(c),
+                            IconButton(
+                              icon: Icon(
+                                esPendiente
+                                    ? Icons.check_circle
+                                    : Icons.edit_note,
+                                color:
+                                    esPendiente ? Colors.orange : Colors.blue,
                               ),
+                              tooltip: esPendiente
+                                  ? 'Recibir en Almacén'
+                                  : 'Corregir / Modificar Ingreso',
+                              onPressed: () => _recibirOCorregirCompra(c),
+                            ),
                             IconButton(
                               icon: const Icon(Icons.picture_as_pdf,
                                   color: Colors.red),
