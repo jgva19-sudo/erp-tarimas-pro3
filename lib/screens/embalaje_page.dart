@@ -75,7 +75,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
       )
     ''');
   }
-
   Future<String> _generarCodigoEmbalaje() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -94,6 +93,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
     final siguiente = (maxNum + 1).toString().padLeft(4, '0');
     return 'EMB-$siguiente';
   }
+
   Future<void> _cargarNotas() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -109,7 +109,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
       _cargando = false;
     });
   }
-
   Future<void> _abrirCatalogoEmbalaje() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -492,7 +491,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                              'Certificado "${txt(c, 'nombre')}" adjuntado listo para imprimir.'),
+                              'Certificado "${txt(c, 'nombre')}" adjuntado listo para imprimir o enviar.'),
                           backgroundColor: const Color(0xFF1B5E20),
                         ),
                       );
@@ -975,7 +974,10 @@ class _EmbalajePageState extends State<EmbalajePage> {
       ),
     );
   }
-  Future<void> _verPdfNotaEntrega(Map<String, dynamic> nota) async {
+  Future<void> _procesarPdfNotaEntrega(
+    Map<String, dynamic> nota, {
+    required bool compartirDirecto,
+  }) async {
     final db = await DBHelper.database;
     final modo = txt(nota, 'modo_encabezado', def: 'PROPIO');
     Map<String, dynamic>? clienteEmisor;
@@ -1008,6 +1010,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
       clienteEmisor: clienteEmisor,
       rutaCertificadoPdf: certRuta,
       nombreCertificado: descCert,
+      compartirDirecto: compartirDirecto,
     );
   }
 
@@ -1096,19 +1099,32 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                 Expanded(
                                   child: OutlinedButton.icon(
                                     icon: const Icon(Icons.attach_file,
-                                        size: 18),
-                                    label: const Text('Adjuntar'),
+                                        size: 16),
+                                    label: const Text('Adjuntar',
+                                        style: TextStyle(fontSize: 12)),
                                     onPressed: () =>
                                         _seleccionarYAdjuntarCertificado(n),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.print,
+                                        color: Colors.red, size: 16),
+                                    label: const Text('Ver PDF',
+                                        style: TextStyle(fontSize: 12)),
+                                    onPressed: () => _procesarPdfNotaEntrega(n,
+                                        compartirDirecto: false),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: ElevatedButton.icon(
-                                    icon: const Icon(Icons.picture_as_pdf,
-                                        size: 18),
-                                    label: const Text('PDF / Enviar'),
-                                    onPressed: () => _verPdfNotaEntrega(n),
+                                    icon: const Icon(Icons.send, size: 16),
+                                    label: const Text('Enviar PDF',
+                                        style: TextStyle(fontSize: 12)),
+                                    onPressed: () => _procesarPdfNotaEntrega(n,
+                                        compartirDirecto: true),
                                   ),
                                 ),
                               ],
