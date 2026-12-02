@@ -26,7 +26,6 @@ class _EmbalajePageState extends State<EmbalajePage> {
     super.initState();
     _cargarNotas();
   }
-
   Future<void> _asegurarTablasEmbalaje() async {
     final db = await DBHelper.database;
     await db.execute('''
@@ -974,6 +973,146 @@ class _EmbalajePageState extends State<EmbalajePage> {
       ),
     );
   }
+  Future<void> _convertirNotaAFacturaVenta(Map<String, dynamic> nota) async {
+    final db = await DBHelper.database;
+    final rawItems = txt(nota, 'items_json');
+    final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
+        ? (jsonDecode(rawItems) as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList()
+        : [];
+
+    if (partidas.isEmpty) return;
+
+    final cliRes = await db.query(
+      'clientes',
+      where: 'nombre = ?',
+      whereArgs: [txt(nota, 'receptor_nombre')],
+    );
+    final cli = cliRes.isNotEmpty ? cliRes.first : <String, dynamic>{};
+
+    final preciosCtrls = List.generate(
+      partidas.length,
+      (_) => TextEditingController(text: '0.00'),
+    );
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Facturar Embalaje #${txt(nota, 'folio')}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Cliente: ${txt(nota, 'receptor_nombre')}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Captura el precio unitario SIN IVA para pasar esta entrega a Ventas / CFDI 4.0:',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 10),
+              ...List.generate(partidas.length, (i) {
+                final pItem = partidas[i];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    controller: preciosCtrls[i],
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText:
+                          'P. Unit s/IVA: ${numVal(pItem, 'cantidad').toStringAsFixed(0)} ${txt(pItem, 'unidad')} - ${txt(pItem, 'descripcion')}',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              double subtotal = 0;
+              final List<Map<String, dynamic>> itemsVenta = [];
+
+              for (int i = 0; i < partidas.length; i++) {
+                final pItem = partidas[i];
+                final cant = numVal(pItem, 'cantidad');
+                final pUnit = double.tryParse(preciosCtrls[i].text) ?? 0.0;
+                final sub = cant * pUnit;
+                subtotal += sub;
+                itemsVenta.add({
+                  'descripcion':
+                      'SERVICIO EMBALAJE (${txt(pItem, 'codigo')}): ${txt(pItem, 'descripcion')} [Entrega #${txt(nota, 'folio')}]',
+                  'cantidad': cant,
+                  'precio_unitario': pUnit,
+                  'subtotal': sub,
+                });
+              }
+
+              if (subtotal <= 0) return;
+              final iva = subtotal * 0.16;
+              final total = subtotal + iva;
+              final folioVenta = await DBHelper.generarFolioDiario('ventas');
+              final fechaHoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+              final ventaId = await db.insert('ventas', {
+                'folio': folioVenta,
+                'cliente_nombre': txt(nota, 'receptor_nombre'),
+                'cliente_rfc': txt(cli, 'rfc'),
+                'cliente_cp': txt(cli, 'cp'),
+                'direccion_entrega': txt(nota, 'receptor_direccion'),
+                'regimen_receptor': txt(cli, 'regimen_fiscal',
+                    def: '601 - General de Ley Personas Morales'),
+                'uso_cfdi': txt(cli, 'uso_cfdi',
+                    def: 'G03 - Gastos en general'),
+                'forma_pago': '03 - Transferencia electrónica de fondos',
+                'metodo_pago': 'PUE - Pago en una sola exhibición',
+                'uuid_sat': '',
+                'fecha': fechaHoy,
+                'estatus': 'PENDIENTE PAGO',
+                'subtotal': subtotal,
+                'iva': iva,
+                'total': total,
+              });
+
+              for (final iv in itemsVenta) {
+                await db.insert('venta_items', {
+                  'venta_id': ventaId,
+                  'modelo_id': null,
+                  'descripcion': iv['descripcion'],
+                  'cantidad': iv['cantidad'],
+                  'precio_unitario': iv['precio_unitario'],
+                  'subtotal': iv['subtotal'],
+                });
+              }
+
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Listo: Creada Venta #$folioVenta por \$${total.toStringAsFixed(2)}. Abre Ventas -> CFDI SAT para copiar los datos.',
+                    ),
+                    backgroundColor: const Color(0xFF1B5E20),
+                  ),
+                );
+              }
+            },
+            child: const Text('Enviar a Ventas / SAT'),
+          ),
+        ],
+      ),
+    );
+  }
   Future<void> _procesarPdfNotaEntrega(
     Map<String, dynamic> nota, {
     required bool compartirDirecto,
@@ -1097,34 +1236,40 @@ class _EmbalajePageState extends State<EmbalajePage> {
                             Row(
                               children: [
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    icon: const Icon(Icons.attach_file,
-                                        size: 16),
-                                    label: const Text('Adjuntar',
-                                        style: TextStyle(fontSize: 12)),
+                                  child: OutlinedButton(
                                     onPressed: () =>
                                         _seleccionarYAdjuntarCertificado(n),
+                                    child: const Text('Adjuntar',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 4),
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    icon: const Icon(Icons.print,
-                                        color: Colors.red, size: 16),
-                                    label: const Text('Ver PDF',
-                                        style: TextStyle(fontSize: 12)),
+                                  child: OutlinedButton(
+                                    onPressed: () =>
+                                        _convertirNotaAFacturaVenta(n),
+                                    child: const Text('Facturar',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: OutlinedButton(
                                     onPressed: () => _procesarPdfNotaEntrega(n,
                                         compartirDirecto: false),
+                                    child: const Text('Ver PDF',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 4),
                                 Expanded(
-                                  child: ElevatedButton.icon(
-                                    icon: const Icon(Icons.send, size: 16),
-                                    label: const Text('Enviar PDF',
-                                        style: TextStyle(fontSize: 12)),
+                                  child: ElevatedButton(
                                     onPressed: () => _procesarPdfNotaEntrega(n,
                                         compartirDirecto: true),
+                                    child: const Text('Enviar',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
                               ],
