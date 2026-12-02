@@ -111,7 +111,10 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(onLayout: (format) async => pdf.save());
+    await Printing.layoutPdf(
+      name: 'Cotizacion_${txt(cot, 'folio')}.pdf',
+      onLayout: (format) async => pdf.save(),
+    );
   }
   static Future<void> imprimirOrdenCompra(
     Map<String, dynamic> compra,
@@ -163,9 +166,9 @@ class GeneradorPdf {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text('Subtotal: \$${numVal(compra, 'subtotal').toStringAsFixed(2)}'),
-                pw.Text('IVA (16%): \$${numVal(compra, 'iva').toStringAsFixed(2)}'),
-                pw.Text('TOTAL ORDEN: \$${numVal(compra, 'total').toStringAsFixed(2)}',
+                pw.Text('Subtotal (s/IVA): \$${numVal(compra, 'subtotal').toStringAsFixed(2)}'),
+                pw.Text('IVA Incluido (16%): \$${numVal(compra, 'iva').toStringAsFixed(2)}'),
+                pw.Text('TOTAL ORDEN (c/IVA): \$${numVal(compra, 'total').toStringAsFixed(2)}',
                     style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
               ],
             ),
@@ -173,7 +176,10 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(onLayout: (format) async => pdf.save());
+    await Printing.layoutPdf(
+      name: 'Orden_Compra_${txt(compra, 'folio')}.pdf',
+      onLayout: (format) async => pdf.save(),
+    );
   }
   static Future<void> imprimirOrdenFabricacion(
     Map<String, dynamic> orden,
@@ -237,18 +243,26 @@ class GeneradorPdf {
         ],
       ),
     );
-    await Printing.layoutPdf(onLayout: (format) async => pdf.save());
+    await Printing.layoutPdf(
+      name: '${txt(orden, 'folio')}.pdf',
+      onLayout: (format) async => pdf.save(),
+    );
   }
   static Future<void> imprimirVenta(
     Map<String, dynamic> venta,
     List<Map<String, dynamic>> items,
   ) async {
-    final empresa = await DBHelper.obtenerNombreNegocio();
+    final cfg = await DBHelper.obtenerConfig();
+    final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
+    final direccion = txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
     final pdf = pw.Document();
+    final colorPrimario = PdfColor.fromHex('#1B5E20');
+    final colorBorde = PdfColor.fromHex('#C8E6C9');
 
     final filas = items.map((it) => <String>[
       txt(it, 'descripcion'),
-      numVal(it, 'cantidad').toStringAsFixed(2),
+      numVal(it, 'cantidad').toStringAsFixed(0),
       '\$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
       '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
     ]).toList();
@@ -256,22 +270,28 @@ class GeneradorPdf {
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(28),
         build: (context) => [
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(empresa, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-              pw.Text('NOTA DE VENTA #${txt(venta, 'folio')}', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-            ],
+          _encabezadoEjecutivo(
+            empresa: empresa, rfc: rfcEmpresa, direccion: direccion,
+            subtituloEmpresa: 'Fabricación y Suministro de Tarimas y Embalaje Industrial',
+            etiquetaDoc: 'NOTA DE VENTA', tituloFolio: 'VENTA #${txt(venta, 'folio')}',
+            fecha: txt(venta, 'fecha'), colorPrimario: colorPrimario,
           ),
-          pw.Divider(),
-          pw.Text('Cliente: ${txt(venta, 'cliente_nombre')} | RFC: ${txt(venta, 'cliente_rfc')}'),
-          pw.Text('Entrega: ${txt(venta, 'direccion_entrega')} | Fecha: ${txt(venta, 'fecha')}'),
+          pw.SizedBox(height: 14),
+          pw.Text('CLIENTE: ${txt(venta, 'cliente_nombre').toUpperCase()}',
+              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text('RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')} | ESTATUS: ${txt(venta, 'estatus')}',
+              style: const pw.TextStyle(fontSize: 9.5)),
+          pw.Text('Dirección de Entrega: ${txt(venta, 'direccion_entrega')}',
+              style: const pw.TextStyle(fontSize: 9.5)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['Producto / Modelo', 'Cant.', 'P. Unitario', 'Importe'],
+            headers: ['PRODUCTO / MODELO', 'CANT.', 'P. UNITARIO', 'IMPORTE'],
             data: filas,
-            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headerDecoration: pw.BoxDecoration(color: colorPrimario),
+            border: pw.TableBorder.all(color: colorBorde),
           ),
           pw.SizedBox(height: 14),
           pw.Align(
@@ -282,14 +302,17 @@ class GeneradorPdf {
                 pw.Text('Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)}'),
                 pw.Text('IVA (16%): \$${numVal(venta, 'iva').toStringAsFixed(2)}'),
                 pw.Text('TOTAL A PAGAR: \$${numVal(venta, 'total').toStringAsFixed(2)}',
-                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
               ],
             ),
           ),
         ],
       ),
     );
-    await Printing.layoutPdf(onLayout: (format) async => pdf.save());
+    await Printing.layoutPdf(
+      name: 'Nota_Venta_${txt(venta, 'folio')}.pdf',
+      onLayout: (format) async => pdf.save(),
+    );
   }
   static Future<void> imprimirNotaEmbalaje({
     required Map<String, dynamic> nota,
@@ -327,6 +350,8 @@ class GeneradorPdf {
 
     final receptor = txt(nota, 'receptor_nombre');
     final dirEntrega = txt(nota, 'receptor_direccion');
+    final horaSalida = txt(nota, 'hora_salida');
+    final horaArribo = txt(nota, 'hora_arribo');
     final obs = txt(nota, 'observaciones');
     pdf.addPage(
       pw.MultiPage(
@@ -357,12 +382,30 @@ class GeneradorPdf {
                     style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
                 if (dirEntrega.isNotEmpty)
                   pw.Text('Lugar de Entrega: $dirEntrega', style: pw.TextStyle(fontSize: 9.5, color: colorTextoGris)),
-                if (obs.isNotEmpty)
+                pw.SizedBox(height: 4),
+                pw.Row(
+                  children: [
+                    pw.Text(
+                      'Hora de Salida: ${horaSalida.isNotEmpty ? horaSalida : '___________'}',
+                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                    ),
+                    pw.SizedBox(width: 24),
+                    pw.Text(
+                      'Hora de Arribo: ${horaArribo.isNotEmpty ? horaArribo : '___________'}',
+                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                    ),
+                  ],
+                ),
+                if (obs.isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
                   pw.Text('Observaciones: $obs',
                       style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
-                if (nombreCertificado != null && nombreCertificado.isNotEmpty)
+                ],
+                if (nombreCertificado != null && nombreCertificado.isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
                   pw.Text('Certificado de Tratamiento Adjunto: $nombreCertificado',
                       style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                ],
               ],
             ),
           ),
@@ -411,8 +454,6 @@ class GeneradorPdf {
         ],
       ),
     );
-
-    // Si hay un Certificado de Tratamiento PDF adjunto, anexa sus páginas automáticamente
     if (rutaCertificadoPdf != null && rutaCertificadoPdf.isNotEmpty) {
       final archCert = File(rutaCertificadoPdf);
       if (await archCert.exists()) {
@@ -433,6 +474,9 @@ class GeneradorPdf {
       }
     }
 
-    await Printing.layoutPdf(onLayout: (format) async => pdf.save());
+    await Printing.layoutPdf(
+      name: 'Nota_Entrega_${txt(nota, 'folio')}.pdf',
+      onLayout: (format) async => pdf.save(),
+    );
   }
 }
