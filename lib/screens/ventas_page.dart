@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
@@ -18,13 +19,49 @@ class _VentasPageState extends State<VentasPage> {
   List<Map<String, dynamic>> _ventas = [];
   bool _cargando = true;
 
+  static const List<String> _formasPagoSat = [
+    '03 - Transferencia electrónica de fondos',
+    '01 - Efectivo',
+    '02 - Cheque nominativo',
+    '99 - Por definir',
+  ];
+
+  static const List<String> _metodosPagoSat = [
+    'PUE - Pago en una sola exhibición',
+    'PPD - Pago en parcialidades o diferido',
+  ];
+
+  static const List<String> _usosCfdiSat = [
+    'G01 - Adquisición de mercancías',
+    'G03 - Gastos en general',
+    'S01 - Sin efectos fiscales',
+    'CP01 - Pagos',
+  ];
+
   @override
   void initState() {
     super.initState();
     _cargarVentas();
   }
 
+  Future<void> _asegurarColumnasSatVentas() async {
+    final db = await DBHelper.database;
+    final cols = [
+      "ALTER TABLE ventas ADD COLUMN regimen_receptor TEXT DEFAULT '601 - General de Ley Personas Morales'",
+      "ALTER TABLE ventas ADD COLUMN uso_cfdi TEXT DEFAULT 'G01 - Adquisición de mercancías'",
+      "ALTER TABLE ventas ADD COLUMN forma_pago TEXT DEFAULT '03 - Transferencia electrónica de fondos'",
+      "ALTER TABLE ventas ADD COLUMN metodo_pago TEXT DEFAULT 'PUE - Pago en una sola exhibición'",
+      "ALTER TABLE ventas ADD COLUMN uuid_sat TEXT DEFAULT ''",
+    ];
+    for (final sql in cols) {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
+  }
+
   Future<void> _cargarVentas() async {
+    await _asegurarColumnasSatVentas();
     final db = await DBHelper.database;
     final data = await db.query('ventas', orderBy: 'id DESC');
     setState(() {
@@ -32,7 +69,182 @@ class _VentasPageState extends State<VentasPage> {
       _cargando = false;
     });
   }
+  Future<void> _abrirAsistenteCfdiSat(Map<String, dynamic> venta) async {
+    await _asegurarColumnasSatVentas();
+    final db = await DBHelper.database;
+    final cfg = await DBHelper.obtenerConfig();
+    final items = await db
+        .query('venta_items', where: 'venta_id = ?', whereArgs: [venta['id']]);
+
+    final uuidCtrl = TextEditingController(text: txt(venta, 'uuid_sat'));
+    final nombreFiscalReceptor = txt(venta, 'cliente_nombre')
+        .toUpperCase()
+        .replaceAll(RegExp(r',?\s*(S\.?A\.?\s*DE\s*C\.?V\.?|S\.?\s*DE\s*R\.?L\.?\s*DE\s*C\.?V\.?|S\.?C\.?|A\.?C\.?)$'), '')
+        .trim();
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Datos CFDI 4.0 Portal SAT — Venta #${txt(venta, 'folio')}',
+                  style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF1B5E20))),
+              const Text(
+                'Toca cualquier dato para copiarlo y pegarlo directo en sat.gob.mx:',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const Divider(),
+              _filaCopiable(ctx, 'Emisor RFC',
+                  txt(cfg, 'rfc', def: 'VAAG8208193D5')),
+              _filaCopiable(ctx, 'Régimen Emisor',
+                  '612 - Personas Físicas con Actividades Empresariales y Profesionales'),
+              _filaCopiable(ctx, 'Lugar Expedición (C.P.)', '38300'),
+              const Divider(),
+              _filaCopiable(ctx, 'Receptor RFC', txt(venta, 'cliente_rfc')),
+              _filaCopiable(
+                  ctx, 'Nombre Fiscal (Sin régimen)', nombreFiscalReceptor),
+              _filaCopiable(
+                  ctx, 'C.P. Fiscal Receptor', txt(venta, 'cliente_cp')),
+              _filaCopiable(
+                  ctx, 'Régimen Receptor', txt(venta, 'regimen_receptor')),
+              _filaCopiable(ctx, 'Uso de CFDI', txt(venta, 'uso_cfdi')),
+              _filaCopiable(ctx, 'Forma de Pago', txt(venta, 'forma_pago')),
+              _filaCopiable(ctx, 'Método de Pago', txt(venta, 'metodo_pago')),
+              const Divider(),
+              const Text('CONCEPTOS CFDI 4.0 (Clave SAT Tarimas/Embalaje):',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              ...items.map((it) {
+                final desc = txt(it, 'descripcion');
+                final cant = numVal(it, 'cantidad').toStringAsFixed(0);
+                final pUnit = numVal(it, 'precio_unitario').toStringAsFixed(2);
+                final sub = numVal(it, 'subtotal').toStringAsFixed(2);
+                return Card(
+                  color: Colors.green.shade50,
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ClaveProdServ: 24112700 (Palets o tarimas) | ClaveUnidad: H87 (Pieza) | ObjImp: 02',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          'Cant: $cant | Desc: $desc | ValUnit: \$$pUnit | Importe: \$$sub',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.copy, size: 16),
+                            label: const Text('Copiar Descripción'),
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: desc));
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                    content: Text('Descripción copiada')),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 6),
+              Text(
+                'Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)} | IVA 16%: \$${numVal(venta, 'iva').toStringAsFixed(2)} | TOTAL: \$${numVal(venta, 'total').toStringAsFixed(2)}',
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const Divider(),
+              TextField(
+                controller: uuidCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Folio Fiscal / UUID Timbrado (Opcional)',
+                  helperText:
+                      'Pégalo aquí cuando la timbres en el SAT para marcarla como FACTURADA',
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.verified),
+                  label: const Text('Guardar Folio Fiscal (UUID)'),
+                  onPressed: () async {
+                    await db.update(
+                      'ventas',
+                      {'uuid_sat': uuidCtrl.text.trim().toUpperCase()},
+                      where: 'id = ?',
+                      whereArgs: [venta['id']],
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    _cargarVentas();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filaCopiable(BuildContext ctx, String etiqueta, String valor) {
+    return InkWell(
+      onTap: () {
+        if (valor.isEmpty) return;
+        Clipboard.setData(ClipboardData(text: valor));
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content: Text('$etiqueta copiado: $valor'),
+            duration: const Duration(seconds: 1),
+          ),
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: RichText(
+                text: TextSpan(
+                  style: const TextStyle(color: Colors.black87, fontSize: 13),
+                  children: [
+                    TextSpan(
+                        text: '$etiqueta: ',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    TextSpan(text: valor.isEmpty ? '(Sin dato)' : valor),
+                  ],
+                ),
+              ),
+            ),
+            const Icon(Icons.copy, size: 16, color: Color(0xFF1B5E20)),
+          ],
+        ),
+      ),
+    );
+  }
   Future<void> _nuevaVenta() async {
+    await _asegurarColumnasSatVentas();
     final db = await DBHelper.database;
     final clientes = await db.query('clientes', orderBy: 'nombre ASC');
     final modelos = await db.query('modelos', orderBy: 'codigo ASC');
@@ -49,6 +261,18 @@ class _VentasPageState extends State<VentasPage> {
         text: clientes.isNotEmpty
             ? txt(clientes.first, 'direccion_entrega')
             : '');
+
+    String regimenReceptor = clientes.isNotEmpty
+        ? txt(clientes.first, 'regimen_fiscal',
+            def: '601 - General de Ley Personas Morales')
+        : '601 - General de Ley Personas Morales';
+    String usoCfdiSel = clientes.isNotEmpty
+        ? txt(clientes.first, 'uso_cfdi', def: _usosCfdiSat.first)
+        : _usosCfdiSat.first;
+    if (!_usosCfdiSat.contains(usoCfdiSel)) usoCfdiSel = _usosCfdiSat.first;
+
+    String formaPagoSel = _formasPagoSat.first;
+    String metodoPagoSel = _metodosPagoSat.first;
 
     int? modeloId = modelos.isNotEmpty ? (modelos.first['id'] as int) : null;
     final cantCtrl = TextEditingController(text: '10');
@@ -83,9 +307,9 @@ class _VentasPageState extends State<VentasPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Nueva Nota de Venta / Remisión',
+                  const Text('Nueva Nota de Venta / Pre-Factura CFDI',
                       style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                   if (clientes.isNotEmpty)
                     DropdownButtonFormField<int>(
                       value: clienteSelId,
@@ -106,6 +330,12 @@ class _VentasPageState extends State<VentasPage> {
                           rfcCtrl.text = txt(cli, 'rfc');
                           cpCtrl.text = txt(cli, 'cp');
                           dirCtrl.text = txt(cli, 'direccion_entrega');
+                          regimenReceptor = txt(cli, 'regimen_fiscal',
+                              def: '601 - General de Ley Personas Morales');
+                          final uCli = txt(cli, 'uso_cfdi');
+                          if (_usosCfdiSat.contains(uCli)) {
+                            usoCfdiSel = uCli;
+                          }
                         });
                       },
                     ),
@@ -133,6 +363,48 @@ class _VentasPageState extends State<VentasPage> {
                       controller: dirCtrl,
                       decoration: const InputDecoration(
                           labelText: 'Dirección de Entrega')),
+                  DropdownButtonFormField<String>(
+                    value: usoCfdiSel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Uso de CFDI'),
+                    items: _usosCfdiSat.map((u) {
+                      return DropdownMenuItem<String>(value: u, child: Text(u));
+                    }).toList(),
+                    onChanged: (v) => setStateSheet(() => usoCfdiSel = v!),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: formaPagoSel,
+                          isExpanded: true,
+                          decoration:
+                              const InputDecoration(labelText: 'Forma Pago'),
+                          items: _formasPagoSat.map((f) {
+                            return DropdownMenuItem<String>(
+                                value: f, child: Text(f));
+                          }).toList(),
+                          onChanged: (v) =>
+                              setStateSheet(() => formaPagoSel = v!),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: metodoPagoSel,
+                          isExpanded: true,
+                          decoration:
+                              const InputDecoration(labelText: 'Método Pago'),
+                          items: _metodosPagoSat.map((m) {
+                            return DropdownMenuItem<String>(
+                                value: m, child: Text(m));
+                          }).toList(),
+                          onChanged: (v) =>
+                              setStateSheet(() => metodoPagoSel = v!),
+                        ),
+                      ),
+                    ],
+                  ),
                   const Divider(),
                   if (modelos.isNotEmpty) ...[
                     DropdownButtonFormField<int>(
@@ -230,9 +502,14 @@ class _VentasPageState extends State<VentasPage> {
                               final ventaId = await db.insert('ventas', {
                                 'folio': folio,
                                 'cliente_nombre': clienteCtrl.text.trim(),
-                                'cliente_rfc': rfcCtrl.text.trim(),
+                                'cliente_rfc': rfcCtrl.text.trim().toUpperCase(),
                                 'cliente_cp': cpCtrl.text.trim(),
                                 'direccion_entrega': dirCtrl.text.trim(),
+                                'regimen_receptor': regimenReceptor,
+                                'uso_cfdi': usoCfdiSel,
+                                'forma_pago': formaPagoSel,
+                                'metodo_pago': metodoPagoSel,
+                                'uuid_sat': '',
                                 'fecha': fecha,
                                 'estatus': 'PENDIENTE PAGO',
                                 'subtotal': imp['subtotal'],
@@ -270,6 +547,7 @@ class _VentasPageState extends State<VentasPage> {
                                   '🚚 *NOTA DE VENTA / SALIDA DE TARIMAS*\n'
                                   'Folio: *#$folio*\n'
                                   'Cliente: ${clienteCtrl.text.trim()}\n'
+                                  'RFC: ${rfcCtrl.text.trim().toUpperCase()} | Uso: $usoCfdiSel\n'
                                   'Fecha: $fecha\n\n'
                                   '*Detalle:*\n${lineasMsg.join('\n')}\n\n'
                                   'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}\n'
@@ -314,7 +592,7 @@ class _VentasPageState extends State<VentasPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ventas y Cobranza'),
+        title: const Text('Ventas y Facturación SAT'),
         actions: [
           IconButton(
             icon: const Icon(Icons.contacts),
@@ -349,6 +627,7 @@ class _VentasPageState extends State<VentasPage> {
                     final v = _ventas[i];
                     final pendiente = txt(v, 'estatus') != 'PAGADA';
                     final totalTxt = numVal(v, 'total').toStringAsFixed(2);
+                    final uuidTxt = txt(v, 'uuid_sat');
                     return Card(
                       margin: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
@@ -363,42 +642,53 @@ class _VentasPageState extends State<VentasPage> {
                                   fontWeight: FontWeight.bold, fontSize: 15),
                             ),
                             Text(
-                              'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}',
-                              style: const TextStyle(fontSize: 13),
+                              'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
+                              '${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT'}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: uuidTxt.isNotEmpty
+                                    ? const Color(0xFF1B5E20)
+                                    : Colors.black87,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Row(
                               children: [
                                 if (pendiente) ...[
                                   Expanded(
-                                    child: OutlinedButton.icon(
-                                      icon: const Icon(Icons.attach_money,
-                                          color: Colors.orange, size: 16),
-                                      label: const Text('Cobrar',
-                                          style: TextStyle(fontSize: 12)),
+                                    child: OutlinedButton(
                                       onPressed: () => _marcarPagada(v),
+                                      child: const Text('Cobrar',
+                                          style: TextStyle(fontSize: 11)),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 4),
                                 ],
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    icon: const Icon(Icons.print,
-                                        color: Colors.red, size: 16),
-                                    label: const Text('Ver PDF',
-                                        style: TextStyle(fontSize: 12)),
-                                    onPressed: () => _procesarPdfVenta(v,
-                                        compartirDirecto: false),
+                                  child: OutlinedButton(
+                                    onPressed: () => _abrirAsistenteCfdiSat(v),
+                                    child: const Text('CFDI SAT',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold)),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 4),
                                 Expanded(
-                                  child: ElevatedButton.icon(
-                                    icon: const Icon(Icons.send, size: 16),
-                                    label: const Text('Enviar PDF',
-                                        style: TextStyle(fontSize: 12)),
+                                  child: OutlinedButton(
+                                    onPressed: () => _procesarPdfVenta(v,
+                                        compartirDirecto: false),
+                                    child: const Text('Ver PDF',
+                                        style: TextStyle(fontSize: 11)),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: ElevatedButton(
                                     onPressed: () => _procesarPdfVenta(v,
                                         compartirDirecto: true),
+                                    child: const Text('Enviar PDF',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
                               ],
