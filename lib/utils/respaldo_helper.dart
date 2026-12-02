@@ -1,0 +1,105 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:share_plus/share_plus.dart';
+import 'package:sqflite/sqflite.dart';
+import '../db/db_helper.dart';
+
+class RespaldoHelper {
+  static Future<void> mostrarMenuRespaldo(BuildContext context) async {
+    await showModalBottomSheet(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Respaldo y Sincronización de Datos',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            const Text(
+              'Exporta tu base de datos completa (.db) para enviarla por WhatsApp o pasarla entre tu celular y tu laptop.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.share, color: Color(0xFF1B5E20)),
+              title: const Text('Exportar y Enviar Respaldo (.db)'),
+              subtitle: const Text('Guarda o manda todos tus inventarios y clientes'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _exportarBaseDatos(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.restore, color: Colors.orange),
+              title: const Text('Restaurar Respaldo desde Archivo (.db)'),
+              subtitle: const Text('Carga una copia guardada anteriormente'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _importarBaseDatos(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Future<void> _exportarBaseDatos(BuildContext context) async {
+    try {
+      await DBHelper.database;
+      final dbFolder = await getDatabasesPath();
+      final dbOrigen = File(p.join(dbFolder, 'erp_tarimas.db'));
+      if (!await dbOrigen.exists()) return;
+
+      final fecha = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      final archivoCopia =
+          File(p.join(dbFolder, 'Respaldo_ERP_Tarimas_$fecha.db'));
+      await dbOrigen.copy(archivoCopia.path);
+
+      await Share.shareXFiles(
+        [XFile(archivoCopia.path)],
+        subject: 'Respaldo ERP Tarimas $fecha',
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al exportar respaldo: $e')),
+        );
+      }
+    }
+  }
+
+  static Future<void> _importarBaseDatos(BuildContext context) async {
+    try {
+      final res = await FilePicker.platform.pickFiles(type: FileType.any);
+      if (res == null || res.files.single.path == null) return;
+
+      final origen = File(res.files.single.path!);
+      final dbFolder = await getDatabasesPath();
+      final dbDestino = File(p.join(dbFolder, 'erp_tarimas.db'));
+
+      await origen.copy(dbDestino.path);
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Respaldo restaurado correctamente. Cierra y vuelve a abrir la app para ver los datos.'),
+            backgroundColor: Color(0xFF1B5E20),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al restaurar respaldo: $e')),
+        );
+      }
+    }
+  }
+}
