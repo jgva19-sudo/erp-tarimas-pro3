@@ -57,6 +57,35 @@ class _EmbalajePageState extends State<EmbalajePage> {
         ruta_archivo TEXT
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS catalogo_embalaje (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        codigo TEXT UNIQUE,
+        descripcion TEXT,
+        unidad TEXT
+      )
+    ''');
+  }
+
+  /// Genera código ascendente de 4 dígitos iniciando en EMB-0001
+  Future<String> _generarCodigoEmbalaje() async {
+    await _asegurarTablasEmbalaje();
+    final db = await DBHelper.database;
+    final res = await db.rawQuery(
+      "SELECT codigo FROM catalogo_embalaje WHERE codigo LIKE 'EMB-%'",
+    );
+    int maxNum = 0;
+    for (final row in res) {
+      final cod = txt(row, 'codigo');
+      final partes = cod.split('-');
+      if (partes.length == 2) {
+        final actual = int.tryParse(partes.last) ?? 0;
+        if (actual > maxNum) maxNum = actual;
+      }
+    }
+    final siguiente = (maxNum + 1).toString().padLeft(4, '0');
+    return 'EMB-$siguiente';
   }
   Future<void> _cargarNotas() async {
     await _asegurarTablasEmbalaje();
@@ -74,6 +103,157 @@ class _EmbalajePageState extends State<EmbalajePage> {
     });
   }
 
+  Future<void> _abrirCatalogoEmbalaje() async {
+    await _asegurarTablasEmbalaje();
+    final db = await DBHelper.database;
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateSheet) {
+          return FutureBuilder<List<Map<String, dynamic>>>(
+            future: db.query('catalogo_embalaje', orderBy: 'codigo ASC'),
+            builder: (ctx, snap) {
+              final listaEmb = snap.data ?? [];
+              return Padding(
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 16,
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Catálogo Códigos Embalaje',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.add),
+                          label: const Text('Nuevo Código'),
+                          onPressed: () async {
+                            final sigCod = await _generarCodigoEmbalaje();
+                            final codCtrl = TextEditingController(text: sigCod);
+                            final descCtrl = TextEditingController();
+                            final unidCtrl = TextEditingController(text: 'PZA');
+
+                            if (!ctx.mounted) return;
+                            await showDialog(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Alta Código de Embalaje'),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextField(
+                                      controller: codCtrl,
+                                      decoration: const InputDecoration(
+                                          labelText:
+                                              'Código (Automático EMB-0001)'),
+                                    ),
+                                    TextField(
+                                      controller: descCtrl,
+                                      decoration: const InputDecoration(
+                                          labelText:
+                                              'Descripción del Producto'),
+                                    ),
+                                    TextField(
+                                      controller: unidCtrl,
+                                      decoration: const InputDecoration(
+                                          labelText:
+                                              'Unidad (PZA, PAQ, ROLLO, JGO)'),
+                                    ),
+                                  ],
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(dCtx),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () async {
+                                      if (descCtrl.text.trim().isEmpty) return;
+                                      await db.insert(
+                                        'catalogo_embalaje',
+                                        {
+                                          'codigo': codCtrl.text.trim(),
+                                          'descripcion': descCtrl.text.trim(),
+                                          'unidad': unidCtrl.text.trim().isEmpty
+                                              ? 'PZA'
+                                              : unidCtrl.text
+                                                  .trim()
+                                                  .toUpperCase(),
+                                        },
+                                        conflictAlgorithm:
+                                            ConflictAlgorithm.replace,
+                                      );
+                                      if (dCtx.mounted) Navigator.pop(dCtx);
+                                      setStateSheet(() {});
+                                    },
+                                    child: const Text('Guardar'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    if (listaEmb.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                          child: Text(
+                              'Aún no hay códigos guardados. Toca "Nuevo Código" para crear EMB-0001.'),
+                        ),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 300),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: listaEmb.length,
+                          itemBuilder: (_, i) {
+                            final item = listaEmb[i];
+                            return ListTile(
+                              dense: true,
+                              title: Text(
+                                '${txt(item, 'codigo')} - ${txt(item, 'descripcion')}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              subtitle:
+                                  Text('Unidad: ${txt(item, 'unidad')}'),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete,
+                                    color: Colors.red),
+                                onPressed: () async {
+                                  await db.delete('catalogo_embalaje',
+                                      where: 'id = ?',
+                                      whereArgs: [item['id']]);
+                                  setStateSheet(() {});
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
   Future<void> _abrirGestorCertificados() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -324,7 +504,44 @@ class _EmbalajePageState extends State<EmbalajePage> {
     final db = await DBHelper.database;
     List<Map<String, dynamic>> clientes =
         await db.query('clientes', orderBy: 'nombre ASC');
-    final modelos = await db.query('modelos', orderBy: 'codigo ASC');
+    List<Map<String, dynamic>> modelos =
+        await db.query('modelos', orderBy: 'codigo ASC');
+    List<Map<String, dynamic>> catEmbalaje =
+        await db.query('catalogo_embalaje', orderBy: 'codigo ASC');
+
+    // Construye lista unificada de Códigos de Embalaje + Productos dados de alta
+    List<Map<String, String>> construirOpcionesProductos(
+      List<Map<String, dynamic>> embs,
+      List<Map<String, dynamic>> mods,
+    ) {
+      final List<Map<String, String>> lista = [];
+      for (final e in embs) {
+        final cod = txt(e, 'codigo');
+        lista.add({
+          'clave': 'EMB_$cod',
+          'etiqueta': '[EMBALAJE] $cod - ${txt(e, 'descripcion')}',
+          'codigo': cod,
+          'descripcion': txt(e, 'descripcion'),
+          'unidad': txt(e, 'unidad', def: 'PZA'),
+        });
+      }
+      for (final m in mods) {
+        final cod = txt(m, 'codigo');
+        final desc =
+            '${txt(m, 'nombre')} (${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}")';
+        lista.add({
+          'clave': 'MOD_$cod',
+          'etiqueta': '[MODELO] $cod - ${txt(m, 'nombre')}',
+          'codigo': cod,
+          'descripcion': desc,
+          'unidad': 'PZA',
+        });
+      }
+      return lista;
+    }
+
+    List<Map<String, String>> opcionesProductos =
+        construirOpcionesProductos(catEmbalaje, modelos);
 
     String modoEncabezado = 'PROPIO';
     int emisorClienteId =
@@ -343,19 +560,26 @@ class _EmbalajePageState extends State<EmbalajePage> {
     );
     final obsCtrl = TextEditingController();
 
-    int? modeloSelId =
-        modelos.isNotEmpty ? (modelos.first['id'] as int) : null;
-    final codigoProdCtrl = TextEditingController(
-      text: modelos.isNotEmpty ? txt(modelos.first, 'codigo') : 'EMB-01',
-    );
+    String? claveProdSel = opcionesProductos.isNotEmpty
+        ? opcionesProductos.first['clave']
+        : null;
+    final codigoInicial = opcionesProductos.isNotEmpty
+        ? opcionesProductos.first['codigo']!
+        : await _generarCodigoEmbalaje();
+    final codigoProdCtrl = TextEditingController(text: codigoInicial);
     final descProdCtrl = TextEditingController(
-      text: modelos.isNotEmpty ? txt(modelos.first, 'nombre') : '',
+      text: opcionesProductos.isNotEmpty
+          ? opcionesProductos.first['descripcion']!
+          : '',
     );
-    final unidadProdCtrl = TextEditingController(text: 'PZA');
+    final unidadProdCtrl = TextEditingController(
+      text: opcionesProductos.isNotEmpty
+          ? opcionesProductos.first['unidad']!
+          : 'PZA',
+    );
     final cantProdCtrl = TextEditingController(text: '10');
 
     List<Map<String, dynamic>> partidas = [];
-
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -493,34 +717,64 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
-                  const Text('3. PRODUCTOS A ENTREGAR (SIN PRECIOS)',
+                  const Text('3. PRODUCTOS A ENTREGAR (EMBALAJE / MODELOS)',
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1B5E20))),
-                  if (modelos.isNotEmpty)
-                    DropdownButtonFormField<int>(
-                      value: modeloSelId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                          labelText:
-                              'Cargar desde Catálogo de Modelos (Opcional)'),
-                      items: modelos.map((m) {
-                        return DropdownMenuItem<int>(
-                          value: m['id'] as int,
-                          child:
-                              Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
-                        );
-                      }).toList(),
-                      onChanged: (v) {
-                        final mod = modelos.firstWhere((e) => e['id'] == v);
-                        setStateSheet(() {
-                          modeloSelId = v;
-                          codigoProdCtrl.text = txt(mod, 'codigo');
-                          descProdCtrl.text =
-                              '${txt(mod, 'nombre')} (${numVal(mod, 'largo_in')}" x ${numVal(mod, 'ancho_in')}")';
-                        });
-                      },
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: claveProdSel,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText:
+                                'Elegir Código Embalaje o Modelo Guardado',
+                          ),
+                          items: opcionesProductos.map((op) {
+                            return DropdownMenuItem<String>(
+                              value: op['clave'],
+                              child: Text(op['etiqueta'] ?? ''),
+                            );
+                          }).toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            final sel = opcionesProductos
+                                .firstWhere((e) => e['clave'] == v);
+                            setStateSheet(() {
+                              claveProdSel = v;
+                              codigoProdCtrl.text = sel['codigo'] ?? '';
+                              descProdCtrl.text = sel['descripcion'] ?? '';
+                              unidadProdCtrl.text = sel['unidad'] ?? 'PZA';
+                            });
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.playlist_add,
+                            color: Color(0xFF1B5E20), size: 28),
+                        tooltip: 'Nuevo Código EMB-0001 en Catálogo',
+                        onPressed: () async {
+                          await _abrirCatalogoEmbalaje();
+                          catEmbalaje = await db.query('catalogo_embalaje',
+                              orderBy: 'codigo ASC');
+                          setStateSheet(() {
+                            opcionesProductos = construirOpcionesProductos(
+                                catEmbalaje, modelos);
+                            if (opcionesProductos.isNotEmpty) {
+                              claveProdSel = opcionesProductos.first['clave'];
+                              codigoProdCtrl.text =
+                                  opcionesProductos.first['codigo']!;
+                              descProdCtrl.text =
+                                  opcionesProductos.first['descripcion']!;
+                              unidadProdCtrl.text =
+                                  opcionesProductos.first['unidad']!;
+                            }
+                          });
+                        },
+                      ),
+                    ],
+                  ),
                   Row(
                     children: [
                       Expanded(
@@ -563,22 +817,45 @@ class _EmbalajePageState extends State<EmbalajePage> {
                       IconButton(
                         icon: const Icon(Icons.add_circle,
                             color: Color(0xFF1B5E20), size: 36),
-                        tooltip: 'Agregar producto',
-                        onPressed: () {
+                        tooltip: 'Agregar a la nota',
+                        onPressed: () async {
                           final cant =
                               double.tryParse(cantProdCtrl.text) ?? 0.0;
                           if (descProdCtrl.text.trim().isEmpty || cant <= 0) {
                             return;
                           }
+                          final codFinal = codigoProdCtrl.text.trim();
+                          final descFinal = descProdCtrl.text.trim();
+                          final unidFinal = unidadProdCtrl.text.trim().isEmpty
+                              ? 'PZA'
+                              : unidadProdCtrl.text.trim().toUpperCase();
+
+                          // Si empieza con EMB- y aún no existe en catálogo, lo guarda automático
+                          if (codFinal.toUpperCase().startsWith('EMB-')) {
+                            await db.insert(
+                              'catalogo_embalaje',
+                              {
+                                'codigo': codFinal.toUpperCase(),
+                                'descripcion': descFinal,
+                                'unidad': unidFinal,
+                              },
+                              conflictAlgorithm: ConflictAlgorithm.ignore,
+                            );
+                            catEmbalaje = await db.query('catalogo_embalaje',
+                                orderBy: 'codigo ASC');
+                          }
+
+                          final sigEmb = await _generarCodigoEmbalaje();
                           setStateSheet(() {
+                            opcionesProductos = construirOpcionesProductos(
+                                catEmbalaje, modelos);
                             partidas.add({
-                              'codigo': codigoProdCtrl.text.trim(),
-                              'descripcion': descProdCtrl.text.trim(),
-                              'unidad': unidadProdCtrl.text.trim().isEmpty
-                                  ? 'PZA'
-                                  : unidadProdCtrl.text.trim().toUpperCase(),
+                              'codigo': codFinal,
+                              'descripcion': descFinal,
+                              'unidad': unidFinal,
                               'cantidad': cant,
                             });
+                            codigoProdCtrl.text = sigEmb;
                             descProdCtrl.clear();
                             cantProdCtrl.text = '1';
                           });
@@ -641,7 +918,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                               if (mounted) {
                                 final lineas = partidas
                                     .map((e) =>
-                                        '• ${numVal(e, 'cantidad').toStringAsFixed(0)} ${txt(e, 'unidad')} - ${txt(e, 'descripcion')}')
+                                        '• ${numVal(e, 'cantidad').toStringAsFixed(0)} ${txt(e, 'unidad')} [${txt(e, 'codigo')}] - ${txt(e, 'descripcion')}')
                                     .join('\n');
                                 await WhatsAppHelper.enviarReporte(
                                   context,
@@ -707,6 +984,11 @@ class _EmbalajePageState extends State<EmbalajePage> {
       appBar: AppBar(
         title: const Text('Embalaje y Entregas'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.category),
+            tooltip: 'Catálogo Códigos Embalaje (EMB-0001)',
+            onPressed: _abrirCatalogoEmbalaje,
+          ),
           IconButton(
             icon: const Icon(Icons.verified_user),
             tooltip: 'Certificados de Tratamiento (Subir PDF)',
