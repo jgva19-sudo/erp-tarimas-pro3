@@ -15,51 +15,58 @@ class WhatsAppHelper {
     return digitos;
   }
 
+  static Future<String?> configurarNumero(BuildContext context) async {
+    final db = await DBHelper.database;
+    final cfg = await DBHelper.obtenerConfig();
+    final telCtrl = TextEditingController(text: txt(cfg, 'telefono'));
+
+    if (!context.mounted) return null;
+    return await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Número de WhatsApp para Reportes'),
+        content: TextField(
+          controller: telCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: 'Celular a 10 dígitos (Ej. 4111234567)',
+            helperText: 'Se guardará automáticamente con clave México (+52)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final norm = _normalizarTelefonoMx(telCtrl.text);
+              if (norm.length < 10) return;
+              await db.update(
+                'config',
+                {'telefono': norm},
+                where: 'id = 1',
+              );
+              if (ctx.mounted) Navigator.pop(ctx, norm);
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   static Future<void> enviarReporte(
     BuildContext context,
     String mensaje,
   ) async {
-    final db = await DBHelper.database;
     final cfg = await DBHelper.obtenerConfig();
     String telefono = _normalizarTelefonoMx(txt(cfg, 'telefono'));
 
     if (telefono.isEmpty && context.mounted) {
-      final telCtrl = TextEditingController();
-      final guardado = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Configurar tu WhatsApp'),
-          content: TextField(
-            controller: telCtrl,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Tu celular a 10 dígitos (Ej. 4111234567)',
-              helperText: 'Se guardará con clave México (+52) para tus reportes',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final norm = _normalizarTelefonoMx(telCtrl.text);
-                if (norm.length < 10) return;
-                await db.update(
-                  'config',
-                  {'telefono': norm},
-                  where: 'id = 1',
-                );
-                telefono = norm;
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              },
-              child: const Text('Guardar y Enviar'),
-            ),
-          ],
-        ),
-      );
-      if (guardado != true || telefono.isEmpty) return;
+      final nuevoTel = await configurarNumero(context);
+      if (nuevoTel == null || nuevoTel.isEmpty) return;
+      telefono = nuevoTel;
     }
 
     final textoCodificado = Uri.encodeComponent(mensaje);
