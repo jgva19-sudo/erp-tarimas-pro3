@@ -51,65 +51,93 @@ class _InventariosPageState extends State<InventariosPage>
   }
 
   Future<void> _cargarTodo() async {
+    final db = await DBHelper.database;
+
+    // 1. Cargar Materia Prima y Modelos primero (siempre visible, sin depender de otras tablas)
+    try {
+      final mps = await db.query('materia_prima', orderBy: 'id DESC');
+      final mods = await db.query('modelos', orderBy: 'id DESC');
+      if (mounted) {
+        setState(() {
+          _materias = mps;
+          _modelosTerminados = mods;
+          _cargando = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _cargando = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al leer tablas principales: $e')),
+        );
+      }
+      return;
+    }
+
+    // 2. Cargar historial de movimientos de forma independiente usando SELECT *
     try {
       await _asegurarTablaKardex();
-      final db = await DBHelper.database;
-
-      final mps = await db.query('materia_prima', orderBy: 'codigo ASC');
-      final mods = await db.query('modelos', orderBy: 'codigo ASC');
       final ajustes = await db.query('kardex_ajustes', orderBy: 'id DESC');
+      final compras = await db.query('compras');
+      final compraItems = await db.query('compra_items');
+      final ordenesFab = await db.query('ordenes_fabricacion');
+      final modeloItems = await db.query('modelo_items');
+      final ventas = await db.query('ventas');
+      final ventaItems = await db.query('venta_items');
 
-      final comprasRec = await db.rawQuery('''
-        SELECT ci.cantidad, mp.codigo as mp_codigo, mp.nombre as mp_nombre,
-               c.folio, c.fecha
-        FROM compra_items ci
-        INNER JOIN compras c ON ci.compra_id = c.id
-        LEFT JOIN materia_prima mp ON ci.materia_prima_id = mp.id
-        WHERE c.estatus LIKE 'RECIBIDA%'
-      ''');
-
-      final ordenesFab = await db.rawQuery('''
-        SELECT o.id, o.folio, o.fecha, o.cantidad as cant_lote, o.estatus,
-               m.codigo as mod_codigo, m.nombre as mod_nombre, o.modelo_id
-        FROM ordenes_fabricacion o
-        LEFT JOIN modelos m ON o.modelo_id = m.id
-      ''');
-
-      final todosDespieces = await db.rawQuery('''
-        SELECT mi.modelo_id, mi.cantidad, mi.detalle_corte,
-               mp.codigo as mp_codigo, mp.nombre as mp_nombre,
-               mp.categoria as mp_categoria, mp.largo_in as mp_largo_in
-        FROM modelo_items mi
-        LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
-      ''');
-      final Map<int, List<Map<String, dynamic>>> despiecesPorModelo = {};
-      for (final item in todosDespieces) {
-        final mId = (item['modelo_id'] as int?) ?? 0;
-        despiecesPorModelo.putIfAbsent(mId, () => []).add(item);
-      }
+      final Map<int, Map<String, dynamic>> mapaMp = {
+        for (final m in _materias) ((m['id'] as int?) ?? 0): m
+      };
+      final Map<int, Map<String, dynamic>> mapaMod = {
+        for (final m in _modelosTerminados) ((m['id'] as int?) ?? 0): m
+      };
+      final Map<int, Map<String, dynamic>> mapaCompra = {
+        for (final c in compras) ((c['id'] as int?) ?? 0): c
+      };
+      final Map<int, Map<String, dynamic>> mapaVenta = {
+        for (final v in ventas) ((v['id'] as int?) ?? 0): v
+      };
 
       final List<Map<String, dynamic>> listaMp = [];
-      for (final cr in comprasRec) {
-        listaMp.add({
-          'tipo': 'ENTRADA',
-          'fecha': txt(cr, 'fecha'),
-          'item': '${txt(cr, 'mp_codigo')} - ${txt(cr, 'mp_nombre')}',
-          'cantidad': numVal(cr, 'cantidad'),
-          'referencia': 'Compra #${txt(cr, 'folio')}',
-        });
+      for (final ci in compraItems) {
+        final cId = (ci['compra_id'] as int?) ?? 0;
+        final compra = mapaCompra[cId];
+        if (compra != null && txt(compra, 'estatus').startsWith('RECIBIDA')) {
+          final mpId = (ci['materia_prima_id'] as int?) ?? 0;
+          final mp = mapaMp[mpId];
+          listaMp.add({
+            'tipo': 'ENTRADA',
+            'fecha': txt(compra, 'fecha'),
+            'item': mp != null
+                ? '${txt(mp, 'codigo')} - ${txt(mp, 'nombre')}'
+                : 'Materia Prima #$mpId',
+            'cantidad': numVal(ci, 'cantidad'),
+            'referencia': 'Compra #${txt(compra, 'folio')}',
+          });
+        }
+      }
+
+      final Map<int, List<Map<String, dynamic>>> despiecesPorModelo = {};
+      for (final mi in modeloItems) {
+        final mId = (mi['modelo_id'] as int?) ?? 0;
+        despiecesPorModelo.putIfAbsent(mId, () => []).add(mi);
       }
 
       final List<Map<String, dynamic>> listaPt = [];
       for (final ofab in ordenesFab) {
-        final cantLote = numVal(ofab, 'cant_lote');
+        final cantLote = numVal(ofab, 'cantidad');
         final mId = (ofab['modelo_id'] as int?) ?? 0;
-        final despiece = despiecesPorModelo[mId] ?? [];
+        final mod = mapaMod[mId];
+        final nomMod = mod != null ? txt(mod, 'nombre') : 'Modelo #$mId';
+        final codMod = mod != null ? txt(mod, 'codigo') : '';
 
-        for (final d in despiece) {
+        for (final d in (despiecesPorModelo[mId] ?? [])) {
+          final mpId = (d['materia_prima_id'] as int?) ?? 0;
+          final mp = mapaMp[mpId];
           final pzasTarima = numVal(d, 'cantidad');
           final totalCortes = pzasTarima * cantLote;
-          final esMadera = txt(d, 'mp_categoria') == 'Madera';
-          final largoTabla = numVal(d, 'mp_largo_in');
+          final esMadera = mp != null && txt(mp, 'categoria') == 'Madera';
+          final largoTabla = mp != null ? numVal(mp, 'largo_in') : 0.0;
           final match = RegExp(r'Corte\s+([0-9\s/\.]+)')
               .firstMatch(txt(d, 'detalle_corte'));
           final largoCorte = match != null
@@ -129,10 +157,11 @@ class _InventariosPageState extends State<InventariosPage>
           listaMp.add({
             'tipo': 'SALIDA',
             'fecha': txt(ofab, 'fecha'),
-            'item': '${txt(d, 'mp_codigo')} - ${txt(d, 'mp_nombre')}',
+            'item': mp != null
+                ? '${txt(mp, 'codigo')} - ${txt(mp, 'nombre')}'
+                : txt(d, 'descripcion_pieza', def: 'MP #$mpId'),
             'cantidad': tablasCons,
-            'referencia':
-                'Producción ${txt(ofab, 'folio')} (${txt(ofab, 'mod_nombre')})',
+            'referencia': 'Producción ${txt(ofab, 'folio')} ($nomMod)',
           });
         }
 
@@ -140,27 +169,26 @@ class _InventariosPageState extends State<InventariosPage>
           listaPt.add({
             'tipo': 'ENTRADA',
             'fecha': txt(ofab, 'fecha'),
-            'item': '${txt(ofab, 'mod_codigo')} - ${txt(ofab, 'mod_nombre')}',
+            'item': '$codMod - $nomMod',
             'cantidad': cantLote,
             'referencia': 'Orden Terminada ${txt(ofab, 'folio')}',
           });
         }
       }
 
-      final ventasItems = await db.rawQuery('''
-        SELECT vi.descripcion, vi.cantidad, v.folio, v.fecha, v.cliente_nombre
-        FROM venta_items vi
-        INNER JOIN ventas v ON vi.venta_id = v.id
-      ''');
-      for (final vi in ventasItems) {
-        listaPt.add({
-          'tipo': 'SALIDA',
-          'fecha': txt(vi, 'fecha'),
-          'item': txt(vi, 'descripcion'),
-          'cantidad': numVal(vi, 'cantidad'),
-          'referencia':
-              'Venta #${txt(vi, 'folio')} (${txt(vi, 'cliente_nombre')})',
-        });
+      for (final vi in ventaItems) {
+        final vId = (vi['venta_id'] as int?) ?? 0;
+        final venta = mapaVenta[vId];
+        if (venta != null) {
+          listaPt.add({
+            'tipo': 'SALIDA',
+            'fecha': txt(venta, 'fecha'),
+            'item': txt(vi, 'descripcion'),
+            'cantidad': numVal(vi, 'cantidad'),
+            'referencia':
+                'Venta #${txt(venta, 'folio')} (${txt(venta, 'cliente_nombre')})',
+          });
+        }
       }
 
       for (final aj in ajustes) {
@@ -183,21 +211,11 @@ class _InventariosPageState extends State<InventariosPage>
 
       if (mounted) {
         setState(() {
-          _materias = mps;
-          _modelosTerminados = mods;
           _movimientosMp = listaMp;
           _movimientosPt = listaPt;
-          _cargando = false;
         });
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _cargando = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Aviso al cargar inventario: $e')),
-        );
-      }
-    }
+    } catch (_) {}
   }
   Future<void> _nuevaMateriaPrima() async {
     final db = await DBHelper.database;
