@@ -16,32 +16,13 @@ class _ModelosPageState extends State<ModelosPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabCtrl;
   List<Map<String, dynamic>> _modelos = [];
-  List<Map<String, dynamic>> _ordenesFab = [];
+  List<Map<String, dynamic>> _ordenes = [];
   bool _cargando = true;
-
-  static const List<Map<String, String>> _tiposModelo = [
-    {'nombre': 'Tarima Tacón', 'prefijo': 'TT'},
-    {'nombre': 'Tarima Barrote Liso', 'prefijo': 'TBARLI'},
-    {'nombre': 'Tarima Barrote Resaque', 'prefijo': 'TBARRE'},
-    {'nombre': 'Huacal', 'prefijo': 'THUA'},
-    {'nombre': 'Tarima Reciclada', 'prefijo': 'TREC'},
-    {'nombre': 'Embalaje Especial', 'prefijo': 'TEMB'},
-  ];
-
-  static const List<String> _seccionesDespiece = [
-    'Polín / Tacón',
-    'Tabla Superior',
-    'Tabla Inferior',
-    'Barrote / Cargador',
-    'Postes / Largueros',
-    'Herrajes / Clavos',
-  ];
 
   @override
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this);
-    _tabCtrl.addListener(() => setState(() {}));
     _cargarTodo();
   }
 
@@ -50,354 +31,55 @@ class _ModelosPageState extends State<ModelosPage>
     _tabCtrl.dispose();
     super.dispose();
   }
+
   Future<void> _cargarTodo() async {
     final db = await DBHelper.database;
-    final mods = await db.query('modelos', orderBy: 'codigo ASC');
-    final ofs = await db.rawQuery('''
-      SELECT ofab.*, m.codigo as mod_codigo, m.nombre as mod_nombre,
-             m.largo_in, m.ancho_in
-      FROM ordenes_fabricacion ofab
-      LEFT JOIN modelos m ON ofab.modelo_id = m.id
-      ORDER BY ofab.id DESC
+    final mods = await db.query('modelos', orderBy: 'id DESC');
+    final ords = await db.rawQuery('''
+      SELECT o.*, m.codigo as mod_codigo, m.nombre as mod_nombre
+      FROM ordenes_fabricacion o
+      LEFT JOIN modelos m ON o.modelo_id = m.id
+      ORDER BY o.id DESC
     ''');
     setState(() {
       _modelos = mods;
-      _ordenesFab = ofs;
+      _ordenes = ords;
       _cargando = false;
     });
   }
 
-  Map<String, double> _calcularConsumoRealRenglon(
-      Map<String, dynamic> d, double cantTarimas) {
-    final cantPiezasPorTarima = numVal(d, 'cantidad');
-    final esMadera = txt(d, 'categoria') == 'Madera';
-    final ptPorUnidadAlmacen = numVal(d, 'pies_tablares_unidad');
-    final detalle = txt(d, 'detalle_corte');
+  /// Extrae el largo de corte en pulgadas desde texto como 'Corte 48" (...)' o 'Corte 1 1/2"'
+  double _extraerLargoCorteIn(String detalleCorte) {
+    final match = RegExp(r'Corte\s+([0-9\s/\.]+)').firstMatch(detalleCorte);
+    if (match == null) return 0.0;
+    return CalculosMadera.parsearFraccion(match.group(1) ?? '');
+  }
 
-    if (!esMadera || ptPorUnidadAlmacen <= 0) {
-      final totalPzas = cantPiezasPorTarima * cantTarimas;
-      return {'unidades_almacen': totalPzas, 'pies_tablares': 0.0};
+  /// Calcula cuántas tablas/piezas enteras del almacén se requieren realmente por aprovechamiento
+  Map<String, double> _calcularConsumoAlmacen({
+    required Map<String, dynamic> itemDespiece,
+    required double cantLote,
+  }) {
+    final piezasPorTarima = numVal(itemDespiece, 'cantidad');
+    final totalPiezas = piezasPorTarima * cantLote;
+    final esMadera = txt(itemDespiece, 'mp_categoria') == 'Madera';
+    final largoTablaAlmacen = numVal(itemDespiece, 'mp_largo_in');
+    final largoCorte = _extraerLargoCorteIn(txt(itemDespiece, 'detalle_corte'));
+
+    int piezasPorTabla = 1;
+    if (esMadera && largoTablaAlmacen > 0 && largoCorte > 0 && largoCorte <= largoTablaAlmacen) {
+      piezasPorTabla = (largoTablaAlmacen / largoCorte).floor();
+      if (piezasPorTabla < 1) piezasPorTabla = 1;
     }
 
-    double ptPorPiezaCortada = ptPorUnidadAlmacen;
-    final matchCorte = RegExp(r'Corte:\s*([0-9./\s]+)"').firstMatch(detalle);
-    if (matchCorte != null) {
-      final largoCorteIn =
-          CalculosMadera.parsearFraccion(matchCorte.group(1) ?? '');
-      if (largoCorteIn > 0) {
-        ptPorPiezaCortada = CalculosMadera.calcularPiesTablares(
-          gruesoIn: numVal(d, 'grueso_in'),
-          anchoIn: numVal(d, 'ancho_in'),
-          largoIn: largoCorteIn,
-        );
-      }
-    }
-
-    final ptTotalesLote = ptPorPiezaCortada * cantPiezasPorTarima * cantTarimas;
-    final unidadesAlmacen = ptTotalesLote / ptPorUnidadAlmacen;
+    final tablasRequeridas = totalPiezas / piezasPorTabla;
     return {
-      'unidades_almacen': unidadesAlmacen,
-      'pies_tablares': ptTotalesLote,
+      'total_piezas': totalPiezas,
+      'piezas_por_tabla': piezasPorTabla.toDouble(),
+      'tablas_requeridas': tablasRequeridas,
     };
   }
-  Future<void> _verPdfOrdenFabricacion(Map<String, dynamic> ofab) async {
-    final db = await DBHelper.database;
-    final cantLote = numVal(ofab, 'cantidad');
-    final rawDespiece = await db.rawQuery('''
-      SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre,
-             mp.categoria, mp.grueso_in, mp.ancho_in, mp.pies_tablares_unidad
-      FROM modelo_items mi
-      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
-      WHERE mi.modelo_id = ?
-    ''', [ofab['modelo_id']]);
-
-    final List<Map<String, dynamic>> despieceConPT = rawDespiece.map((d) {
-      final calc = _calcularConsumoRealRenglon(d, cantLote);
-      final ptTot = calc['pies_tablares']!;
-      final unidAlm = calc['unidades_almacen']!;
-      final textoTotal = ptTot > 0
-          ? '${ptTot.toStringAsFixed(2)} PT (${unidAlm.toStringAsFixed(2)} pzas)'
-          : '${unidAlm.toStringAsFixed(2)} pzas';
-
-      return {
-        ...d,
-        'detalle_corte': '${txt(d, 'detalle_corte')} -> Req: $textoTotal',
-      };
-    }).toList();
-
-    await GeneradorPdf.imprimirOrdenFabricacion(ofab, despieceConPT);
-  }
-
-  Future<List<String>> _verificarFaltantesMateriaPrima(
-      int modeloId, double cantidad) async {
-    final db = await DBHelper.database;
-    final despiece = await db.rawQuery('''
-      SELECT mi.*, mp.codigo, mp.nombre, mp.stock,
-             mp.categoria, mp.grueso_in, mp.ancho_in, mp.pies_tablares_unidad
-      FROM modelo_items mi
-      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
-      WHERE mi.modelo_id = ?
-    ''', [modeloId]);
-
-    if (despiece.isEmpty) {
-      return ['El modelo no tiene materiales asignados en su despiece.'];
-    }
-
-    final Map<String, double> reqUnidPorCod = {};
-    final Map<String, double> reqPtPorCod = {};
-    final Map<String, double> stockUnidPorCod = {};
-    final Map<String, double> ptUnitPorCod = {};
-    final Map<String, String> nombrePorCod = {};
-
-    for (final d in despiece) {
-      final cod = txt(d, 'codigo', def: 'SIN-COD');
-      final calc = _calcularConsumoRealRenglon(d, cantidad);
-      reqUnidPorCod[cod] =
-          (reqUnidPorCod[cod] ?? 0.0) + calc['unidades_almacen']!;
-      reqPtPorCod[cod] = (reqPtPorCod[cod] ?? 0.0) + calc['pies_tablares']!;
-      stockUnidPorCod[cod] = numVal(d, 'stock');
-      ptUnitPorCod[cod] = numVal(d, 'pies_tablares_unidad');
-      nombrePorCod[cod] = txt(d, 'nombre');
-    }
-
-    final List<String> faltantes = [];
-    reqUnidPorCod.forEach((cod, reqUnid) {
-      final dispUnid = stockUnidPorCod[cod] ?? 0.0;
-      if (dispUnid + 0.0001 < reqUnid) {
-        final reqPt = reqPtPorCod[cod] ?? 0.0;
-        final dispPt = dispUnid * (ptUnitPorCod[cod] ?? 0.0);
-        if (reqPt > 0) {
-          faltantes.add(
-            '$cod (${nombrePorCod[cod]}): Requiere ${reqPt.toStringAsFixed(2)} PT (${reqUnid.toStringAsFixed(2)} tablas) | Disponible: ${dispPt.toStringAsFixed(2)} PT (${dispUnid.toStringAsFixed(2)} tablas)',
-          );
-        } else {
-          faltantes.add(
-            '$cod (${nombrePorCod[cod]}): Requiere ${reqUnid.toStringAsFixed(2)} | Disponible: ${dispUnid.toStringAsFixed(2)}',
-          );
-        }
-      }
-    });
-    return faltantes;
-  }
-  Future<void> _nuevaOrdenFabricacion() async {
-    final db = await DBHelper.database;
-    if (_modelos.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content:
-                Text('Primero registra al menos 1 modelo con su despiece.')),
-      );
-      return;
-    }
-
-    final folioOF = await DBHelper.generarFolioOF();
-    int modeloId = _modelos.first['id'] as int;
-    final cantCtrl = TextEditingController(text: '20');
-    final notasCtrl = TextEditingController();
-
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setStateDlg) {
-          final modSel = _modelos.firstWhere((e) => e['id'] == modeloId);
-          final cant = double.tryParse(cantCtrl.text) ?? 0.0;
-          final costoEst = numVal(modSel, 'costo_total') * cant;
-
-          return AlertDialog(
-            title: Text('Nueva Orden: $folioOF'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DropdownButtonFormField<int>(
-                    value: modeloId,
-                    isExpanded: true,
-                    decoration:
-                        const InputDecoration(labelText: 'Modelo a Fabricar'),
-                    items: _modelos.map((m) {
-                      return DropdownMenuItem<int>(
-                        value: m['id'] as int,
-                        child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
-                      );
-                    }).toList(),
-                    onChanged: (v) => setStateDlg(() => modeloId = v!),
-                  ),
-                  TextField(
-                    controller: cantCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                        labelText: 'Cantidad a Producir (piezas)'),
-                    onChanged: (_) => setStateDlg(() {}),
-                  ),
-                  TextField(
-                    controller: notasCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Notas / Lote / Turno (Opcional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    color: Colors.green.shade50,
-                    child: Text(
-                      'Costo estimado de materia prima: \$${costoEst.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancelar')),
-              ElevatedButton(
-                onPressed: () async {
-                  final c = double.tryParse(cantCtrl.text) ?? 0.0;
-                  if (c <= 0) return;
-
-                  final faltantes =
-                      await _verificarFaltantesMateriaPrima(modeloId, c);
-                  if (faltantes.isNotEmpty) {
-                    if (!ctx.mounted) return;
-                    await showDialog(
-                      context: ctx,
-                      builder: (errCtx) => AlertDialog(
-                        title: const Text('Materia Prima Insuficiente'),
-                        content: Text(
-                          'No se puede lanzar la orden porque falta material en almacén:\n\n• ${faltantes.join('\n• ')}',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(errCtx),
-                            child: const Text('Entendido'),
-                          ),
-                        ],
-                      ),
-                    );
-                    return;
-                  }
-
-                  final fecha = DateFormat('yyyy-MM-dd').format(DateTime.now());
-                  await db.insert('ordenes_fabricacion', {
-                    'folio': folioOF,
-                    'modelo_id': modeloId,
-                    'cantidad': c,
-                    'fecha': fecha,
-                    'estatus': 'EN PROCESO',
-                    'notas': notasCtrl.text.trim(),
-                  });
-
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  _cargarTodo();
-
-                  if (mounted) {
-                    await WhatsAppHelper.enviarReporte(
-                      context,
-                      '🏭 *ORDEN DE FABRICACIÓN PROGRAMADA*\n'
-                      'Folio: *$folioOF*\n'
-                      'Modelo: ${txt(modSel, 'codigo')} - ${txt(modSel, 'nombre')}\n'
-                      'Cantidad: ${c.toStringAsFixed(0)} pzas\n'
-                      'Fecha: $fecha\n'
-                      'Estatus: EN PROCESO',
-                    );
-                  }
-                },
-                child: const Text('Programar Orden'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _completarOrdenFabricacion(Map<String, dynamic> orden) async {
-    final db = await DBHelper.database;
-    final cantProd = numVal(orden, 'cantidad');
-    final modeloId = (orden['modelo_id'] as num).toInt();
-
-    final faltantes =
-        await _verificarFaltantesMateriaPrima(modeloId, cantProd);
-    if (faltantes.isNotEmpty) {
-      if (!mounted) return;
-      await showDialog(
-        context: context,
-        builder: (errCtx) => AlertDialog(
-          title: const Text('Materia Prima Insuficiente'),
-          content: Text(
-            'No hay suficiente materia prima en almacén para cerrar esta orden:\n\n• ${faltantes.join('\n• ')}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(errCtx),
-              child: const Text('Entendido'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    final despiece = await db.rawQuery('''
-      SELECT mi.*, mp.categoria, mp.grueso_in, mp.ancho_in, mp.pies_tablares_unidad
-      FROM modelo_items mi
-      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
-      WHERE mi.modelo_id = ?
-    ''', [modeloId]);
-
-    double ptDescontadosTotales = 0.0;
-    for (final d in despiece) {
-      final calc = _calcularConsumoRealRenglon(d, cantProd);
-      final unidDescontar = calc['unidades_almacen']!;
-      ptDescontadosTotales += calc['pies_tablares']!;
-
-      await db.rawUpdate(
-        'UPDATE materia_prima SET stock = MAX(0, stock - ?) WHERE id = ?',
-        [unidDescontar, d['materia_prima_id']],
-      );
-    }
-
-    await db.rawUpdate(
-      'UPDATE modelos SET stock_terminado = COALESCE(stock_terminado, 0) + ? WHERE id = ?',
-      [cantProd, modeloId],
-    );
-
-    await db.update(
-      'ordenes_fabricacion',
-      {'estatus': 'TERMINADA'},
-      where: 'id = ?',
-      whereArgs: [orden['id']],
-    );
-
-    _cargarTodo();
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${txt(orden, 'folio')} terminada: descontados ${ptDescontadosTotales.toStringAsFixed(2)} PT y sumadas ${cantProd.toStringAsFixed(0)} pzas a Producto Terminado.',
-          ),
-          backgroundColor: const Color(0xFF1B5E20),
-        ),
-      );
-
-      await WhatsAppHelper.enviarReporte(
-        context,
-        '✅ *OF TERMINADA E INGRESADA A INVENTARIO*\n'
-        'Orden: *${txt(orden, 'folio')}*\n'
-        'Modelo: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}\n'
-        'Producido: ${cantProd.toStringAsFixed(0)} pzas listas\n'
-        'Consumo Madera: ${ptDescontadosTotales.toStringAsFixed(2)} PT descontados',
-      );
-    }
-  }
-  Future<void> _abrirConstructorModelo(
-      {Map<String, dynamic>? modeloExistente}) async {
+  Future<void> _nuevoModelo() async {
     final db = await DBHelper.database;
     final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
     if (materias.isEmpty) {
@@ -409,84 +91,34 @@ class _ModelosPageState extends State<ModelosPage>
       return;
     }
 
-    final esEdicion = modeloExistente != null;
-    String tipoSeleccionado = esEdicion
-        ? txt(modeloExistente, 'tipo', def: 'Tarima Tacón')
-        : 'Tarima Tacón';
+    final codCtrl = TextEditingController(
+        text: 'MOD-${(_modelos.length + 1).toString().padLeft(3, '0')}');
+    final nomCtrl = TextEditingController();
+    String tipoSel = 'Tarima';
+    final largoModCtrl = TextEditingController(text: '48');
+    final anchoModCtrl = TextEditingController(text: '40');
+    final margenCtrl = TextEditingController(text: '30');
 
-    String codigoInicial = esEdicion
-        ? txt(modeloExistente, 'codigo')
-        : await DBHelper.generarCodigoAscendente(
-            tabla: 'modelos',
-            prefijo: 'TT',
-            inicio: 1000001,
-          );
-
-    final codCtrl = TextEditingController(text: codigoInicial);
-    final nomCtrl = TextEditingController(
-        text: esEdicion ? txt(modeloExistente, 'nombre') : 'Tarima Tacón ');
-    final largoCtrl = TextEditingController(
-        text: esEdicion ? numVal(modeloExistente, 'largo_in').toString() : '');
-    final anchoCtrl = TextEditingController(
-        text: esEdicion ? numVal(modeloExistente, 'ancho_in').toString() : '');
-    final precioCtrl = TextEditingController(
-        text: esEdicion
-            ? numVal(modeloExistente, 'precio_sugerido').toString()
-            : '');
-    final stockTermCtrl = TextEditingController(
-        text: esEdicion
-            ? numVal(modeloExistente, 'stock_terminado').toString()
-            : '0');
-
-    List<Map<String, dynamic>> listaMateriales = [];
-    if (esEdicion) {
-      final previos = await db.rawQuery('''
-        SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre, mp.costo_unitario
-        FROM modelo_items mi
-        LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
-        WHERE mi.modelo_id = ?
-      ''', [modeloExistente['id']]);
-      listaMateriales =
-          previos.map((e) => Map<String, dynamic>.from(e)).toList();
-    }
-
-    String seccionActual = _seccionesDespiece.first;
-    int mpId = materias.first['id'] as int;
+    int mpSelId = materias.first['id'] as int;
+    final cantPiezaCtrl = TextEditingController(text: '1');
     final largoCorteCtrl = TextEditingController();
-    final cantCtrl = TextEditingController(text: '1');
+    List<Map<String, dynamic>> despiece = [];
+
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
-          double costoTotal = 0;
-          for (final item in listaMateriales) {
-            costoTotal += numVal(item, 'subtotal');
+          double costoMatTotal = 0;
+          for (final d in despiece) {
+            costoMatTotal += numVal(d, 'subtotal');
           }
+          final margen = double.tryParse(margenCtrl.text) ?? 30.0;
+          final precioSug = costoMatTotal * (1 + (margen / 100.0));
 
-          final mpActual = materias.firstWhere((e) => e['id'] == mpId);
+          final mpActual = materias.firstWhere((e) => e['id'] == mpSelId);
           final esMaderaActual = txt(mpActual, 'categoria') == 'Madera';
-          final largoCorteIn =
-              CalculosMadera.parsearFraccion(largoCorteCtrl.text);
-          final cantPiezas = CalculosMadera.parsearFraccion(cantCtrl.text);
-
-          double costoUnitarioCalculado = numVal(mpActual, 'costo_unitario');
-          double ptCorte = numVal(mpActual, 'pies_tablares_unidad');
-
-          if (esMaderaActual && largoCorteIn > 0) {
-            ptCorte = CalculosMadera.calcularPiesTablares(
-              gruesoIn: numVal(mpActual, 'grueso_in'),
-              anchoIn: numVal(mpActual, 'ancho_in'),
-              largoIn: largoCorteIn,
-            );
-            costoUnitarioCalculado = CalculosMadera.calcularCostoMadera(
-              piesTablares: ptCorte,
-              costoPorPieTablar: numVal(mpActual, 'costo_pie_tablar'),
-            );
-          }
-          final subtotalPreview =
-              costoUnitarioCalculado * (cantPiezas > 0 ? cantPiezas : 0);
 
           return Padding(
             padding: EdgeInsets.only(
@@ -500,177 +132,145 @@ class _ModelosPageState extends State<ModelosPage>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    esEdicion
-                        ? 'Editar Modelo y Despiece'
-                        : 'Nuevo Modelo con Conversión de Cortes',
-                    style: const TextStyle(
-                        fontSize: 17, fontWeight: FontWeight.bold),
-                  ),
-                  if (!esEdicion)
-                    DropdownButtonFormField<String>(
-                      value: tipoSeleccionado,
-                      isExpanded: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Tipo de Producto'),
-                      items: _tiposModelo.map((t) {
-                        return DropdownMenuItem<String>(
-                          value: t['nombre'],
-                          child: Text('${t['nombre']} (${t['prefijo']})'),
-                        );
-                      }).toList(),
-                      onChanged: (v) async {
-                        if (v == null) return;
-                        final info =
-                            _tiposModelo.firstWhere((e) => e['nombre'] == v);
-                        final nuevoCod = await DBHelper.generarCodigoAscendente(
-                          tabla: 'modelos',
-                          prefijo: info['prefijo']!,
-                          inicio: 1000001,
-                        );
-                        setStateSheet(() {
-                          tipoSeleccionado = v;
-                          codCtrl.text = nuevoCod;
-                          nomCtrl.text = '$v ';
-                        });
-                      },
-                    ),
+                  const Text('Nuevo Modelo / Producto Terminado',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: codCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'Código'),
-                        ),
-                      ),
+                          child: TextField(
+                              controller: codCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Código'))),
                       const SizedBox(width: 8),
                       Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: nomCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Nombre del Modelo'),
+                        child: DropdownButtonFormField<String>(
+                          value: tipoSel,
+                          decoration: const InputDecoration(labelText: 'Tipo'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'Tarima', child: Text('Tarima')),
+                            DropdownMenuItem(
+                                value: 'Huacal', child: Text('Huacal')),
+                            DropdownMenuItem(
+                                value: 'Embalaje', child: Text('Embalaje')),
+                          ],
+                          onChanged: (v) => setStateSheet(() => tipoSel = v!),
                         ),
                       ),
                     ],
                   ),
+                  TextField(
+                      controller: nomCtrl,
+                      decoration: const InputDecoration(
+                          labelText: 'Nombre del Modelo (ej. Tarima Estándar)')),
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: largoCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'Largo"'),
-                        ),
-                      ),
+                          child: TextField(
+                              controller: largoModCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Largo"'))),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
-                          controller: anchoCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'Ancho"'),
-                        ),
-                      ),
+                          child: TextField(
+                              controller: anchoModCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Ancho"'))),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
-                          controller: precioCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration:
-                              const InputDecoration(labelText: 'P. Venta (\$)'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: stockTermCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration:
-                              const InputDecoration(labelText: 'Stock Term.'),
-                        ),
-                      ),
+                          child: TextField(
+                        controller: margenCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration:
+                            const InputDecoration(labelText: '% Utilidad'),
+                        onChanged: (_) => setStateSheet(() {}),
+                      )),
                     ],
                   ),
-                  const Divider(height: 18, thickness: 1.5),
-                  const Text('AGREGAR MATERIALES POR SECCIÓN',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1B5E20))),
-                  DropdownButtonFormField<String>(
-                    value: seccionActual,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Sección'),
-                    items: _seccionesDespiece.map((s) {
-                      return DropdownMenuItem<String>(value: s, child: Text(s));
-                    }).toList(),
-                    onChanged: (v) => setStateSheet(() => seccionActual = v!),
-                  ),
+                  const Divider(height: 18),
+                  const Text('Agregar Materia Prima al Despiece:',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                   DropdownButtonFormField<int>(
-                    value: mpId,
+                    value: mpSelId,
                     isExpanded: true,
                     decoration:
                         const InputDecoration(labelText: 'Materia Prima'),
                     items: materias.map((m) {
-                      final esMad = txt(m, 'categoria') == 'Madera';
                       return DropdownMenuItem<int>(
                         value: m['id'] as int,
-                        child: Text(esMad
-                            ? '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_pie_tablar').toStringAsFixed(2)}/PT)'
-                            : '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_unitario').toStringAsFixed(4)}/pza)'),
+                        child: Text(
+                            '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (Largo: ${numVal(m, 'largo_in')}")'),
                       );
                     }).toList(),
                     onChanged: (v) => setStateSheet(() {
-                      mpId = v!;
+                      mpSelId = v!;
                       largoCorteCtrl.clear();
                     }),
                   ),
                   Row(
                     children: [
-                      if (esMaderaActual)
+                      Expanded(
+                        child: TextField(
+                          controller: cantPiezaCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Piezas x Tarima'),
+                        ),
+                      ),
+                      if (esMaderaActual) ...[
+                        const SizedBox(width: 8),
                         Expanded(
-                          flex: 2,
                           child: TextField(
                             controller: largoCorteCtrl,
                             decoration: const InputDecoration(
-                              labelText: 'Largo corte" (Ej. 5 o 40)',
-                              helperText: 'Vacío = pieza entera',
+                              labelText: 'Largo corte" (opc)',
                             ),
-                            onChanged: (_) => setStateSheet(() {}),
                           ),
                         ),
-                      if (esMaderaActual) const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: cantCtrl,
-                          decoration: InputDecoration(
-                            labelText:
-                                esMaderaActual ? 'Piezas' : 'Cant. (Ej. 15)',
-                          ),
-                          onChanged: (_) => setStateSheet(() {}),
-                        ),
-                      ),
+                      ],
                       IconButton(
                         icon: const Icon(Icons.add_circle,
-                            color: Color(0xFF1B5E20), size: 36),
-                        tooltip: 'Agregar a la lista',
+                            color: Color(0xFF1B5E20), size: 32),
                         onPressed: () {
-                          if (cantPiezas <= 0) return;
-                          final corteTexto = esMaderaActual && largoCorteIn > 0
-                              ? '$seccionActual | Corte: ${largoCorteCtrl.text.trim()}" (${ptCorte.toStringAsFixed(3)} PT c/u)'
-                              : '$seccionActual | \$${costoUnitarioCalculado.toStringAsFixed(4)} c/u';
+                          final mp =
+                              materias.firstWhere((e) => e['id'] == mpSelId);
+                          final cant = CalculosMadera.parsearFraccion(
+                              cantPiezaCtrl.text);
+                          if (cant <= 0) return;
+
+                          final esMad = txt(mp, 'categoria') == 'Madera';
+                          final largoCorte = CalculosMadera.parsearFraccion(
+                              largoCorteCtrl.text);
+
+                          double cUnit = numVal(mp, 'costo_unitario');
+                          String det = 'Pieza completa';
+
+                          if (esMad && largoCorte > 0) {
+                            final ptCorte = CalculosMadera.calcularPiesTablares(
+                              gruesoIn: numVal(mp, 'grueso_in'),
+                              anchoIn: numVal(mp, 'ancho_in'),
+                              largoIn: largoCorte,
+                            );
+                            cUnit = CalculosMadera.calcularCostoMadera(
+                              piesTablares: ptCorte,
+                              costoPorPieTablar: numVal(mp, 'costo_pie_tablar'),
+                            );
+                            final largoTabla = numVal(mp, 'largo_in');
+                            final pzasTabla = largoTabla >= largoCorte
+                                ? (largoTabla / largoCorte).floor()
+                                : 1;
+                            det =
+                                'Corte ${largoCorteCtrl.text.trim()}" ($pzasTabla pzas/tabla)';
+                          }
 
                           setStateSheet(() {
-                            listaMateriales.add({
-                              'materia_prima_id': mpActual['id'],
-                              'mp_codigo': txt(mpActual, 'codigo'),
-                              'mp_nombre': txt(mpActual, 'nombre'),
-                              'descripcion_pieza': txt(mpActual, 'nombre'),
-                              'cantidad': cantPiezas,
-                              'detalle_corte': corteTexto,
-                              'subtotal': subtotalPreview,
+                            despiece.add({
+                              'materia_prima_id': mp['id'],
+                              'mp_codigo': txt(mp, 'codigo'),
+                              'mp_nombre': txt(mp, 'nombre'),
+                              'cantidad': cant,
+                              'detalle_corte': det,
+                              'subtotal': cant * cUnit,
                             });
                             largoCorteCtrl.clear();
                           });
@@ -678,102 +278,52 @@ class _ModelosPageState extends State<ModelosPage>
                       ),
                     ],
                   ),
+                  ...despiece.map((d) => ListTile(
+                        dense: true,
+                        title: Text(
+                            '${numVal(d, 'cantidad')}x ${txt(d, 'mp_nombre')}'),
+                        subtitle: Text(txt(d, 'detalle_corte')),
+                        trailing: Text(
+                            '\$${numVal(d, 'subtotal').toStringAsFixed(2)}'),
+                      )),
+                  const Divider(),
                   Text(
-                    'Cálculo pieza: \$${costoUnitarioCalculado.toStringAsFixed(4)} c/u  ×  ${cantPiezas.toStringAsFixed(2)}  =  \$${subtotalPreview.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  ...listaMateriales.asMap().entries.map((entry) {
-                    final idx = entry.key;
-                    final it = entry.value;
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                          '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
-                      subtitle: Text(txt(it, 'detalle_corte')),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold)),
-                          IconButton(
-                            icon: const Icon(Icons.delete,
-                                color: Colors.red, size: 20),
-                            onPressed: () => setStateSheet(
-                                () => listaMateriales.removeAt(idx)),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    color: Colors.green.shade50,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Renglones: ${listaMateriales.length}'),
-                        Text(
-                            'COSTO TOTAL: \$${costoTotal.toStringAsFixed(2)}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: Color(0xFF1B5E20))),
-                      ],
-                    ),
-                  ),
+                      'Costo Materiales (c/IVA): \$${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: \$${precioSug.toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: () async {
-                        if (nomCtrl.text.trim().isEmpty) return;
-                        final datosModelo = {
-                          'codigo': codCtrl.text.trim(),
-                          'nombre': nomCtrl.text.trim(),
-                          'tipo': tipoSeleccionado,
-                          'largo_in':
-                              CalculosMadera.parsearFraccion(largoCtrl.text),
-                          'ancho_in':
-                              CalculosMadera.parsearFraccion(anchoCtrl.text),
-                          'costo_total': costoTotal,
-                          'precio_sugerido':
-                              double.tryParse(precioCtrl.text) ?? 0.0,
-                          'stock_terminado':
-                              double.tryParse(stockTermCtrl.text) ?? 0.0,
-                        };
-
-                        int modeloId;
-                        if (esEdicion) {
-                          modeloId = modeloExistente['id'] as int;
-                          await db.update('modelos', datosModelo,
-                              where: 'id = ?', whereArgs: [modeloId]);
-                          await db.delete('modelo_items',
-                              where: 'modelo_id = ?', whereArgs: [modeloId]);
-                        } else {
-                          modeloId = await db.insert('modelos', datosModelo);
-                        }
-
-                        for (final it in listaMateriales) {
-                          await db.insert('modelo_items', {
-                            'modelo_id': modeloId,
-                            'materia_prima_id': it['materia_prima_id'],
-                            'descripcion_pieza': txt(it, 'mp_nombre',
-                                def: txt(it, 'descripcion_pieza')),
-                            'cantidad': numVal(it, 'cantidad'),
-                            'detalle_corte': txt(it, 'detalle_corte'),
-                            'subtotal': numVal(it, 'subtotal'),
-                          });
-                        }
-
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _cargarTodo();
-                      },
-                      child: const Text('Guardar Modelo Completo'),
+                      onPressed: despiece.isEmpty
+                          ? null
+                          : () async {
+                              if (nomCtrl.text.trim().isEmpty) return;
+                              final modId = await db.insert('modelos', {
+                                'codigo': codCtrl.text.trim(),
+                                'nombre': nomCtrl.text.trim(),
+                                'tipo': tipoSel,
+                                'largo_in': CalculosMadera.parsearFraccion(
+                                    largoModCtrl.text),
+                                'ancho_in': CalculosMadera.parsearFraccion(
+                                    anchoModCtrl.text),
+                                'costo_total': costoMatTotal,
+                                'precio_sugerido': precioSug,
+                                'stock_terminado': 0.0,
+                              });
+                              for (final d in despiece) {
+                                await db.insert('modelo_items', {
+                                  'modelo_id': modId,
+                                  'materia_prima_id': d['materia_prima_id'],
+                                  'descripcion_pieza': d['mp_nombre'],
+                                  'cantidad': d['cantidad'],
+                                  'detalle_corte': d['detalle_corte'],
+                                  'subtotal': d['subtotal'],
+                                });
+                              }
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              _cargarTodo();
+                            },
+                      child: const Text('Guardar Modelo'),
                     ),
                   ),
                 ],
@@ -784,32 +334,219 @@ class _ModelosPageState extends State<ModelosPage>
       ),
     );
   }
+  Future<void> _lanzarOrdenFabricacion(Map<String, dynamic> modelo) async {
+    final db = await DBHelper.database;
+    final despiece = await db.rawQuery('''
+      SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre, mp.stock,
+             mp.categoria as mp_categoria, mp.largo_in as mp_largo_in
+      FROM modelo_items mi
+      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
+      WHERE mi.modelo_id = ?
+    ''', [modelo['id']]);
+
+    final cantCtrl = TextEditingController(text: '10');
+    final notasCtrl = TextEditingController();
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateDlg) {
+          final cantPreview = double.tryParse(cantCtrl.text) ?? 0.0;
+          return AlertDialog(
+            title: Text('Orden Fabricación: ${txt(modelo, 'nombre')}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: cantCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Cantidad de Tarimas / Piezas a producir'),
+                    onChanged: (_) => setStateDlg(() {}),
+                  ),
+                  TextField(
+                    controller: notasCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Notas / Lote / Cliente'),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text('Consumo real de almacén (por tabla entera):',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  const Divider(),
+                  ...despiece.map((d) {
+                    final calc = _calcularConsumoAlmacen(
+                      itemDespiece: d,
+                      cantLote: cantPreview,
+                    );
+                    final tablasReq = calc['tablas_requeridas']!;
+                    final pzasPorTabla = calc['piezas_por_tabla']!.toInt();
+                    final totalPzas = calc['total_piezas']!;
+                    final disp = numVal(d, 'stock');
+                    final alcanza = disp >= tablasReq;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        pzasPorTabla > 1
+                            ? '• ${txt(d, 'mp_nombre')}: ${totalPzas.toStringAsFixed(0)} cortes ($pzasPorTabla/tabla) = ${tablasReq.toStringAsFixed(2)} tablas (Disp: ${disp.toStringAsFixed(2)})'
+                            : '• ${txt(d, 'mp_nombre')}: ${tablasReq.toStringAsFixed(2)} pzas (Disp: ${disp.toStringAsFixed(2)})',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: alcanza ? Colors.black87 : Colors.red,
+                          fontWeight:
+                              alcanza ? FontWeight.normal : FontWeight.bold,
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancelar')),
+              ElevatedButton(
+                onPressed: () async {
+                  final cantLote = double.tryParse(cantCtrl.text) ?? 0;
+                  if (cantLote <= 0) return;
+
+                  // Validar stock disponible considerando aprovechamiento de tabla entera
+                  for (final d in despiece) {
+                    final calc = _calcularConsumoAlmacen(
+                      itemDespiece: d,
+                      cantLote: cantLote,
+                    );
+                    final req = calc['tablas_requeridas']!;
+                    final disp = numVal(d, 'stock');
+                    if (disp < req) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: Colors.red,
+                            content: Text(
+                                'Stock insuficiente de ${txt(d, 'mp_nombre')}: req ${req.toStringAsFixed(2)} tablas/pzas, disp ${disp.toStringAsFixed(2)}'),
+                          ),
+                        );
+                      }
+                      return;
+                    }
+                  }
+
+                  // Descontar tablas/piezas enteras del almacén
+                  for (final d in despiece) {
+                    final calc = _calcularConsumoAlmacen(
+                      itemDespiece: d,
+                      cantLote: cantLote,
+                    );
+                    final req = calc['tablas_requeridas']!;
+                    await db.rawUpdate(
+                      'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
+                      [req, d['materia_prima_id']],
+                    );
+                  }
+
+                  final folio =
+                      await DBHelper.generarFolioDiario('ordenes_fabricacion');
+                  final fecha = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+                  await db.insert('ordenes_fabricacion', {
+                    'folio': folio,
+                    'modelo_id': modelo['id'],
+                    'cantidad': cantLote,
+                    'fecha': fecha,
+                    'estatus': 'EN PROCESO',
+                    'notas': notasCtrl.text.trim(),
+                  });
+
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _cargarTodo();
+                  _tabCtrl.animateTo(1);
+
+                  if (mounted) {
+                    await WhatsAppHelper.enviarReporte(
+                      context,
+                      '🏭 *ORDEN DE FABRICACIÓN LANZADA*\n'
+                      'Folio: *#$folio*\n'
+                      'Modelo: ${txt(modelo, 'codigo')} - ${txt(modelo, 'nombre')}\n'
+                      'Cantidad: *${cantLote.toStringAsFixed(0)} piezas*\n'
+                      'Fecha: $fecha\n'
+                      'Estatus: EN PROCESO (Material descontado por aprovechamiento)',
+                    );
+                  }
+                },
+                child: const Text('Lanzar a Producción'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+  Future<void> _terminarOrden(Map<String, dynamic> orden) async {
+    final db = await DBHelper.database;
+    final cant = numVal(orden, 'cantidad');
+    await db.update('ordenes_fabricacion', {'estatus': 'TERMINADA'},
+        where: 'id = ?', whereArgs: [orden['id']]);
+    await db.rawUpdate(
+      'UPDATE modelos SET stock_terminado = COALESCE(stock_terminado, 0) + ? WHERE id = ?',
+      [cant, orden['modelo_id']],
+    );
+    _cargarTodo();
+    if (!mounted) return;
+    await WhatsAppHelper.enviarReporte(
+      context,
+      '✅ *PRODUCCIÓN TERMINADA*\n'
+      'Orden: *#${txt(orden, 'folio')}*\n'
+      'Modelo: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}\n'
+      'Ingreso a Producto Terminado: *+${cant.toStringAsFixed(0)} piezas*',
+    );
+  }
+
+  Future<void> _verPdfOrden(Map<String, dynamic> orden) async {
+    final db = await DBHelper.database;
+    final despiece = await db.rawQuery('''
+      SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre,
+             mp.categoria as mp_categoria, mp.largo_in as mp_largo_in
+      FROM modelo_items mi
+      LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
+      WHERE mi.modelo_id = ?
+    ''', [orden['modelo_id']]);
+
+    // Ajusta la cantidad unitaria en tablas reales para que el PDF muestre el consumo real de almacén
+    final List<Map<String, dynamic>> despieceAjustado = despiece.map((d) {
+      final copia = Map<String, dynamic>.from(d);
+      final calc = _calcularConsumoAlmacen(itemDespiece: d, cantLote: 1.0);
+      copia['cantidad'] = calc['tablas_requeridas'];
+      return copia;
+    }).toList();
+
+    await GeneradorPdf.imprimirOrdenFabricacion(orden, despieceAjustado);
+  }
   @override
   Widget build(BuildContext context) {
-    final enCatalogo = _tabCtrl.index == 0;
-
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Producción y Prod. Terminado'),
+        title: const Text('Modelos y Producción'),
         bottom: TabBar(
           controller: _tabCtrl,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
           indicatorColor: Colors.amberAccent,
           tabs: const [
-            Tab(icon: Icon(Icons.inventory), text: 'Modelos y Terminado'),
-            Tab(
-                icon: Icon(Icons.precision_manufacturing),
-                text: 'Órdenes Fab. (OF)'),
+            Tab(icon: Icon(Icons.carpenter), text: 'Catálogo Modelos'),
+            Tab(icon: Icon(Icons.precision_manufacturing), text: 'Órdenes Fab.'),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => enCatalogo
-            ? _abrirConstructorModelo()
-            : _nuevaOrdenFabricacion(),
+        onPressed: _nuevoModelo,
         icon: const Icon(Icons.add),
-        label: Text(enCatalogo ? 'Nuevo Modelo' : 'Orden Fabricación'),
+        label: const Text('Nuevo Modelo'),
       ),
       body: _cargando
           ? const Center(child: CircularProgressIndicator())
@@ -824,6 +561,10 @@ class _ModelosPageState extends State<ModelosPage>
                         itemBuilder: (ctx, i) {
                           final m = _modelos[i];
                           final stockTerm = numVal(m, 'stock_terminado');
+                          final costoTxt =
+                              numVal(m, 'costo_total').toStringAsFixed(2);
+                          final precioTxt =
+                              numVal(m, 'precio_sugerido').toStringAsFixed(2);
                           return Card(
                             margin: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
@@ -833,90 +574,54 @@ class _ModelosPageState extends State<ModelosPage>
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold)),
                               subtitle: Text(
-                                '${txt(m, 'tipo')} | ${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}"\nCosto Mat: \$${numVal(m, 'costo_total').toStringAsFixed(2)} | Sugerido: \$${numVal(m, 'precio_sugerido').toStringAsFixed(2)}',
+                                '${txt(m, 'tipo')} (${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}") | Terminado: ${stockTerm.toStringAsFixed(0)} pzas\nCosto Mat: \$$costoTxt | P. Sug: \$$precioTxt',
                               ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '${stockTerm.toStringAsFixed(0)} LISTAS',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: stockTerm > 0
-                                          ? const Color(0xFF1B5E20)
-                                          : Colors.grey,
-                                    ),
-                                  ),
-                                  const Icon(Icons.edit_note,
-                                      color: Color(0xFF1B5E20), size: 20),
-                                ],
+                              trailing: ElevatedButton.icon(
+                                icon: const Icon(Icons.play_arrow, size: 18),
+                                label: const Text('Producir'),
+                                onPressed: () => _lanzarOrdenFabricacion(m),
                               ),
-                              onTap: () =>
-                                  _abrirConstructorModelo(modeloExistente: m),
                             ),
                           );
                         },
                       ),
-                _ordenesFab.isEmpty
+                _ordenes.isEmpty
                     ? const Center(
-                        child:
-                            Text('No hay órdenes de fabricación registradas.'))
+                        child: Text('No hay órdenes de fabricación.'))
                     : ListView.builder(
                         padding: const EdgeInsets.only(bottom: 80),
-                        itemCount: _ordenesFab.length,
+                        itemCount: _ordenes.length,
                         itemBuilder: (ctx, i) {
-                          final ofab = _ordenesFab[i];
-                          final enProceso =
-                              txt(ofab, 'estatus') == 'EN PROCESO';
-                          final notasTxt = txt(ofab, 'notas');
+                          final o = _ordenes[i];
+                          final enProceso = txt(o, 'estatus') == 'EN PROCESO';
+                          final cantTxt =
+                              numVal(o, 'cantidad').toStringAsFixed(0);
                           return Card(
                             margin: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
-                            child: Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                            child: ListTile(
+                              title: Text(
+                                  'Orden #${txt(o, 'folio')} - ${txt(o, 'mod_nombre')}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              subtitle: Text(
+                                  'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          '${txt(ofab, 'folio')} | ${txt(ofab, 'mod_codigo')} - ${txt(ofab, 'mod_nombre')}',
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15),
-                                        ),
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(Icons.picture_as_pdf,
-                                            color: Colors.red),
-                                        tooltip: 'Imprimir PDF Desglose OF',
-                                        onPressed: () =>
-                                            _verPdfOrdenFabricacion(ofab),
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    'Cantidad: ${numVal(ofab, 'cantidad').toStringAsFixed(0)} pzas | Fecha: ${txt(ofab, 'fecha')} | Estatus: ${txt(ofab, 'estatus')}'
-                                    '${notasTxt.isNotEmpty ? '\nNotas: $notasTxt' : ''}',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                  if (enProceso) ...[
-                                    const SizedBox(height: 8),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: ElevatedButton.icon(
-                                        icon: const Icon(Icons.check_circle),
-                                        label: const Text('OF Terminada'),
-                                        onPressed: () =>
-                                            _completarOrdenFabricacion(ofab),
-                                      ),
+                                  if (enProceso)
+                                    IconButton(
+                                      icon: const Icon(Icons.check_circle,
+                                          color: Colors.green),
+                                      tooltip: 'Terminar Orden',
+                                      onPressed: () => _terminarOrden(o),
                                     ),
-                                  ],
+                                  IconButton(
+                                    icon: const Icon(Icons.picture_as_pdf,
+                                        color: Colors.red),
+                                    tooltip: 'Imprimir Orden PDF',
+                                    onPressed: () => _verPdfOrden(o),
+                                  ),
                                 ],
                               ),
                             ),
