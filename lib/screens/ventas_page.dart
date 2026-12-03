@@ -282,11 +282,16 @@ class _VentasPageState extends State<VentasPage> {
     String metodoPagoSel = _metodosPagoSat.first;
 
     int? modeloId = modelos.isNotEmpty ? (modelos.first['id'] as int) : null;
+    final descManualCtrl = TextEditingController(
+      text: modelos.isNotEmpty
+          ? '${txt(modelos.first, 'codigo')} - ${txt(modelos.first, 'nombre')}'
+          : 'Tarima de madera estándar',
+    );
     final cantCtrl = TextEditingController(text: '10');
     final precioUnitCtrl = TextEditingController(
       text: modelos.isNotEmpty
-          ? numVal(modelos.first, 'precio_sugerido').toString()
-          : '0',
+          ? numVal(modelos.first, 'precio_sugerido').toStringAsFixed(2)
+          : '180.00',
     );
     List<Map<String, dynamic>> partidas = [];
     if (!mounted) return;
@@ -348,7 +353,7 @@ class _VentasPageState extends State<VentasPage> {
                   TextField(
                       controller: clienteCtrl,
                       decoration: const InputDecoration(
-                          labelText: 'Cliente / Razón Social')),
+                          labelText: 'Cliente / Razón Social *')),
                   Row(
                     children: [
                       Expanded(
@@ -412,12 +417,12 @@ class _VentasPageState extends State<VentasPage> {
                     ],
                   ),
                   const Divider(),
-                  if (modelos.isNotEmpty) ...[
+                  if (modelos.isNotEmpty)
                     DropdownButtonFormField<int>(
                       value: modeloId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                          labelText: 'Modelo (Producto Terminado)'),
+                          labelText: 'Elegir Modelo Guardado (Opcional)'),
                       items: modelos.map((m) {
                         final disp = numVal(m, 'stock_terminado');
                         return DropdownMenuItem<int>(
@@ -430,63 +435,85 @@ class _VentasPageState extends State<VentasPage> {
                         final sel = modelos.firstWhere((e) => e['id'] == v);
                         setStateSheet(() {
                           modeloId = v;
+                          descManualCtrl.text =
+                              '${txt(sel, 'codigo')} - ${txt(sel, 'nombre')}';
                           precioUnitCtrl.text =
-                              numVal(sel, 'precio_sugerido').toString();
+                              numVal(sel, 'precio_sugerido').toStringAsFixed(2);
                         });
                       },
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: cantCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration:
-                                const InputDecoration(labelText: 'Cantidad'),
-                          ),
+                  TextField(
+                    controller: descManualCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Concepto / Producto a Vender'),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: cantCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'Cantidad'),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: precioUnitCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
-                            decoration: const InputDecoration(
-                                labelText: 'Precio Unit. (\$)'),
-                          ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: precioUnitCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Precio Unit. (\$)'),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle,
-                              color: Color(0xFF1B5E20), size: 32),
-                          onPressed: () {
-                            final mod =
-                                modelos.firstWhere((e) => e['id'] == modeloId);
-                            final cant = double.tryParse(cantCtrl.text) ?? 0;
-                            final pUnit =
-                                double.tryParse(precioUnitCtrl.text) ?? 0;
-                            if (cant <= 0) return;
-                            setStateSheet(() {
-                              partidas.add({
-                                'modelo_id': mod['id'],
-                                'descripcion':
-                                    '${txt(mod, 'codigo')} - ${txt(mod, 'nombre')}',
-                                'cantidad': cant,
-                                'precio_unitario': pUnit,
-                                'subtotal': cant * pUnit,
-                              });
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle,
+                            color: Color(0xFF1B5E20), size: 36),
+                        tooltip: 'Agregar partida',
+                        onPressed: () {
+                          final cant = double.tryParse(cantCtrl.text) ?? 0;
+                          final pUnit =
+                              double.tryParse(precioUnitCtrl.text) ?? 0;
+                          if (cant <= 0 || descManualCtrl.text.trim().isEmpty) {
+                            return;
+                          }
+                          setStateSheet(() {
+                            partidas.add({
+                              'modelo_id': modeloId,
+                              'descripcion': descManualCtrl.text.trim(),
+                              'cantidad': cant,
+                              'precio_unitario': pUnit,
+                              'subtotal': cant * pUnit,
                             });
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                  ...partidas.map((p) => ListTile(
-                        dense: true,
-                        title: Text(
-                            '${numVal(p, 'cantidad')}x ${txt(p, 'descripcion')}'),
-                        trailing: Text(
-                            '\$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
-                      )),
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  ...partidas.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final p = entry.value;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                          '${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                              '\$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
+                          IconButton(
+                            icon: const Icon(Icons.delete,
+                                color: Colors.red, size: 18),
+                            onPressed: () =>
+                                setStateSheet(() => partidas.removeAt(idx)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                   const Divider(),
                   Text('Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}'),
                   Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
@@ -497,71 +524,100 @@ class _VentasPageState extends State<VentasPage> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: partidas.isEmpty
-                          ? null
-                          : () async {
-                              final folio =
-                                  await DBHelper.generarFolioDiario('ventas');
-                              final fecha = DateFormat('yyyy-MM-dd')
-                                  .format(DateTime.now());
+                      onPressed: () async {
+                        if (partidas.isEmpty) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'Toca el botón verde (+) para agregar al menos 1 producto a la venta.'),
+                              backgroundColor: Colors.orange,
+                            ),
+                          );
+                          return;
+                        }
+                        try {
+                          await _asegurarColumnasSatVentas();
+                          final folio =
+                              await DBHelper.generarFolioDiario('ventas');
+                          final fecha =
+                              DateFormat('yyyy-MM-dd').format(DateTime.now());
+                          final nomCli = clienteCtrl.text.trim().isEmpty
+                              ? 'VENTA MOSTRADOR / GENERAL'
+                              : clienteCtrl.text.trim();
 
-                              final ventaId = await db.insert('ventas', {
-                                'folio': folio,
-                                'cliente_nombre': clienteCtrl.text.trim(),
-                                'cliente_rfc': rfcCtrl.text.trim().toUpperCase(),
-                                'cliente_cp': cpCtrl.text.trim(),
-                                'direccion_entrega': dirCtrl.text.trim(),
-                                'regimen_receptor': regimenReceptor,
-                                'uso_cfdi': usoCfdiSel,
-                                'forma_pago': formaPagoSel,
-                                'metodo_pago': metodoPagoSel,
-                                'uuid_sat': '',
-                                'fecha': fecha,
-                                'estatus': 'PENDIENTE PAGO',
-                                'subtotal': imp['subtotal'],
-                                'iva': imp['iva'],
-                                'total': imp['total'],
-                              });
+                          final ventaId = await db.insert('ventas', {
+                            'folio': folio,
+                            'cliente_nombre': nomCli,
+                            'cliente_rfc': rfcCtrl.text.trim().toUpperCase(),
+                            'cliente_cp': cpCtrl.text.trim(),
+                            'direccion_entrega': dirCtrl.text.trim(),
+                            'regimen_receptor': regimenReceptor,
+                            'uso_cfdi': usoCfdiSel,
+                            'forma_pago': formaPagoSel,
+                            'metodo_pago': metodoPagoSel,
+                            'uuid_sat': '',
+                            'fecha': fecha,
+                            'estatus': 'PENDIENTE PAGO',
+                            'subtotal': imp['subtotal'],
+                            'iva': imp['iva'],
+                            'total': imp['total'],
+                          });
 
-                              final List<String> lineasMsg = [];
-                              for (final p in partidas) {
-                                await db.insert('venta_items', {
-                                  'venta_id': ventaId,
-                                  'modelo_id': p['modelo_id'],
-                                  'descripcion': p['descripcion'],
-                                  'cantidad': p['cantidad'],
-                                  'precio_unitario': p['precio_unitario'],
-                                  'subtotal': p['subtotal'],
-                                });
+                          final List<String> lineasMsg = [];
+                          for (final p in partidas) {
+                            await db.insert('venta_items', {
+                              'venta_id': ventaId,
+                              'modelo_id': p['modelo_id'],
+                              'descripcion': p['descripcion'],
+                              'cantidad': p['cantidad'],
+                              'precio_unitario': p['precio_unitario'],
+                              'subtotal': p['subtotal'],
+                            });
 
-                                if (p['modelo_id'] != null) {
-                                  await db.rawUpdate(
-                                    'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
-                                    [p['cantidad'], p['modelo_id']],
-                                  );
-                                }
-                                lineasMsg.add(
-                                    '• ${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}');
-                              }
+                            if (p['modelo_id'] != null) {
+                              await db.rawUpdate(
+                                'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
+                                [p['cantidad'], p['modelo_id']],
+                              );
+                            }
+                            lineasMsg.add(
+                                '• ${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}');
+                          }
 
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _cargarVentas();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _cargarVentas();
 
-                              if (mounted) {
-                                await WhatsAppHelper.enviarReporte(
-                                  context,
-                                  '🚚 *NOTA DE VENTA / SALIDA DE TARIMAS*\n'
-                                  'Folio: *#$folio*\n'
-                                  'Cliente: ${clienteCtrl.text.trim()}\n'
-                                  'RFC: ${rfcCtrl.text.trim().toUpperCase()} | Uso: $usoCfdiSel\n'
-                                  'Fecha: $fecha\n\n'
-                                  '*Detalle:*\n${lineasMsg.join('\n')}\n\n'
-                                  'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}\n'
-                                  'IVA: \$${imp['iva']!.toStringAsFixed(2)}\n'
-                                  'Total a Cobrar: *\$${imp['total']!.toStringAsFixed(2)}*',
-                                );
-                              }
-                            },
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Venta #$folio guardada con éxito.'),
+                                backgroundColor: const Color(0xFF1B5E20),
+                              ),
+                            );
+                            await WhatsAppHelper.enviarReporte(
+                              context,
+                              '🚚 *NOTA DE VENTA / SALIDA DE TARIMAS*\n'
+                              'Folio: *#$folio*\n'
+                              'Cliente: $nomCli\n'
+                              'RFC: ${rfcCtrl.text.trim().toUpperCase()} | Uso: $usoCfdiSel\n'
+                              'Fecha: $fecha\n\n'
+                              '*Detalle:*\n${lineasMsg.join('\n')}\n\n'
+                              'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}\n'
+                              'IVA: \$${imp['iva']!.toStringAsFixed(2)}\n'
+                              'Total a Cobrar: *\$${imp['total']!.toStringAsFixed(2)}*',
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(
+                                content: Text('Error al guardar venta: $e'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
+                      },
                       child: const Text('Generar Venta y Descontar Inventario'),
                     ),
                   ),
