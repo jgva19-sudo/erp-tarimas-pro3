@@ -23,6 +23,7 @@ class _ModelosPageState extends State<ModelosPage>
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this);
+    _tabCtrl.addListener(() => setState(() {}));
     _cargarTodo();
   }
 
@@ -31,7 +32,6 @@ class _ModelosPageState extends State<ModelosPage>
     _tabCtrl.dispose();
     super.dispose();
   }
-
   Future<void> _cargarTodo() async {
     final db = await DBHelper.database;
     final mods = await db.query('modelos', orderBy: 'id DESC');
@@ -48,14 +48,12 @@ class _ModelosPageState extends State<ModelosPage>
     });
   }
 
-  /// Extrae el largo de corte en pulgadas desde texto como 'Corte 48" (...)' o 'Corte 1 1/2"'
   double _extraerLargoCorteIn(String detalleCorte) {
     final match = RegExp(r'Corte\s+([0-9\s/\.]+)').firstMatch(detalleCorte);
     if (match == null) return 0.0;
     return CalculosMadera.parsearFraccion(match.group(1) ?? '');
   }
 
-  /// Calcula cuántas tablas/piezas enteras del almacén se requieren realmente por aprovechamiento
   Map<String, double> _calcularConsumoAlmacen({
     required Map<String, dynamic> itemDespiece,
     required double cantLote,
@@ -67,7 +65,10 @@ class _ModelosPageState extends State<ModelosPage>
     final largoCorte = _extraerLargoCorteIn(txt(itemDespiece, 'detalle_corte'));
 
     int piezasPorTabla = 1;
-    if (esMadera && largoTablaAlmacen > 0 && largoCorte > 0 && largoCorte <= largoTablaAlmacen) {
+    if (esMadera &&
+        largoTablaAlmacen > 0 &&
+        largoCorte > 0 &&
+        largoCorte <= largoTablaAlmacen) {
       piezasPorTabla = (largoTablaAlmacen / largoCorte).floor();
       if (piezasPorTabla < 1) piezasPorTabla = 1;
     }
@@ -334,6 +335,51 @@ class _ModelosPageState extends State<ModelosPage>
       ),
     );
   }
+  Future<void> _seleccionarModeloParaNuevaOrden() async {
+    if (_modelos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Primero crea o aprueba al menos 1 modelo.')),
+      );
+      return;
+    }
+    int modIdSel = _modelos.first['id'] as int;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateDlg) => AlertDialog(
+          title: const Text('Nueva Orden de Fabricación'),
+          content: DropdownButtonFormField<int>(
+            value: modIdSel,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Seleccionar Modelo'),
+            items: _modelos.map((m) {
+              return DropdownMenuItem<int>(
+                value: m['id'] as int,
+                child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
+              );
+            }).toList(),
+            onChanged: (v) => setStateDlg(() => modIdSel = v!),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final modObj =
+                    _modelos.firstWhere((e) => e['id'] == modIdSel);
+                Navigator.pop(ctx);
+                _lanzarOrdenFabricacion(modObj);
+              },
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Future<void> _lanzarOrdenFabricacion(Map<String, dynamic> modelo) async {
     final db = await DBHelper.database;
     final despiece = await db.rawQuery('''
@@ -415,7 +461,6 @@ class _ModelosPageState extends State<ModelosPage>
                   final cantLote = double.tryParse(cantCtrl.text) ?? 0;
                   if (cantLote <= 0) return;
 
-                  // Validar stock disponible considerando aprovechamiento de tabla entera
                   for (final d in despiece) {
                     final calc = _calcularConsumoAlmacen(
                       itemDespiece: d,
@@ -437,7 +482,6 @@ class _ModelosPageState extends State<ModelosPage>
                     }
                   }
 
-                  // Descontar tablas/piezas enteras del almacén
                   for (final d in despiece) {
                     final calc = _calcularConsumoAlmacen(
                       itemDespiece: d,
@@ -517,7 +561,6 @@ class _ModelosPageState extends State<ModelosPage>
       WHERE mi.modelo_id = ?
     ''', [orden['modelo_id']]);
 
-    // Ajusta la cantidad unitaria en tablas reales para que el PDF muestre el consumo real de almacén
     final List<Map<String, dynamic>> despieceAjustado = despiece.map((d) {
       final copia = Map<String, dynamic>.from(d);
       final calc = _calcularConsumoAlmacen(itemDespiece: d, cantLote: 1.0);
@@ -529,6 +572,8 @@ class _ModelosPageState extends State<ModelosPage>
   }
   @override
   Widget build(BuildContext context) {
+    final enOrdenes = _tabCtrl.index == 1;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Modelos y Producción'),
@@ -537,16 +582,20 @@ class _ModelosPageState extends State<ModelosPage>
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
           indicatorColor: Colors.amberAccent,
-          tabs: const [
-            Tab(icon: Icon(Icons.carpenter), text: 'Catálogo Modelos'),
-            Tab(icon: Icon(Icons.precision_manufacturing), text: 'Órdenes Fab.'),
+          tabs: [
+            const Tab(icon: Icon(Icons.carpenter), text: 'Catálogo Modelos'),
+            Tab(
+              icon: const Icon(Icons.precision_manufacturing),
+              text: 'Órdenes Fab. (${_ordenes.length})',
+            ),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _nuevoModelo,
-        icon: const Icon(Icons.add),
-        label: const Text('Nuevo Modelo'),
+        onPressed:
+            enOrdenes ? _seleccionarModeloParaNuevaOrden : _nuevoModelo,
+        icon: Icon(enOrdenes ? Icons.precision_manufacturing : Icons.add),
+        label: Text(enOrdenes ? 'Nueva Orden Fab.' : 'Nuevo Modelo'),
       ),
       body: _cargando
           ? const Center(child: CircularProgressIndicator())
