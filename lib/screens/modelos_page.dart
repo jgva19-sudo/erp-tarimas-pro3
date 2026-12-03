@@ -100,6 +100,47 @@ class _ModelosPageState extends State<ModelosPage>
       'tablas_requeridas': tablasRequeridas,
     };
   }
+
+  /// Agrupa y suma el consumo total por materia prima cuando hay varios cortes de la misma tabla
+  List<Map<String, dynamic>> _agruparConsumoPorMateriaPrima({
+    required List<Map<String, dynamic>> despiece,
+    required double cantLote,
+  }) {
+    final Map<int, Map<String, dynamic>> agrupado = {};
+
+    for (final d in despiece) {
+      final mpId = (d['materia_prima_id'] as int?) ?? 0;
+      final calc = _calcularConsumoAlmacen(
+        itemDespiece: d,
+        cantLote: cantLote,
+      );
+      final tablasReq = calc['tablas_requeridas']!;
+      final totalCortes = calc['total_piezas']!;
+      final pzasPorTabla = calc['piezas_por_tabla']!.toInt();
+      final pzasTarima = calc['piezas_tarima']!;
+
+      final lineaDetalle = pzasPorTabla > 1
+          ? '${pzasTarima.toStringAsFixed(2)}/tarima (${txt(d, 'detalle_corte')}) → ${totalCortes.toStringAsFixed(0)} cortes ÷ $pzasPorTabla = ${tablasReq.toStringAsFixed(2)} tablas'
+          : '${pzasTarima.toStringAsFixed(2)}/tarima (${txt(d, 'detalle_corte')}) → ${tablasReq.toStringAsFixed(2)} pzas';
+
+      if (!agrupado.containsKey(mpId)) {
+        agrupado[mpId] = {
+          'materia_prima_id': mpId,
+          'mp_codigo': txt(d, 'mp_codigo'),
+          'mp_nombre': txt(d, 'mp_nombre'),
+          'stock': numVal(d, 'stock'),
+          'tablas_requeridas': tablasReq,
+          'detalles': <String>[lineaDetalle],
+        };
+      } else {
+        agrupado[mpId]!['tablas_requeridas'] =
+            (agrupado[mpId]!['tablas_requeridas'] as double) + tablasReq;
+        (agrupado[mpId]!['detalles'] as List<String>).add(lineaDetalle);
+      }
+    }
+
+    return agrupado.values.toList();
+  }
   Future<void> _nuevoModelo() async {
     final db = await DBHelper.database;
     final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
@@ -396,13 +437,16 @@ class _ModelosPageState extends State<ModelosPage>
           final cantLote = double.tryParse(cantCtrl.text) ?? 0.0;
           final modActual = _modelos.firstWhere((e) => e['id'] == modIdSel);
 
-          bool todoDisponible = cantLote > 0 && despieceActual.isNotEmpty;
-          for (final d in despieceActual) {
-            final calc = _calcularConsumoAlmacen(
-              itemDespiece: d,
-              cantLote: cantLote,
-            );
-            if (numVal(d, 'stock') < calc['tablas_requeridas']!) {
+          final consumosAgrupados = _agruparConsumoPorMateriaPrima(
+            despiece: despieceActual,
+            cantLote: cantLote,
+          );
+
+          bool todoDisponible = cantLote > 0 && consumosAgrupados.isNotEmpty;
+          for (final itemAg in consumosAgrupados) {
+            final reqTotal = numVal(itemAg, 'tablas_requeridas');
+            final disp = numVal(itemAg, 'stock');
+            if (disp < reqTotal) {
               todoDisponible = false;
             }
           }
@@ -493,31 +537,26 @@ class _ModelosPageState extends State<ModelosPage>
                   ),
                   const Divider(height: 20, thickness: 1.5),
                   Text(
-                    '3. DESGLOSE DE NECESIDADES Y CONSUMO (${cantLote.toStringAsFixed(0)} PZAS):',
+                    '3. DESGLOSE SUMADO POR MATERIA PRIMA (${cantLote.toStringAsFixed(0)} PZAS):',
                     style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                         color: Color(0xFF1B5E20)),
                   ),
                   const SizedBox(height: 6),
-                  if (despieceActual.isEmpty)
+                  if (consumosAgrupados.isEmpty)
                     const Text(
                       'Este modelo no tiene materiales asignados en su despiece.',
                       style: TextStyle(color: Colors.red),
                     )
                   else
-                    ...despieceActual.map((d) {
-                      final calc = _calcularConsumoAlmacen(
-                        itemDespiece: d,
-                        cantLote: cantLote,
-                      );
-                      final pzasTarima = calc['piezas_tarima']!;
-                      final totalCortes = calc['total_piezas']!;
-                      final pzasPorTabla = calc['piezas_por_tabla']!.toInt();
-                      final tablasReq = calc['tablas_requeridas']!;
-                      final disp = numVal(d, 'stock');
+                    ...consumosAgrupados.map((itemAg) {
+                      final tablasReq = numVal(itemAg, 'tablas_requeridas');
+                      final disp = numVal(itemAg, 'stock');
                       final alcanza = disp >= tablasReq;
                       final faltante = tablasReq - disp;
+                      final detalles =
+                          (itemAg['detalles'] as List<String>);
 
                       return Card(
                         color: alcanza
@@ -530,18 +569,17 @@ class _ModelosPageState extends State<ModelosPage>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${txt(d, 'mp_codigo')} - ${txt(d, 'mp_nombre')}',
+                                '${txt(itemAg, 'mp_codigo')} - ${txt(itemAg, 'mp_nombre')}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 13),
                               ),
+                              ...detalles.map((det) => Text(
+                                    '• $det',
+                                    style: const TextStyle(fontSize: 11.5),
+                                  )),
+                              const Divider(height: 8),
                               Text(
-                                '• Por tarima: ${pzasTarima.toStringAsFixed(2)} pzas (${txt(d, 'detalle_corte')})',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              Text(
-                                pzasPorTabla > 1
-                                    ? '• Necesidad total lote: ${totalCortes.toStringAsFixed(0)} cortes ÷ $pzasPorTabla cortes/tabla = ${tablasReq.toStringAsFixed(2)} tablas enteras'
-                                    : '• Necesidad total lote: ${tablasReq.toStringAsFixed(2)} pzas/unidades',
+                                'TOTAL A DESCONTAR DE INVENTARIO: ${tablasReq.toStringAsFixed(2)}',
                                 style: const TextStyle(
                                     fontSize: 12, fontWeight: FontWeight.bold),
                               ),
@@ -573,15 +611,12 @@ class _ModelosPageState extends State<ModelosPage>
                       onPressed: !todoDisponible
                           ? null
                           : () async {
-                              for (final d in despieceActual) {
-                                final calc = _calcularConsumoAlmacen(
-                                  itemDespiece: d,
-                                  cantLote: cantLote,
-                                );
-                                final req = calc['tablas_requeridas']!;
+                              for (final itemAg in consumosAgrupados) {
+                                final reqTotal =
+                                    numVal(itemAg, 'tablas_requeridas');
                                 await db.rawUpdate(
                                   'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
-                                  [req, d['materia_prima_id']],
+                                  [reqTotal, itemAg['materia_prima_id']],
                                 );
                               }
 
