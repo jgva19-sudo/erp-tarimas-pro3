@@ -7,6 +7,7 @@ import '../utils/generador_pdf.dart';
 import '../utils/respaldo_helper.dart';
 import '../utils/whatsapp_helper.dart';
 import 'catalogos_page.dart';
+import 'estadisticas_page.dart';
 
 class VentasPage extends StatefulWidget {
   const VentasPage({super.key});
@@ -599,6 +600,16 @@ class _VentasPageState extends State<VentasPage> {
       appBar: AppBar(
         title: const Text('Ventas y Facturación SAT'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.bar_chart),
+            tooltip: 'Estadísticas Compras vs Ventas y Utilidad',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const EstadisticasPage(),
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.contacts),
             tooltip: 'Catálogo Clientes y Proveedores',
