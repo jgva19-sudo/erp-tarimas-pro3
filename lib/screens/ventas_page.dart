@@ -249,7 +249,6 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
-
   Future<void> _nuevaVenta() async {
     await _asegurarColumnasSatVentas();
     final db = await DBHelper.database;
@@ -439,62 +438,61 @@ class _VentasPageState extends State<VentasPage> {
                       children: [
                         Expanded(
                           child: TextField(
-                            
-controller: cantCtrl,
-keyboardType: TextInputType.number,
-decoration:
-const InputDecoration(labelText: 'Cantidad'),
-),
-),
-const SizedBox(width: 8),
-Expanded(
-child: TextField(
-controller: precioUnitCtrl,
-keyboardType: const TextInputType.numberWithOptions(
-decimal: true),
-decoration: const InputDecoration(
-labelText: 'Precio Unit. ($)'),
-),
-),
-IconButton(
-icon: const Icon(Icons.add_circle,
-color: Color(0xFF1B5E20), size: 32),
-onPressed: () {
-final mod =
-modelos.firstWhere((e) => e['id'] == modeloId);
-final cant = double.tryParse(cantCtrl.text) ?? 0;
-final pUnit =
-double.tryParse(precioUnitCtrl.text) ?? 0;
-if (cant <= 0) return;
-setStateSheet(() {
-partidas.add({
-'modelo_id': mod['id'],
-'descripcion':
-'txt(mod, 'codigo') - {txt(mod, 'nombre')}',
-'cantidad': cant,
-'precio_unitario': pUnit,
-'subtotal': cant * pUnit,
-});
-});
-},
-),
-],
-),
-],
-...partidas.map((p) => ListTile(
-dense: true,
-title: Text(
-'numVal(p, 'cantidad')x {txt(p, 'descripcion')}'),
-trailing: Text(
-'$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
-)),
-const Divider(),
-Text('Subtotal: $${imp['subtotal']!.toStringAsFixed(2)}'),
-Text('IVA (16%): $${imp['iva']!.toStringAsFixed(2)}'),
-Text('TOTAL: $${imp['total']!.toStringAsFixed(2)}',
-style: const TextStyle(
-fontWeight: FontWeight.bold, fontSize: 16)),
-                       const SizedBox(height: 10),
+                            controller: cantCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration:
+                                const InputDecoration(labelText: 'Cantidad'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: precioUnitCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            decoration: const InputDecoration(
+                                labelText: 'Precio Unit. (\$)'),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle,
+                              color: Color(0xFF1B5E20), size: 32),
+                          onPressed: () {
+                            final mod =
+                                modelos.firstWhere((e) => e['id'] == modeloId);
+                            final cant = double.tryParse(cantCtrl.text) ?? 0;
+                            final pUnit =
+                                double.tryParse(precioUnitCtrl.text) ?? 0;
+                            if (cant <= 0) return;
+                            setStateSheet(() {
+                              partidas.add({
+                                'modelo_id': mod['id'],
+                                'descripcion':
+                                    '${txt(mod, 'codigo')} - ${txt(mod, 'nombre')}',
+                                'cantidad': cant,
+                                'precio_unitario': pUnit,
+                                'subtotal': cant * pUnit,
+                              });
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                  ...partidas.map((p) => ListTile(
+                        dense: true,
+                        title: Text(
+                            '${numVal(p, 'cantidad')}x ${txt(p, 'descripcion')}'),
+                        trailing: Text(
+                            '\$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
+                      )),
+                  const Divider(),
+                  Text('Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}'),
+                  Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
+                  Text('TOTAL: \$${imp['total']!.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -574,7 +572,7 @@ fontWeight: FontWeight.bold, fontSize: 16)),
       ),
     );
   }
-    Future<void> _marcarPagada(Map<String, dynamic> venta) async {
+  Future<void> _marcarPagada(Map<String, dynamic> venta) async {
     final db = await DBHelper.database;
     await db.update('ventas', {'estatus': 'PAGADA'},
         where: 'id = ?', whereArgs: [venta['id']]);
@@ -703,10 +701,9 @@ fontWeight: FontWeight.bold, fontSize: 16)),
                           ],
                         ),
                       ),
-);
-},
-),
-);
+                    );
+                  },
+                ),
+    );
+  }
 }
-}
-```
