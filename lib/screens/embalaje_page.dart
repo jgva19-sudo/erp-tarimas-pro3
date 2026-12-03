@@ -556,12 +556,16 @@ class _EmbalajePageState extends State<EmbalajePage> {
     final receptorCtrl = TextEditingController(
       text: clientes.isNotEmpty ? txt(clientes.first, 'nombre') : '',
     );
-    final dirEntregaCtrl = TextEditingController(
-      text: clientes.isNotEmpty
-          ? txt(clientes.first, 'direccion_entrega',
-              def: txt(clientes.first, 'direccion_fiscal'))
-          : '',
-    );
+
+    final dirAgendaInicial = clientes.isNotEmpty
+        ? txt(clientes.first, 'direccion_entrega',
+            def: txt(clientes.first, 'direccion_fiscal'))
+        : '';
+    final calleCtrl = TextEditingController(text: dirAgendaInicial);
+    final numDirCtrl = TextEditingController();
+    final coloniaCtrl = TextEditingController();
+    final ciudadCtrl = TextEditingController();
+
     final horaSalidaCtrl = TextEditingController(
       text: DateFormat('HH:mm').format(DateTime.now()),
     );
@@ -668,8 +672,11 @@ class _EmbalajePageState extends State<EmbalajePage> {
                             setStateSheet(() {
                               destinatarioAgendaId = v;
                               receptorCtrl.text = txt(sel, 'nombre');
-                              dirEntregaCtrl.text = txt(sel, 'direccion_entrega',
+                              calleCtrl.text = txt(sel, 'direccion_entrega',
                                   def: txt(sel, 'direccion_fiscal'));
+                              numDirCtrl.clear();
+                              coloniaCtrl.clear();
+                              ciudadCtrl.clear();
                             });
                           },
                         ),
@@ -696,7 +703,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                               emisorClienteId = clientes.first['id'] as int;
                               receptorCtrl.text =
                                   txt(clientes.first, 'nombre');
-                              dirEntregaCtrl.text = txt(
+                              calleCtrl.text = txt(
                                   clientes.first, 'direccion_entrega',
                                   def: txt(clientes.first, 'direccion_fiscal'));
                             }
@@ -711,11 +718,48 @@ class _EmbalajePageState extends State<EmbalajePage> {
                       labelText: 'Entregar a (Nombre Destinatario / Planta)',
                     ),
                   ),
-                  TextField(
-                    controller: dirEntregaCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Dirección / Punto de Entrega',
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: calleCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Calle',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: numDirCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Número',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: coloniaCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Colonia',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: ciudadCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Ciudad / Estado',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   Row(
                     children: [
@@ -924,6 +968,21 @@ class _EmbalajePageState extends State<EmbalajePage> {
                               final fecha = DateFormat('yyyy-MM-dd')
                                   .format(DateTime.now());
 
+                              final List<String> partesDir = [];
+                              if (calleCtrl.text.trim().isNotEmpty) {
+                                partesDir.add(calleCtrl.text.trim());
+                              }
+                              if (numDirCtrl.text.trim().isNotEmpty) {
+                                partesDir.add('#${numDirCtrl.text.trim()}');
+                              }
+                              if (coloniaCtrl.text.trim().isNotEmpty) {
+                                partesDir.add('Col. ${coloniaCtrl.text.trim()}');
+                              }
+                              if (ciudadCtrl.text.trim().isNotEmpty) {
+                                partesDir.add(ciudadCtrl.text.trim());
+                              }
+                              final direccionCompleta = partesDir.join(', ');
+
                               final notaGuardar = {
                                 'folio': folio,
                                 'fecha': fecha,
@@ -932,8 +991,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                     ? emisorClienteId
                                     : 0,
                                 'receptor_nombre': receptorCtrl.text.trim(),
-                                'receptor_direccion':
-                                    dirEntregaCtrl.text.trim(),
+                                'receptor_direccion': direccionCompleta,
                                 'hora_salida': horaSalidaCtrl.text.trim(),
                                 'hora_arribo': horaArriboCtrl.text.trim(),
                                 'observaciones': obsCtrl.text.trim(),
@@ -955,7 +1013,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                   '📦 *NOTA DE ENTREGA EMBALAJE*\n'
                                   'Folio: *#$folio*\n'
                                   'Destino: ${receptorCtrl.text.trim()}\n'
-                                  'Dirección: ${dirEntregaCtrl.text.trim()}\n'
+                                  'Dirección: $direccionCompleta\n'
                                   'Salida: ${horaSalidaCtrl.text.trim()} | Arribo: ${horaArriboCtrl.text.trim()}\n'
                                   'Fecha: $fecha\n\n'
                                   '*Material entregado:*\n$lineas',
