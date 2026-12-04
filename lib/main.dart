@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'screens/cotizaciones_page.dart';
+import 'screens/cotizador_page.dart';
 import 'screens/inventarios_page.dart';
 import 'screens/modelos_page.dart';
 import 'screens/compras_page.dart';
@@ -54,7 +54,7 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
   int _indice = 0;
 
   final List<Widget> _pantallas = const [
-    CotizacionesPage(),
+    CotizadorPage(),
     InventariosPage(),
     ModelosPage(),
     ComprasPage(),
