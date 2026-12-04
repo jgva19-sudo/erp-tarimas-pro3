@@ -18,7 +18,7 @@ dependencies:
   share_plus: any
   path_provider: any
   url_launcher: any
-  file_picker: any
+  file_picker: ^9.0.2
   supabase_flutter: any
 
 dev_dependencies:
