@@ -1,67 +1,37 @@
-name: Compilar APK Android
+name: Compilar APK Celular y Web Laptop
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Configurar Java
-        uses: actions/setup-java@v4
+      - uses: subosito/flutter-action@v2
         with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Configurar Flutter
-        uses: subosito/flutter-action@v2
-        with:
+          flutter-version: '3.24.0'
           channel: 'stable'
-
-      - name: Restaurar o crear firma digital unica (Keystore fijo)
-        id: cache-keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: erp-tarimas-keystore-v1
-
-      - name: Generar llave si no existia en cache
-        if: steps.cache-keystore.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.android
-          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ERP Tarimas Pro,O=Soluciones Integrales,C=MX"
-
-      - name: Crear estructura Android y corregir repositorios
-        run: |
-          flutter create . --platforms=android --project-name erp_tarimas_pro
-          rm -rf test
-          sed -i 's/gradlePluginPortal()/google()\n        mavenCentral()\n        gradlePluginPortal()/g' android/settings.gradle.kts
-          cat << 'EOF' >> android/build.gradle.kts
-
-          subprojects {
-              plugins.withId("com.android.library") {
-                  extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-                      compileSdk = 36
-                  }
-              }
-          }
-          EOF
-
       - name: Instalar dependencias
         run: flutter pub get
-
-      - name: Mostrar solo errores reales (si los hay)
-        run: flutter analyze | grep "error •" || true
-
-      - name: Compilar APK Actualizable
-        run: flutter build apk --debug --build-number=${{ github.run_number }}
-
-      - name: Subir APK generado
+      - name: Compilar APK Android
+        run: flutter build apk --release
+      - name: Compilar App Web Laptop
+        run: flutter build web --release
+      - name: Subir APK Android
         uses: actions/upload-artifact@v4
         with:
-          name: erp-tarimas-pro-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: ERP-Tarimas-Celular-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Publicar Web en GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./build/web
