@@ -571,7 +571,6 @@ class _VentasPageState extends State<VentasPage> {
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: () async {
-                        // Si el usuario no presionó (+), toma automáticamente lo escrito arriba
                         if (partidas.isEmpty) {
                           final cantAuto = double.tryParse(cantCtrl.text) ?? 0;
                           final pUnitAuto =
@@ -632,7 +631,6 @@ class _VentasPageState extends State<VentasPage> {
                             'iva': impFinal['iva'],
                             'total': impFinal['total'],
                           });
-
                           final List<String> lineasMsg = [];
                           for (final p in partidas) {
                             await db.insert('venta_items', {
@@ -700,7 +698,6 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
-
   Future<void> _marcarPagada(Map<String, dynamic> venta) async {
     final db = await DBHelper.database;
     await db.update('ventas', {'estatus': 'PAGADA'},
@@ -787,62 +784,62 @@ class _VentasPageState extends State<VentasPage> {
                             ),
                             Text(
                               'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
-'${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT'}',
-style: TextStyle(
-fontSize: 12.5,
-color: uuidTxt.isNotEmpty
-? const Color(0xFF1B5E20)
-: Colors.black87,
-),
-),
-const SizedBox(height: 8),
-Row(
-children: [
-if (pendiente) ...[
-Expanded(
-child: OutlinedButton(
-onPressed: () => _marcarPagada(v),
-child: const Text('Cobrar',
-style: TextStyle(fontSize: 11)),
-),
-),
-const SizedBox(width: 4),
-],
-Expanded(
-child: OutlinedButton(
-onPressed: () => _abrirAsistenteCfdiSat(v),
-child: const Text('CFDI SAT',
-style: TextStyle(
-fontSize: 11,
-fontWeight: FontWeight.bold)),
-),
-),
-const SizedBox(width: 4),
-Expanded(
-child: OutlinedButton(
-onPressed: () => _procesarPdfVenta(v,
-compartirDirecto: false),
-child: const Text('Ver PDF',
-style: TextStyle(fontSize: 11)),
-),
-),
-const SizedBox(width: 4),
-Expanded(
-child: ElevatedButton(
-onPressed: () => _procesarPdfVenta(v,
-compartirDirecto: true),
-child: const Text('Enviar PDF',
-style: TextStyle(fontSize: 11)),
-),
-),
-],
-),
-],
-),
-),
-);
-},
-),
-);
-}
+                              '${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT'}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: uuidTxt.isNotEmpty
+                                    ? const Color(0xFF1B5E20)
+                                    : Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                if (pendiente) ...[
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () => _marcarPagada(v),
+                                      child: const Text('Cobrar',
+                                          style: TextStyle(fontSize: 11)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => _abrirAsistenteCfdiSat(v),
+                                    child: const Text('CFDI SAT',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => _procesarPdfVenta(v,
+                                        compartirDirecto: false),
+                                    child: const Text('Ver PDF',
+                                        style: TextStyle(fontSize: 11)),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    onPressed: () => _procesarPdfVenta(v,
+                                        compartirDirecto: true),
+                                    child: const Text('Enviar PDF',
+                                        style: TextStyle(fontSize: 11)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
 }
