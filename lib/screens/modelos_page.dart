@@ -23,7 +23,9 @@ class _ModelosPageState extends State<ModelosPage>
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this);
-    _tabCtrl.addListener(() => setState(() {}));
+    _tabCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
     _cargarTodo();
   }
 
@@ -41,14 +43,15 @@ class _ModelosPageState extends State<ModelosPage>
       LEFT JOIN modelos m ON o.modelo_id = m.id
       ORDER BY o.id DESC
     ''');
-    setState(() {
-      _modelos = mods;
-      _ordenes = ords;
-      _cargando = false;
-    });
+    if (mounted) {
+      setState(() {
+        _modelos = mods;
+        _ordenes = ords;
+        _cargando = false;
+      });
+    }
   }
 
-  /// Genera folio consecutivo ascendente OF-00001, OF-00002...
   Future<String> _generarFolioOrdenAscendente() async {
     final db = await DBHelper.database;
     final res = await db.rawQuery(
@@ -101,7 +104,6 @@ class _ModelosPageState extends State<ModelosPage>
     };
   }
 
-  /// Agrupa y suma el consumo total por materia prima cuando hay varios cortes de la misma tabla
   List<Map<String, dynamic>> _agruparConsumoPorMateriaPrima({
     required List<Map<String, dynamic>> despiece,
     required double cantLote,
@@ -611,41 +613,79 @@ class _ModelosPageState extends State<ModelosPage>
                       onPressed: !todoDisponible
                           ? null
                           : () async {
-                              for (final itemAg in consumosAgrupados) {
-                                final reqTotal =
-                                    numVal(itemAg, 'tablas_requeridas');
-                                await db.rawUpdate(
-                                  'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
-                                  [reqTotal, itemAg['materia_prima_id']],
-                                );
-                              }
+                              try {
+                                await db.transaction((txn) async {
+                                  for (final itemAg in consumosAgrupados) {
+                                    final mpId = itemAg['materia_prima_id'];
+                                    final reqTotal =
+                                        numVal(itemAg, 'tablas_requeridas');
+                                    final resMp = await txn.query(
+                                      'materia_prima',
+                                      columns: ['stock', 'nombre'],
+                                      where: 'id = ?',
+                                      whereArgs: [mpId],
+                                    );
+                                    if (resMp.isEmpty) {
+                                      throw Exception(
+                                          'Materia prima no encontrada.');
+                                    }
+                                    final stockActual =
+                                        numVal(resMp.first, 'stock');
+                                    if (stockActual < reqTotal) {
+                                      throw Exception(
+                                          'Stock insuficiente de ${txt(resMp.first, 'nombre')}: disponible ${stockActual.toStringAsFixed(2)}, requerido ${reqTotal.toStringAsFixed(2)}');
+                                    }
+                                  }
 
-                              final fecha = DateFormat('yyyy-MM-dd')
-                                  .format(DateTime.now());
+                                  for (final itemAg in consumosAgrupados) {
+                                    final reqTotal =
+                                        numVal(itemAg, 'tablas_requeridas');
+                                    await txn.rawUpdate(
+                                      'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
+                                      [reqTotal, itemAg['materia_prima_id']],
+                                    );
+                                  }
 
-                              await db.insert('ordenes_fabricacion', {
-                                'folio': folioNuevo,
-                                'modelo_id': modActual['id'],
-                                'cantidad': cantLote,
-                                'fecha': fecha,
-                                'estatus': 'EN PROCESO',
-                                'notas': notasCtrl.text.trim(),
-                              });
+                                  final fecha = DateFormat('yyyy-MM-dd')
+                                      .format(DateTime.now());
+                                  await txn.insert('ordenes_fabricacion', {
+                                    'folio': folioNuevo,
+                                    'modelo_id': modActual['id'],
+                                    'cantidad': cantLote,
+                                    'fecha': fecha,
+                                    'estatus': 'EN PROCESO',
+                                    'notas': notasCtrl.text.trim(),
+                                  });
+                                });
 
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _cargarTodo();
-                              _tabCtrl.animateTo(1);
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                await _cargarTodo();
+                                _tabCtrl.animateTo(1);
 
-                              if (mounted) {
-                                await WhatsAppHelper.enviarReporte(
-                                  context,
-                                  '🏭 *ORDEN DE FABRICACIÓN LANZADA*\n'
-                                  'Folio: *$folioNuevo*\n'
-                                  'Modelo: ${txt(modActual, 'codigo')} - ${txt(modActual, 'nombre')}\n'
-                                  'Cantidad a producir: *${cantLote.toStringAsFixed(0)} piezas*\n'
-                                  'Fecha: $fecha\n'
-                                  'Estatus: EN PROCESO',
-                                );
+                                if (mounted) {
+                                  final fecha = DateFormat('yyyy-MM-dd')
+                                      .format(DateTime.now());
+                                  await WhatsAppHelper.enviarReporte(
+                                    context,
+                                    '🏭 *ORDEN DE FABRICACIÓN LANZADA*\n'
+                                    'Folio: *$folioNuevo*\n'
+                                    'Modelo: ${txt(modActual, 'codigo')} - ${txt(modActual, 'nombre')}\n'
+                                    'Cantidad a producir: *${cantLote.toStringAsFixed(0)} piezas*\n'
+                                    'Fecha: $fecha\n'
+                                    'Estatus: EN PROCESO',
+                                  );
+                                }
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: Text(e
+                                          .toString()
+                                          .replaceAll('Exception: ', '')),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                }
                               }
                             },
                     ),
