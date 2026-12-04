@@ -44,33 +44,80 @@ class _VentasPageState extends State<VentasPage> {
     super.initState();
     _cargarVentas();
   }
-  Future<void> _asegurarColumnasSatVentas() async {
+  Future<void> _asegurarTablasVentas() async {
     final db = await DBHelper.database;
-    final cols = [
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ventas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folio TEXT,
+        cliente_id INTEGER DEFAULT 0,
+        cliente_nombre TEXT,
+        cliente_rfc TEXT,
+        cliente_cp TEXT,
+        direccion_entrega TEXT,
+        regimen_receptor TEXT DEFAULT '601 - General de Ley Personas Morales',
+        uso_cfdi TEXT DEFAULT 'G01 - Adquisición de mercancías',
+        forma_pago TEXT DEFAULT '03 - Transferencia electrónica de fondos',
+        metodo_pago TEXT DEFAULT 'PUE - Pago en una sola exhibición',
+        uuid_sat TEXT DEFAULT '',
+        fecha TEXT,
+        estatus TEXT,
+        subtotal REAL,
+        iva REAL,
+        total REAL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS venta_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        venta_id INTEGER,
+        modelo_id INTEGER,
+        descripcion TEXT,
+        cantidad REAL,
+        precio_unitario REAL,
+        subtotal REAL
+      )
+    ''');
+    final colsVentas = [
+      "ALTER TABLE ventas ADD COLUMN cliente_id INTEGER DEFAULT 0",
+      "ALTER TABLE ventas ADD COLUMN cliente_rfc TEXT DEFAULT ''",
+      "ALTER TABLE ventas ADD COLUMN cliente_cp TEXT DEFAULT ''",
+      "ALTER TABLE ventas ADD COLUMN direccion_entrega TEXT DEFAULT ''",
       "ALTER TABLE ventas ADD COLUMN regimen_receptor TEXT DEFAULT '601 - General de Ley Personas Morales'",
       "ALTER TABLE ventas ADD COLUMN uso_cfdi TEXT DEFAULT 'G01 - Adquisición de mercancías'",
       "ALTER TABLE ventas ADD COLUMN forma_pago TEXT DEFAULT '03 - Transferencia electrónica de fondos'",
       "ALTER TABLE ventas ADD COLUMN metodo_pago TEXT DEFAULT 'PUE - Pago en una sola exhibición'",
       "ALTER TABLE ventas ADD COLUMN uuid_sat TEXT DEFAULT ''",
     ];
-    for (final sql in cols) {
+    for (final sql in colsVentas) {
       try {
         await db.execute(sql);
       } catch (_) {}
     }
+    try {
+      await db.execute("ALTER TABLE venta_items ADD COLUMN modelo_id INTEGER");
+    } catch (_) {}
   }
 
   Future<void> _cargarVentas() async {
-    await _asegurarColumnasSatVentas();
-    final db = await DBHelper.database;
-    final data = await db.query('ventas', orderBy: 'id DESC');
-    setState(() {
-      _ventas = data;
-      _cargando = false;
-    });
+    try {
+      await _asegurarTablasVentas();
+      final db = await DBHelper.database;
+      final data = await db.query('ventas', orderBy: 'id DESC');
+      if (mounted) {
+        setState(() {
+          _ventas = data;
+          _cargando = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _cargando = false);
+      }
+    }
   }
   Future<void> _abrirAsistenteCfdiSat(Map<String, dynamic> venta) async {
-    await _asegurarColumnasSatVentas();
+    await _asegurarTablasVentas();
     final db = await DBHelper.database;
     final cfg = await DBHelper.obtenerConfig();
     final items = await db
@@ -148,15 +195,12 @@ class _VentasPageState extends State<VentasPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text(claveSat,
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.bold)),
                         Text(
-                          claveSat,
-                          style: const TextStyle(
-                              fontSize: 11, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          'Cant: $cant | Desc: $desc | ValUnit: \$$pUnit | Importe: \$$sub',
-                          style: const TextStyle(fontSize: 12),
-                        ),
+                            'Cant: $cant | Desc: $desc | ValUnit: \$$pUnit | Importe: \$$sub',
+                            style: const TextStyle(fontSize: 12)),
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton.icon(
@@ -251,7 +295,7 @@ class _VentasPageState extends State<VentasPage> {
     );
   }
   Future<void> _nuevaVenta() async {
-    await _asegurarColumnasSatVentas();
+    await _asegurarTablasVentas();
     final db = await DBHelper.database;
     final clientes = await db.query('clientes', orderBy: 'nombre ASC');
     final modelos = await db.query('modelos', orderBy: 'codigo ASC');
@@ -455,6 +499,7 @@ class _VentasPageState extends State<VentasPage> {
                           keyboardType: TextInputType.number,
                           decoration:
                               const InputDecoration(labelText: 'Cantidad'),
+                          onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -465,6 +510,7 @@ class _VentasPageState extends State<VentasPage> {
                               decimal: true),
                           decoration: const InputDecoration(
                               labelText: 'Precio Unit. (\$)'),
+                          onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
                       IconButton(
@@ -525,18 +571,41 @@ class _VentasPageState extends State<VentasPage> {
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: () async {
+                        // Si el usuario no presionó (+), toma automáticamente lo escrito arriba
                         if (partidas.isEmpty) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'Toca el botón verde (+) para agregar al menos 1 producto a la venta.'),
-                              backgroundColor: Colors.orange,
-                            ),
-                          );
-                          return;
+                          final cantAuto = double.tryParse(cantCtrl.text) ?? 0;
+                          final pUnitAuto =
+                              double.tryParse(precioUnitCtrl.text) ?? 0;
+                          if (cantAuto > 0 &&
+                              descManualCtrl.text.trim().isNotEmpty) {
+                            partidas.add({
+                              'modelo_id': modeloId,
+                              'descripcion': descManualCtrl.text.trim(),
+                              'cantidad': cantAuto,
+                              'precio_unitario': pUnitAuto,
+                              'subtotal': cantAuto * pUnitAuto,
+                            });
+                          } else {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Escribe una cantidad mayor a 0 y una descripción.'),
+                                backgroundColor: Colors.orange,
+                              ),
+                            );
+                            return;
+                          }
                         }
+
                         try {
-                          await _asegurarColumnasSatVentas();
+                          await _asegurarTablasVentas();
+                          double subFinal = 0;
+                          for (final p in partidas) {
+                            subFinal += numVal(p, 'subtotal');
+                          }
+                          final impFinal =
+                              CalculosMadera.calcularImpuestos(subFinal);
+
                           final folio =
                               await DBHelper.generarFolioDiario('ventas');
                           final fecha =
@@ -547,6 +616,7 @@ class _VentasPageState extends State<VentasPage> {
 
                           final ventaId = await db.insert('ventas', {
                             'folio': folio,
+                            'cliente_id': clienteSelId ?? 0,
                             'cliente_nombre': nomCli,
                             'cliente_rfc': rfcCtrl.text.trim().toUpperCase(),
                             'cliente_cp': cpCtrl.text.trim(),
@@ -558,9 +628,9 @@ class _VentasPageState extends State<VentasPage> {
                             'uuid_sat': '',
                             'fecha': fecha,
                             'estatus': 'PENDIENTE PAGO',
-                            'subtotal': imp['subtotal'],
-                            'iva': imp['iva'],
-                            'total': imp['total'],
+                            'subtotal': impFinal['subtotal'],
+                            'iva': impFinal['iva'],
+                            'total': impFinal['total'],
                           });
 
                           final List<String> lineasMsg = [];
@@ -590,7 +660,8 @@ class _VentasPageState extends State<VentasPage> {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Venta #$folio guardada con éxito.'),
+                                content: Text(
+                                    'Nota de Venta #$folio emitida con éxito.'),
                                 backgroundColor: const Color(0xFF1B5E20),
                               ),
                             );
@@ -602,16 +673,16 @@ class _VentasPageState extends State<VentasPage> {
                               'RFC: ${rfcCtrl.text.trim().toUpperCase()} | Uso: $usoCfdiSel\n'
                               'Fecha: $fecha\n\n'
                               '*Detalle:*\n${lineasMsg.join('\n')}\n\n'
-                              'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}\n'
-                              'IVA: \$${imp['iva']!.toStringAsFixed(2)}\n'
-                              'Total a Cobrar: *\$${imp['total']!.toStringAsFixed(2)}*',
+                              'Subtotal: \$${impFinal['subtotal']!.toStringAsFixed(2)}\n'
+                              'IVA: \$${impFinal['iva']!.toStringAsFixed(2)}\n'
+                              'Total a Cobrar: *\$${impFinal['total']!.toStringAsFixed(2)}*',
                             );
                           }
                         } catch (e) {
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
-                                content: Text('Error al guardar venta: $e'),
+                                content: Text('Error al emitir venta: $e'),
                                 backgroundColor: Colors.red,
                               ),
                             );
@@ -629,6 +700,7 @@ class _VentasPageState extends State<VentasPage> {
       ),
     );
   }
+
   Future<void> _marcarPagada(Map<String, dynamic> venta) async {
     final db = await DBHelper.database;
     await db.update('ventas', {'estatus': 'PAGADA'},
@@ -715,62 +787,62 @@ class _VentasPageState extends State<VentasPage> {
                             ),
                             Text(
                               'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
-                              '${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT'}',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: uuidTxt.isNotEmpty
-                                    ? const Color(0xFF1B5E20)
-                                    : Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                if (pendiente) ...[
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: () => _marcarPagada(v),
-                                      child: const Text('Cobrar',
-                                          style: TextStyle(fontSize: 11)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _abrirAsistenteCfdiSat(v),
-                                    child: const Text('CFDI SAT',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _procesarPdfVenta(v,
-                                        compartirDirecto: false),
-                                    child: const Text('Ver PDF',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () => _procesarPdfVenta(v,
-                                        compartirDirecto: true),
-                                    child: const Text('Enviar PDF',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-    );
-  }
+'${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT'}',
+style: TextStyle(
+fontSize: 12.5,
+color: uuidTxt.isNotEmpty
+? const Color(0xFF1B5E20)
+: Colors.black87,
+),
+),
+const SizedBox(height: 8),
+Row(
+children: [
+if (pendiente) ...[
+Expanded(
+child: OutlinedButton(
+onPressed: () => _marcarPagada(v),
+child: const Text('Cobrar',
+style: TextStyle(fontSize: 11)),
+),
+),
+const SizedBox(width: 4),
+],
+Expanded(
+child: OutlinedButton(
+onPressed: () => _abrirAsistenteCfdiSat(v),
+child: const Text('CFDI SAT',
+style: TextStyle(
+fontSize: 11,
+fontWeight: FontWeight.bold)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: OutlinedButton(
+onPressed: () => _procesarPdfVenta(v,
+compartirDirecto: false),
+child: const Text('Ver PDF',
+style: TextStyle(fontSize: 11)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: ElevatedButton(
+onPressed: () => _procesarPdfVenta(v,
+compartirDirecto: true),
+child: const Text('Enviar PDF',
+style: TextStyle(fontSize: 11)),
+),
+),
+],
+),
+],
+),
+),
+);
+},
+),
+);
+}
 }
