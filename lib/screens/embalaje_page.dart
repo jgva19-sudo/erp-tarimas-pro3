@@ -1180,11 +1180,35 @@ class _EmbalajePageState extends State<EmbalajePage> {
     Map<String, dynamic>? clienteEmisor;
 
     if (modo == 'CLIENTE') {
-      final res = await db.query('clientes',
-          where: 'id = ?', whereArgs: [nota['emisor_id']]);
-      if (res.isNotEmpty) {
-        clienteEmisor = res.first;
+      final emisorIdInt = int.tryParse(nota['emisor_id']?.toString() ?? '') ?? 0;
+      if (emisorIdInt > 0) {
+        final res = await db.query(
+          'clientes',
+          where: 'id = ?',
+          whereArgs: [emisorIdInt],
+        );
+        if (res.isNotEmpty) {
+          clienteEmisor = res.first;
+        }
       }
+      if (clienteEmisor == null && txt(nota, 'emisor_nombre').isNotEmpty) {
+        final resNom = await db.query(
+          'clientes',
+          where: 'nombre = ?',
+          whereArgs: [txt(nota, 'emisor_nombre')],
+        );
+        if (resNom.isNotEmpty) {
+          clienteEmisor = resNom.first;
+        }
+      }
+    }
+
+    final notaConEmisor = Map<String, dynamic>.from(nota);
+    if (clienteEmisor != null) {
+      notaConEmisor['emisor_nombre'] = txt(clienteEmisor, 'nombre');
+      notaConEmisor['emisor_rfc'] = txt(clienteEmisor, 'rfc');
+      notaConEmisor['emisor_direccion'] = txt(clienteEmisor, 'direccion_fiscal',
+          def: txt(clienteEmisor, 'direccion_entrega'));
     }
 
     final rawItems = txt(nota, 'items_json');
@@ -1202,7 +1226,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
         : '';
 
     await GeneradorPdf.imprimirNotaEmbalaje(
-      nota: nota,
+      nota: notaConEmisor,
       partidas: partidas,
       clienteEmisor: clienteEmisor,
       rutaCertificadoPdf: certRuta,
