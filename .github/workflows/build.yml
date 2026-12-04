@@ -1,17 +1,13 @@
-name: Compilar APK Celular y Web Laptop
+name: Compilar APK Celular y Windows Laptop
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
 jobs:
-  build:
+  build_android:
+    name: Celular Android (APK)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,19 +15,25 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
-      - name: Instalar dependencias
-        run: flutter pub get
-      - name: Compilar APK Android
-        run: flutter build apk --release
-      - name: Compilar App Web Laptop
-        run: flutter build web --release
-      - name: Subir APK Android
-        uses: actions/upload-artifact@v4
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
         with:
           name: ERP-Tarimas-Celular-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-      - name: Publicar Web en GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+
+  build_windows:
+    name: Laptop Windows (EXE)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./build/web
+          flutter-version: '3.24.0'
+          channel: 'stable'
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ERP-Tarimas-Laptop-Windows
+          path: build/windows/x64/runner/Release
