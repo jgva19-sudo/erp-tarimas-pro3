@@ -1,13 +1,21 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'screens/cotizaciones_page.dart';
 import 'screens/inventarios_page.dart';
 import 'screens/modelos_page.dart';
 import 'screens/compras_page.dart';
-import 'screens/cotizador_page.dart';
-import 'screens/ventas_page.dart';
 import 'screens/embalaje_page.dart';
+import 'screens/ventas_page.dart';
+import 'utils/nube_sync.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
+  await NubeSync.iniciar();
   runApp(const ErpTarimasApp());
 }
 
@@ -20,80 +28,63 @@ class ErpTarimasApp extends StatelessWidget {
       title: 'ERP Tarimas Pro',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1B5E20),
+          primary: const Color(0xFF1B5E20),
+        ),
         useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF1B5E20),
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFF1B5E20),
           foregroundColor: Colors.white,
-          centerTitle: false,
         ),
       ),
-      home: const HomeNavigationPage(),
+      home: const MenuPrincipal(),
     );
   }
 }
 
-class HomeNavigationPage extends StatefulWidget {
-  const HomeNavigationPage({super.key});
+class MenuPrincipal extends StatefulWidget {
+  const MenuPrincipal({super.key});
 
   @override
-  State<HomeNavigationPage> createState() => _HomeNavigationPageState();
+  State<MenuPrincipal> createState() => _MenuPrincipalState();
 }
 
-class _HomeNavigationPageState extends State<HomeNavigationPage> {
-  int _selectedIndex = 0;
+class _MenuPrincipalState extends State<MenuPrincipal> {
+  int _indice = 0;
 
-  static const List<Widget> _pages = <Widget>[
+  final List<Widget> _pantallas = const [
+    CotizacionesPage(),
     InventariosPage(),
     ModelosPage(),
     ComprasPage(),
-    CotizadorPage(),
-    VentasPage(),
     EmbalajePage(),
+    VentasPage(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _pages[_selectedIndex],
+      body: _pantallas[_indice],
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (int index) {
-          setState(() {
-            _selectedIndex = index;
-          });
+        selectedIndex: _indice,
+        onDestinationSelected: (i) {
+          NubeSync.sincronizarAhora();
+          setState(() => _indice = i);
         },
-        destinations: const <NavigationDestination>[
+        destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Almacén',
-          ),
+              icon: Icon(Icons.request_quote), label: 'Cotizar'),
           NavigationDestination(
-            icon: Icon(Icons.carpenter_outlined),
-            selectedIcon: Icon(Icons.carpenter),
-            label: 'Modelos',
-          ),
+              icon: Icon(Icons.inventory_2), label: 'Almacén'),
           NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            selectedIcon: Icon(Icons.shopping_cart),
-            label: 'Compras',
-          ),
+              icon: Icon(Icons.carpenter), label: 'Modelos'),
           NavigationDestination(
-            icon: Icon(Icons.calculate_outlined),
-            selectedIcon: Icon(Icons.calculate),
-            label: 'Cotizar',
-          ),
+              icon: Icon(Icons.shopping_cart), label: 'Compras'),
           NavigationDestination(
-            icon: Icon(Icons.point_of_sale_outlined),
-            selectedIcon: Icon(Icons.point_of_sale),
-            label: 'Ventas',
-          ),
+              icon: Icon(Icons.local_shipping), label: 'Embalaje'),
           NavigationDestination(
-            icon: Icon(Icons.local_shipping_outlined),
-            selectedIcon: Icon(Icons.local_shipping),
-            label: 'Embalaje',
-          ),
+              icon: Icon(Icons.point_of_sale), label: 'Ventas'),
         ],
       ),
     );
