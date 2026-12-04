@@ -78,8 +78,11 @@ class _VentasPageState extends State<VentasPage> {
         subtotal REAL
       )
     ''');
+
     final colsVentas = [
+      "ALTER TABLE ventas ADD COLUMN folio TEXT DEFAULT ''",
       "ALTER TABLE ventas ADD COLUMN cliente_id INTEGER DEFAULT 0",
+      "ALTER TABLE ventas ADD COLUMN cliente_nombre TEXT DEFAULT ''",
       "ALTER TABLE ventas ADD COLUMN cliente_rfc TEXT DEFAULT ''",
       "ALTER TABLE ventas ADD COLUMN cliente_cp TEXT DEFAULT ''",
       "ALTER TABLE ventas ADD COLUMN direccion_entrega TEXT DEFAULT ''",
@@ -88,17 +91,53 @@ class _VentasPageState extends State<VentasPage> {
       "ALTER TABLE ventas ADD COLUMN forma_pago TEXT DEFAULT '03 - Transferencia electrónica de fondos'",
       "ALTER TABLE ventas ADD COLUMN metodo_pago TEXT DEFAULT 'PUE - Pago en una sola exhibición'",
       "ALTER TABLE ventas ADD COLUMN uuid_sat TEXT DEFAULT ''",
+      "ALTER TABLE ventas ADD COLUMN fecha TEXT DEFAULT ''",
+      "ALTER TABLE ventas ADD COLUMN estatus TEXT DEFAULT 'PENDIENTE PAGO'",
+      "ALTER TABLE ventas ADD COLUMN subtotal REAL DEFAULT 0",
+      "ALTER TABLE ventas ADD COLUMN iva REAL DEFAULT 0",
+      "ALTER TABLE ventas ADD COLUMN total REAL DEFAULT 0",
     ];
     for (final sql in colsVentas) {
       try {
         await db.execute(sql);
       } catch (_) {}
     }
-    try {
-      await db.execute("ALTER TABLE venta_items ADD COLUMN modelo_id INTEGER");
-    } catch (_) {}
+
+    final colsItems = [
+      "ALTER TABLE venta_items ADD COLUMN venta_id INTEGER DEFAULT 0",
+      "ALTER TABLE venta_items ADD COLUMN modelo_id INTEGER",
+      "ALTER TABLE venta_items ADD COLUMN descripcion TEXT DEFAULT ''",
+      "ALTER TABLE venta_items ADD COLUMN cantidad REAL DEFAULT 0",
+      "ALTER TABLE venta_items ADD COLUMN precio_unitario REAL DEFAULT 0",
+      "ALTER TABLE venta_items ADD COLUMN subtotal REAL DEFAULT 0",
+    ];
+    for (final sql in colsItems) {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
   }
 
+  /// Inserta de forma segura leyendo las columnas reales de la tabla en SQLite
+  Future<int> _insertarSeguro(
+      String tabla, Map<String, dynamic> datosPropuestos) async {
+    final db = await DBHelper.database;
+    final info = await db.rawQuery('PRAGMA table_info($tabla)');
+    final Map<String, dynamic> datosLimpios = {};
+
+    for (final col in info) {
+      final nombreCol = col['name'].toString();
+      if (nombreCol == 'id') continue;
+      if (datosPropuestos.containsKey(nombreCol)) {
+        datosLimpios[nombreCol] = datosPropuestos[nombreCol];
+      } else if ((col['notnull'] as int? ?? 0) == 1 && col['dflt_value'] == null) {
+        final tipo = col['type'].toString().toUpperCase();
+        datosLimpios[nombreCol] =
+            (tipo.contains('INT') || tipo.contains('REAL')) ? 0 : '';
+      }
+    }
+    return await db.insert(tabla, datosLimpios);
+  }
   Future<void> _cargarVentas() async {
     try {
       await _asegurarTablasVentas();
@@ -116,6 +155,7 @@ class _VentasPageState extends State<VentasPage> {
       }
     }
   }
+
   Future<void> _abrirAsistenteCfdiSat(Map<String, dynamic> venta) async {
     await _asegurarTablasVentas();
     final db = await DBHelper.database;
@@ -606,14 +646,14 @@ class _VentasPageState extends State<VentasPage> {
                               CalculosMadera.calcularImpuestos(subFinal);
 
                           final folio =
-                              await DBHelper.generarFolioDiario('ventas');
+                              'V-${DateFormat('yyMMddHHmm').format(DateTime.now())}';
                           final fecha =
                               DateFormat('yyyy-MM-dd').format(DateTime.now());
                           final nomCli = clienteCtrl.text.trim().isEmpty
                               ? 'VENTA MOSTRADOR / GENERAL'
                               : clienteCtrl.text.trim();
 
-                          final ventaId = await db.insert('ventas', {
+                          final ventaId = await _insertarSeguro('ventas', {
                             'folio': folio,
                             'cliente_id': clienteSelId ?? 0,
                             'cliente_nombre': nomCli,
@@ -631,9 +671,10 @@ class _VentasPageState extends State<VentasPage> {
                             'iva': impFinal['iva'],
                             'total': impFinal['total'],
                           });
+
                           final List<String> lineasMsg = [];
                           for (final p in partidas) {
-                            await db.insert('venta_items', {
+                            await _insertarSeguro('venta_items', {
                               'venta_id': ventaId,
                               'modelo_id': p['modelo_id'],
                               'descripcion': p['descripcion'],
@@ -643,10 +684,12 @@ class _VentasPageState extends State<VentasPage> {
                             });
 
                             if (p['modelo_id'] != null) {
-                              await db.rawUpdate(
-                                'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
-                                [p['cantidad'], p['modelo_id']],
-                              );
+                              try {
+                                await db.rawUpdate(
+                                  'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
+                                  [p['cantidad'], p['modelo_id']],
+                                );
+                              } catch (_) {}
                             }
                             lineasMsg.add(
                                 '• ${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}');
