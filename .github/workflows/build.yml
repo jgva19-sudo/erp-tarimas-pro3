@@ -15,17 +15,19 @@ jobs:
         with:
           channel: 'stable'
       - run: flutter create --platforms=android .
-      - name: Configurar SDK 36 y desactivar bloqueo AAR
+      - run: flutter pub get
+      - name: Configurar SDK 36 en todos los subproyectos
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts || true
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts || true
-          cat << 'EOF' >> android/app/build.gradle.kts
+          cat << 'EOF' >> android/build.gradle.kts
 
-          tasks.matching { it.name.contains("AarMetadata") }.configureEach {
-              enabled = false
+          allprojects {
+              tasks.matching { it.name.contains("AarMetadata") }.configureEach {
+                  enabled = false
+              }
           }
           EOF
-      - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
