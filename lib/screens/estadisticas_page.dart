@@ -25,6 +25,11 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
   double _comprasIva = 0;
   int _numCompras = 0;
 
+  double _gastosTotal = 0;
+  double _gastosSubtotal = 0;
+  double _gastosIva = 0;
+  int _numGastos = 0;
+
   double _valorInventarioMp = 0;
   double _valorProductoTerminado = 0;
   List<Map<String, dynamic>> _topProductos = [];
@@ -57,8 +62,17 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
     setState(() => _cargando = true);
     final db = await DBHelper.database;
 
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gastos_indirectos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folio TEXT, categoria TEXT, concepto TEXT, proveedor TEXT,
+        fecha TEXT, subtotal REAL, iva REAL, total REAL, tiene_factura INTEGER DEFAULT 1
+      )
+    ''');
+
     final ventas = await db.query('ventas');
     final compras = await db.query('compras');
+    final gastos = await db.query('gastos_indirectos');
     final materias = await db.query('materia_prima');
     final modelos = await db.query('modelos');
     final ventaItems = await db.rawQuery('''
@@ -93,6 +107,16 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
       cIva += numVal(c, 'iva');
     }
 
+    double gTot = 0, gSub = 0, gIva = 0;
+    int gCount = 0;
+    for (final g in gastos) {
+      if (!_entraEnPeriodo(txt(g, 'fecha'))) continue;
+      gCount++;
+      gTot += numVal(g, 'total');
+      gSub += numVal(g, 'subtotal');
+      gIva += numVal(g, 'iva');
+    }
+
     double valMp = 0;
     for (final m in materias) {
       valMp += numVal(m, 'stock') * numVal(m, 'costo_unitario');
@@ -119,24 +143,31 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
     final listaTop = mapaTop.values.toList()
       ..sort((a, b) => numVal(b, 'importe').compareTo(numVal(a, 'importe')));
 
-    setState(() {
-      _ventasTotal = vTot;
-      _ventasSubtotal = vSub;
-      _ventasIva = vIva;
-      _ventasCobradas = vCob;
-      _ventasPorCobrar = vPend;
-      _numVentas = vCount;
+    if (mounted) {
+      setState(() {
+        _ventasTotal = vTot;
+        _ventasSubtotal = vSub;
+        _ventasIva = vIva;
+        _ventasCobradas = vCob;
+        _ventasPorCobrar = vPend;
+        _numVentas = vCount;
 
-      _comprasTotal = cTot;
-      _comprasSubtotal = cSub;
-      _comprasIva = cIva;
-      _numCompras = cCount;
+        _comprasTotal = cTot;
+        _comprasSubtotal = cSub;
+        _comprasIva = cIva;
+        _numCompras = cCount;
 
-      _valorInventarioMp = valMp;
-      _valorProductoTerminado = valPt;
-      _topProductos = listaTop.take(5).toList();
-      _cargando = false;
-    });
+        _gastosTotal = gTot;
+        _gastosSubtotal = gSub;
+        _gastosIva = gIva;
+        _numGastos = gCount;
+
+        _valorInventarioMp = valMp;
+        _valorProductoTerminado = valPt;
+        _topProductos = listaTop.take(5).toList();
+        _cargando = false;
+      });
+    }
   }
   String _moneda(double valor) {
     return NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(valor);
@@ -166,7 +197,7 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
                 children: [
                   Text(titulo,
                       style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: Colors.black54)),
                   Text(valorPrincipal,
@@ -185,20 +216,22 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
   }
   @override
   Widget build(BuildContext context) {
-    final utilidadBrutaSinIva = _ventasSubtotal - _comprasSubtotal;
-    final flujoNetoConIva = _ventasTotal - _comprasTotal;
-    final margenPorcentaje = _ventasSubtotal > 0
-        ? ((utilidadBrutaSinIva / _ventasSubtotal) * 100.0)
+    final egresosTotalesSinIva = _comprasSubtotal + _gastosSubtotal;
+    final utilidadNetaSinIva = _ventasSubtotal - egresosTotalesSinIva;
+    final flujoNetoConIva = _ventasTotal - (_comprasTotal + _gastosTotal);
+    final margenNetoPorc = _ventasSubtotal > 0
+        ? ((utilidadNetaSinIva / _ventasSubtotal) * 100.0)
         : 0.0;
-    final balanceIva = _ventasIva - _comprasIva;
+    final balanceIva = _ventasIva - (_comprasIva + _gastosIva);
 
-    final maxBarra = (_ventasTotal > _comprasTotal ? _ventasTotal : _comprasTotal);
+    final egresosConIva = _comprasTotal + _gastosTotal;
+    final maxBarra = (_ventasTotal > egresosConIva ? _ventasTotal : egresosConIva);
     final factorVentas = maxBarra > 0 ? (_ventasTotal / maxBarra) : 0.0;
-    final factorCompras = maxBarra > 0 ? (_comprasTotal / maxBarra) : 0.0;
+    final factorEgresos = maxBarra > 0 ? (egresosConIva / maxBarra) : 0.0;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Estadísticas Vivas y Utilidad'),
+        title: const Text('Estadísticas Vivas y Utilidad Neta'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -229,14 +262,14 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
                   ),
                   const SizedBox(height: 12),
                   _tarjetaKpi(
-                    titulo: 'UTILIDAD OPERATIVA (ANTES DE IVA)',
-                    valorPrincipal: _moneda(utilidadBrutaSinIva),
+                    titulo: 'UTILIDAD NETA REAL (VENTAS - COMPRAS - GASTOS)',
+                    valorPrincipal: _moneda(utilidadNetaSinIva),
                     subtitulo:
-                        'Margen real: ${margenPorcentaje.toStringAsFixed(1)}% | Flujo c/IVA: ${_moneda(flujoNetoConIva)}',
-                    color: utilidadBrutaSinIva >= 0
+                        'Margen neto: ${margenNetoPorc.toStringAsFixed(1)}% | Flujo c/IVA: ${_moneda(flujoNetoConIva)}',
+                    color: utilidadNetaSinIva >= 0
                         ? const Color(0xFF1B5E20)
                         : Colors.red,
-                    icono: utilidadBrutaSinIva >= 0
+                    icono: utilidadNetaSinIva >= 0
                         ? Icons.trending_up
                         : Icons.trending_down,
                   ),
@@ -256,6 +289,14 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
                     color: Colors.orange.shade800,
                     icono: Icons.shopping_cart,
                   ),
+                  _tarjetaKpi(
+                    titulo: 'GASTOS INDIRECTOS ($_numGastos recibos: Luz, Renta, Gasolina)',
+                    valorPrincipal: _moneda(_gastosTotal),
+                    subtitulo:
+                        'Subtotal s/IVA: ${_moneda(_gastosSubtotal)} | IVA Acreditable: ${_moneda(_gastosIva)}',
+                    color: Colors.deepOrange.shade700,
+                    icono: Icons.receipt_long,
+                  ),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -263,7 +304,7 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('COMPARATIVA VISUAL COMPRAS VS. VENTAS',
+                          const Text('COMPARATIVA INGRESOS VS. EGRESOS TOTALES',
                               style: TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
                           const SizedBox(height: 12),
@@ -278,12 +319,13 @@ class _EstadisticasPageState extends State<EstadisticasPage> {
                             color: const Color(0xFF1B5E20),
                           ),
                           const SizedBox(height: 12),
-                          Text('Compras (c/IVA): ${_moneda(_comprasTotal)}',
+                          Text(
+                              'Compras + Gastos Indirectos (c/IVA): ${_moneda(egresosConIva)}',
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 4),
                           LinearProgressIndicator(
-                            value: factorCompras,
+                            value: factorEgresos,
                             minHeight: 16,
                             backgroundColor: Colors.grey.shade200,
                             color: Colors.orange.shade700,
