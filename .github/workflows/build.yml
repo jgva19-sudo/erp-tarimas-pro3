@@ -19,13 +19,14 @@ jobs:
           channel: 'stable'
       - run: flutter create --platforms=android .
       - run: flutter pub get
-      - name: Parchear SDK 36 y permiso Internet
+      - name: Parchear SDK 36, Internet y desactivar R8 MLKit
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts || true
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts || true
+          sed -i 's/release {/release {\n            isMinifyEnabled = false\n            isShrinkResources = false/g' android/app/build.gradle.kts || true
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/g' android/app/src/main/AndroidManifest.xml || true
           find ~/.pub-cache/hosted/pub.dev/file_picker-* -name "build.gradle" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g' {} + || true
-      - run: flutter build apk --release
+      - run: flutter build apk --release --no-shrink
       - name: Publicar APK directo en Releases
         uses: softprops/action-gh-release@v2
         with:
