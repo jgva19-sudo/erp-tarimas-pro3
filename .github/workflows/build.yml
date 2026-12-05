@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_android:
     name: Celular Android (APK)
@@ -22,10 +25,12 @@ jobs:
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts || true
           find ~/.pub-cache/hosted/pub.dev/file_picker-* -name "build.gradle" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g' {} + || true
       - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
+      - name: Publicar APK directo en Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: ERP-Tarimas-Celular-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          tag_name: v1.0-latest
+          name: ERP Tarimas Pro (Ultima Version)
+          files: build/app/outputs/flutter-apk/app-release.apk
 
   build_windows:
     name: Laptop Windows (EXE)
@@ -38,7 +43,11 @@ jobs:
       - run: flutter create --platforms=windows .
       - run: flutter pub get
       - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
+      - name: Comprimir Windows EXE
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ERP-Tarimas-Windows.zip -Force
+      - name: Publicar Windows en Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: ERP-Tarimas-Laptop-Windows
-          path: build/windows/x64/runner/Release
+          tag_name: v1.0-latest
+          name: ERP Tarimas Pro (Ultima Version)
+          files: ERP-Tarimas-Windows.zip
