@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/nube_sync.dart';
 import '../utils/respaldo_helper.dart';
 import '../utils/whatsapp_helper.dart';
 import 'catalogos_page.dart';
 import 'estadisticas_page.dart';
+import 'gastos_page.dart';
 
 class VentasPage extends StatefulWidget {
   const VentasPage({super.key});
@@ -118,7 +120,6 @@ class _VentasPageState extends State<VentasPage> {
     }
   }
 
-  /// Inserta de forma segura leyendo las columnas reales de la tabla en SQLite
   Future<int> _insertarSeguro(
       String tabla, Map<String, dynamic> datosPropuestos) async {
     final db = await DBHelper.database;
@@ -288,6 +289,7 @@ class _VentasPageState extends State<VentasPage> {
                       where: 'id = ?',
                       whereArgs: [venta['id']],
                     );
+                    await NubeSync.sincronizarAhora();
                     if (ctx.mounted) Navigator.pop(ctx);
                     _cargarVentas();
                   },
@@ -695,6 +697,7 @@ class _VentasPageState extends State<VentasPage> {
                                 '• ${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}');
                           }
 
+                          await NubeSync.sincronizarAhora();
                           if (ctx.mounted) Navigator.pop(ctx);
                           await _cargarVentas();
 
@@ -745,6 +748,7 @@ class _VentasPageState extends State<VentasPage> {
     final db = await DBHelper.database;
     await db.update('ventas', {'estatus': 'PAGADA'},
         where: 'id = ?', whereArgs: [venta['id']]);
+    await NubeSync.sincronizarAhora();
     _cargarVentas();
   }
 
@@ -769,8 +773,18 @@ class _VentasPageState extends State<VentasPage> {
         title: const Text('Ventas y Facturación SAT'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.receipt_long),
+            tooltip: 'Gastos Indirectos (Luz, Renta, Gasolina)',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const GastosPage(),
+              ),
+            ),
+          ),
+          IconButton(
             icon: const Icon(Icons.bar_chart),
-            tooltip: 'Estadísticas Compras vs Ventas y Utilidad',
+            tooltip: 'Estadísticas Compras vs Ventas y Utilidad Neta',
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
