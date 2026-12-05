@@ -16,15 +16,17 @@ jobs:
           channel: 'stable'
       - run: flutter create --platforms=android .
       - run: flutter pub get
-      - name: Configurar SDK 36 en todos los subproyectos
+      - name: Configurar SDK 36 en app y librerias
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts || true
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts || true
           cat << 'EOF' >> android/build.gradle.kts
 
-          allprojects {
-              tasks.matching { it.name.contains("AarMetadata") }.configureEach {
-                  enabled = false
+          subprojects {
+              plugins.withId("com.android.library") {
+                  extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+                      compileSdk = 36
+                  }
               }
           }
           EOF
