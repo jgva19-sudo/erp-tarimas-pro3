@@ -9,14 +9,15 @@ import 'screens/embalaje_page.dart';
 import 'screens/ventas_page.dart';
 import 'utils/nube_sync.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
-  await NubeSync.iniciar();
   runApp(const ErpTarimasApp());
+  // Inicia la sincronización en la nube en segundo plano sin trabar el arranque
+  NubeSync.iniciar();
 }
 
 class ErpTarimasApp extends StatelessWidget {
