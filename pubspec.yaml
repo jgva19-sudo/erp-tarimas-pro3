@@ -20,6 +20,8 @@ dependencies:
   url_launcher: any
   file_picker: ^9.0.2
   supabase_flutter: any
+  image_picker: any
+  google_mlkit_text_recognition: any
 
 dev_dependencies:
   flutter_test:
