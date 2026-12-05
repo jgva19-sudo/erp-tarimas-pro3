@@ -26,7 +26,7 @@ jobs:
           sed -i 's/release {/release {\n            isMinifyEnabled = false\n            isShrinkResources = false/g' android/app/build.gradle.kts || true
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/g' android/app/src/main/AndroidManifest.xml || true
           find ~/.pub-cache/hosted/pub.dev/file_picker-* -name "build.gradle" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g' {} + || true
-      - run: flutter build apk --release --no-shrink
+      - run: flutter build apk --release --no-shrink --build-number=${{ github.run_number }}
       - name: Publicar APK directo en Releases
         uses: softprops/action-gh-release@v2
         with:
