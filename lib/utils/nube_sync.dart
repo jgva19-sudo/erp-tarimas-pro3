@@ -24,6 +24,7 @@ class NubeSync {
     'venta_items',
     'notas_embalaje',
     'catalogo_embalaje',
+    'gastos_indirectos',
   ];
 
   static Future<void> iniciar() async {
