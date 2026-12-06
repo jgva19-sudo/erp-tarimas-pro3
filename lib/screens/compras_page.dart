@@ -1,8 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
 import 'catalogos_page.dart';
 
@@ -31,10 +35,12 @@ class _ComprasPageState extends State<ComprasPage> {
       LEFT JOIN proveedores p ON c.proveedor_id = p.id
       ORDER BY c.id DESC
     ''');
-    setState(() {
-      _compras = data;
-      _cargando = false;
-    });
+    if (mounted) {
+      setState(() {
+        _compras = data;
+        _cargando = false;
+      });
+    }
   }
 
   String _extraerEstatusLimpio(String rawEstatus) {
@@ -50,6 +56,173 @@ class _ComprasPageState extends State<ComprasPage> {
       return rawEstatus.split('||').last;
     }
     return txt(compra, 'proveedor_contacto');
+  }
+
+  /// ESCÁNER OCR DE REMISIONES CON CÁMARA O GALERÍA
+  Future<void> _escanearRemisionOcr(
+    BuildContext ctx,
+    TextEditingController cantCtrl,
+    TextEditingController costoCtrl,
+  ) async {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        const SnackBar(
+            content: Text(
+                'El escáner OCR con cámara funciona desde la app del celular Android.')),
+      );
+      return;
+    }
+
+    final picker = ImagePicker();
+    final fuente = await showDialog<ImageSource>(
+      context: ctx,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Escanear Remisión / Nota'),
+        content: const Text('¿De dónde deseas tomar la foto de la nota?'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.photo_library),
+            label: const Text('Galería'),
+            onPressed: () => Navigator.pop(dCtx, ImageSource.gallery),
+          ),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.camera_alt),
+            label: const Text('Cámara'),
+            onPressed: () => Navigator.pop(dCtx, ImageSource.camera),
+          ),
+        ],
+      ),
+    );
+
+    if (fuente == null) return;
+    final foto = await picker.pickImage(source: fuente, imageQuality: 85);
+    if (foto == null) return;
+
+    final inputImage = InputImage.fromFilePath(foto.path);
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final recognized = await recognizer.processImage(inputImage);
+      final textoLeido = recognized.text;
+
+      // Extraer números detectados para sugerir cantidad y costo
+      final nums = RegExp(r'\d+(?:\.\d+)?')
+          .allMatches(textoLeido)
+          .map((m) => double.tryParse(m.group(0) ?? '') ?? 0)
+          .where((v) => v > 0)
+          .toList();
+
+      if (!ctx.mounted) return;
+      await showDialog(
+        context: ctx,
+        builder: (rCtx) => AlertDialog(
+          title: const Text('Texto Detectado en Remisión'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  color: Colors.grey.shade100,
+                  child: Text(
+                    textoLeido.isEmpty
+                        ? 'No se detectó texto claro.'
+                        : textoLeido,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+                if (nums.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('Números detectados (toca para aplicar):',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  Wrap(
+                    spacing: 6,
+                    children: nums.take(8).map((n) {
+                      return ActionChip(
+                        label: Text('Cant: $n'),
+                        onPressed: () {
+                          cantCtrl.text = n.toString();
+                          Navigator.pop(rCtx);
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(rCtx),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      await recognizer.close();
+    }
+  }
+
+  /// PEDIDO RÁPIDO DE FALTANTES EN ROJO
+  Future<void> _pedirFaltantesRapido() async {
+    final db = await DBHelper.database;
+    final sinStock = await db.query(
+      'materia_prima',
+      where: 'COALESCE(stock, 0) <= 5',
+      orderBy: 'codigo ASC',
+    );
+
+    if (sinStock.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('¡Todo el almacén tiene existencias suficientes!'),
+          backgroundColor: Color(0xFF1B5E20),
+        ),
+      );
+      return;
+    }
+
+    final listaTxt = sinStock
+        .map((m) =>
+            '• [${txt(m, 'codigo')}] ${txt(m, 'nombre')} (Actual: ${numVal(m, 'stock')} ${txt(m, 'unidad')})')
+        .join('\n');
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Materiales Agotados / Bajos'),
+        content: SingleChildScrollView(
+          child: Text(
+              'Los siguientes materiales están agotados o por terminarse:\n\n$listaTxt'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cerrar')),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B5E20),
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.send),
+            label: const Text('Pedir por WhatsApp'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await WhatsAppHelper.enviarReporte(
+                context,
+                '🪵 *SOLICITUD DE COTIZACIÓN / PEDIDO MATERIA PRIMA*\n'
+                'Empresa: SOLUCIONES INTEGRALES E INNOVACIONES\n\n'
+                '*Materiales requeridos:*\n$listaTxt',
+              );
+            },
+          ),
+        ],
+      ),
+    );
   }
   Future<void> _nuevaOrdenCompra() async {
     final db = await DBHelper.database;
@@ -100,9 +273,26 @@ class _ComprasPageState extends State<ComprasPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Nueva Orden de Compra (Precios c/IVA incluido)',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Nueva Orden de Compra (c/IVA)',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.document_scanner,
+                            size: 16, color: Color(0xFF1B5E20)),
+                        label: const Text('Escanear OCR',
+                            style: TextStyle(fontSize: 11.5)),
+                        onPressed: () =>
+                            _escanearRemisionOcr(ctx, cantCtrl, costoPtCtrl),
+                      ),
+                    ],
+                  ),
                   DropdownButtonFormField<int>(
                     value: provId,
                     isExpanded: true,
@@ -110,7 +300,8 @@ class _ComprasPageState extends State<ComprasPage> {
                     items: proveedores.map((p) {
                       return DropdownMenuItem<int>(
                         value: p['id'] as int,
-                        child: Text('${txt(p, 'codigo')} - ${txt(p, 'nombre')}'),
+                        child:
+                            Text('${txt(p, 'codigo')} - ${txt(p, 'nombre')}'),
                       );
                     }).toList(),
                     onChanged: (v) {
@@ -135,9 +326,26 @@ class _ComprasPageState extends State<ComprasPage> {
                     decoration:
                         const InputDecoration(labelText: 'Materia Prima'),
                     items: materias.map((m) {
+                      final stk = numVal(m, 'stock');
+                      final hay = stk > 5;
                       return DropdownMenuItem<int>(
                         value: m['id'] as int,
-                        child: Text('${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
+                        child: Row(
+                          children: [
+                            Icon(
+                              hay ? Icons.check_circle : Icons.warning,
+                              color: hay ? Colors.green : Colors.red,
+                              size: 15,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (Stock: $stk)',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       );
                     }).toList(),
                     onChanged: (v) {
@@ -190,6 +398,7 @@ class _ComprasPageState extends State<ComprasPage> {
                           setStateSheet(() {
                             carrito.add({
                               'materia_prima_id': mp['id'],
+                              'mp_codigo': txt(mp, 'codigo'),
                               'mp_nombre': txt(mp, 'nombre'),
                               'cantidad': cant,
                               'costo_pie_tablar': cPt,
@@ -202,117 +411,122 @@ class _ComprasPageState extends State<ComprasPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  ...carrito.map((it) => ListTile(
-                        dense: true,
-                        title: Text(
-                            '${numVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')}'),
-                        subtitle: Text(
-                            'C. Unit c/IVA: \$${numVal(it, 'costo_unitario').toStringAsFixed(2)}'),
-                        trailing: Text(
-                            '\$${numVal(it, 'subtotal').toStringAsFixed(2)}'),
-                      )),
+                  ...carrito.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final it = entry.value;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                          '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}'),
+                      subtitle: Text(
+                          'C. Unit c/IVA: \$${numVal(it, 'costo_unitario').toStringAsFixed(2)} | Sub: \$${numVal(it, 'subtotal').toStringAsFixed(2)}'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete,
+                            color: Colors.red, size: 18),
+                        onPressed: () =>
+                            setStateSheet(() => carrito.removeAt(idx)),
+                      ),
+                    );
+                  }),
                   const Divider(),
+                  Text('Subtotal s/IVA: \$${imp['subtotal']!.toStringAsFixed(2)}'),
+                  Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
                   Text(
-                      'Subtotal (s/IVA): \$${imp['subtotal']!.toStringAsFixed(2)} | IVA incluido (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
-                  Text(
-                      'TOTAL ORDEN (c/IVA): \$${imp['total']!.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
+                    'TOTAL C/IVA: \$${imp['total']!.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1B5E20),
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: carrito.isEmpty
                           ? null
                           : () async {
-                              final folio =
-                                  await DBHelper.generarFolioDiario('compras');
-                              final fecha = DateFormat('yyyy-MM-dd')
-                                  .format(DateTime.now());
-                              final provSel = proveedores
-                                  .firstWhere((e) => e['id'] == provId);
-                              final dirigidoTxt = dirigidoACtrl.text.trim();
-                              final estatusGuardar = dirigidoTxt.isNotEmpty
-                                  ? 'PENDIENTE||$dirigidoTxt'
-                                  : 'PENDIENTE';
-
-                              final compraId = await db.insert('compras', {
-                                'folio': folio,
-                                'proveedor_id': provId,
-                                'fecha': fecha,
-                                'estatus': estatusGuardar,
-                                'subtotal': imp['subtotal'],
-                                'iva': imp['iva'],
-                                'total': imp['total'],
-                              });
-
-                              final List<String> lineasMsg = [];
-                              for (final it in carrito) {
-                                await db.insert('compra_items', {
-                                  'compra_id': compraId,
-                                  'materia_prima_id': it['materia_prima_id'],
-                                  'cantidad': it['cantidad'],
-                                  'costo_pie_tablar': it['costo_pie_tablar'],
-                                  'costo_unitario': it['costo_unitario'],
-                                  'subtotal': it['subtotal'],
-                                });
-                                lineasMsg.add(
-                                    '• ${numVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')} (\$${numVal(it, 'subtotal').toStringAsFixed(2)})');
-                              }
-
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _cargarCompras();
-
-                              if (mounted) {
-                                await WhatsAppHelper.enviarReporte(
-                                  context,
-                                  '🛒 *ORDEN DE COMPRA GENERADA*\n'
-                                  'Folio: *#$folio*\n'
-                                  'Proveedor: ${txt(provSel, 'nombre')}\n'
-                                  '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
-                                  'Fecha: $fecha\n\n'
-                                  '*Materiales:*\n${lineasMsg.join('\n')}\n\n'
-                                  'Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}\n'
-                                  'IVA Incluido: \$${imp['iva']!.toStringAsFixed(2)}\n'
-                                  'Total c/IVA: *\$${imp['total']!.toStringAsFixed(2)}*',
-                                );
-                              }
-                            },
-                      child: const Text('Generar Orden de Compra'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _recibirOCorregirCompra(Map<String, dynamic> compra) async {
+                              final folio = await DBHelper.generarFolioDiario(
+                                  'compras');
+final fecha = DateFormat('yyyy-MM-dd')
+.format(DateTime.now());
+final dirTxt = dirigidoACtrl.text.trim();
+final estatusGuardar = dirTxt.isNotEmpty
+? 'PENDIENTE||$dirTxt'
+: 'PENDIENTE';
+final compraId = await db.insert('compras', {
+'folio': folio,
+'proveedor_id': provId,
+'fecha': fecha,
+'estatus': estatusGuardar,
+'subtotal': imp['subtotal'],
+'iva': imp['iva'],
+'total': imp['total'],
+});
+final lineas = [];
+for (final it in carrito) {
+await db.insert('compra_items', {
+'compra_id': compraId,
+'materia_prima_id': it['materia_prima_id'],
+'cantidad': it['cantidad'],
+'costo_pie_tablar': it['costo_pie_tablar'],
+'costo_unitario': it['costo_unitario'],
+'subtotal': it['subtotal'],
+});
+lineas.add(
+'• ${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} ${txt(it, 'mp_nombre')}');
+}
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarCompras();
+if (mounted) {
+final provSel = proveedores
+.firstWhere((e) => e['id'] == provId);
+await WhatsAppHelper.enviarReporte(
+context,
+'🛒 ORDEN DE COMPRA #$folio\n'
+'Proveedor: ${txt(provSel, 'nombre')}\n'
+'Total c/IVA: $${imp['total']!.toStringAsFixed(2)}\n\n'
+'Materiales solicitados:\n${lineas.join('\n')}',
+);
+}
+},
+child: const Text('Generar Orden de Compra'),
+),
+),
+],
+),
+),
+);
+},
+),
+);
+}
+    Future<void> _recibirYCorregirCompra(Map<String, dynamic> compra) async {
     final db = await DBHelper.database;
-    final estActual = _extraerEstatusLimpio(txt(compra, 'estatus'));
-    final yaEstabaRecibida = estActual != 'PENDIENTE';
-
     final items = await db.rawQuery('''
-      SELECT ci.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre, mp.stock
+      SELECT ci.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre
       FROM compra_items ci
       LEFT JOIN materia_prima mp ON ci.materia_prima_id = mp.id
       WHERE ci.compra_id = ?
     ''', [compra['id']]);
+    final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
+    if (materias.isEmpty) return;
 
-    final todasMaterias =
-        await db.query('materia_prima', orderBy: 'codigo ASC');
-
-    final List<TextEditingController> cantRecibidaCtrls = items
-        .map((it) =>
-            TextEditingController(text: numVal(it, 'cantidad').toString()))
+    final yaEstabaRecibida =
+        _extraerEstatusLimpio(txt(compra, 'estatus')).startsWith('RECIBIDA');
+    final cantRecibidaCtrls = items
+        .map((it) => TextEditingController(
+            text: numVal(it, 'cantidad').toString()))
         .toList();
 
-    List<Map<String, dynamic>> adicionales = [];
-    int mpExtraId =
-        todasMaterias.isNotEmpty ? (todasMaterias.first['id'] as int) : 0;
-    final cantExtraCtrl = TextEditingController();
+    int mpExtraId = materias.first['id'] as int;
+    final cantExtraCtrl = TextEditingController(text: '1');
+    final costoExtraCtrl = TextEditingController(
+        text: numVal(materias.first, 'costo_pie_tablar').toString());
+    final List<Map<String, dynamic>> adicionales = [];
 
     if (!mounted) return;
     await showModalBottomSheet(
@@ -334,16 +548,10 @@ class _ComprasPageState extends State<ComprasPage> {
                 children: [
                   Text(
                     yaEstabaRecibida
-                        ? 'Corregir Ingreso Orden #${txt(compra, 'folio')}'
-                        : 'Recepción Orden #${txt(compra, 'folio')}',
+                        ? 'Corregir Ingreso #${txt(compra, 'folio')}'
+                        : 'Recibir Mercancía #${txt(compra, 'folio')}',
                     style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    yaEstabaRecibida
-                        ? 'Modifica las cantidades correctas (en 0 si no entró). El inventario se ajustará automático:'
-                        : 'Escribe la cantidad real recibida por cada material (acepta fracciones):',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const Divider(),
                   ...List.generate(items.length, (i) {
@@ -353,27 +561,17 @@ class _ComprasPageState extends State<ComprasPage> {
                       child: Row(
                         children: [
                           Expanded(
-                            flex: 2,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    '${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold)),
-                                Text(
-                                    '${yaEstabaRecibida ? 'Ingresado antes' : 'Pedido'}: ${numVal(it, 'cantidad')} | Stock hoy: ${numVal(it, 'stock').toStringAsFixed(2)}',
-                                    style: const TextStyle(
-                                        fontSize: 12, color: Colors.grey)),
-                              ],
-                            ),
+                            flex: 3,
+                            child: Text(
+                                '${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}'),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
+                            flex: 2,
                             child: TextField(
                               controller: cantRecibidaCtrls[i],
                               decoration: const InputDecoration(
-                                labelText: 'Cant. Real',
+                                labelText: 'Recibido',
                                 border: OutlineInputBorder(),
                                 isDense: true,
                               ),
@@ -383,68 +581,79 @@ class _ComprasPageState extends State<ComprasPage> {
                       ),
                     );
                   }),
-                  const Divider(height: 20, thickness: 1.5),
-                  const Text(
-                      '¿AGREGAR MATERIAL ADICIONAL? (Se sumará al pago e inventario)',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1B5E20))),
-                  if (todasMaterias.isNotEmpty)
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: DropdownButtonFormField<int>(
-                            value: mpExtraId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                                labelText: 'Material Adicional'),
-                            items: todasMaterias.map((m) {
-                              return DropdownMenuItem<int>(
-                                value: m['id'] as int,
-                                child: Text(
-                                    '${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
-                              );
-                            }).toList(),
-                            onChanged: (v) =>
-                                setStateSheet(() => mpExtraId = v!),
-                          ),
+                  const Divider(),
+                  const Text('Agregar material extra recibido (opcional):',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  DropdownButtonFormField<int>(
+                    value: mpExtraId,
+                    isExpanded: true,
+                    items: materias
+                        .map((m) => DropdownMenuItem<int>(
+                              value: m['id'] as int,
+                              child: Text(
+                                  '${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      final sel = materias.firstWhere((e) => e['id'] == v);
+                      setStateSheet(() {
+                        mpExtraId = v!;
+                        costoExtraCtrl.text =
+                            numVal(sel, 'costo_pie_tablar').toString();
+                      });
+                    },
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: cantExtraCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Cant. Extra'),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: cantExtraCtrl,
-                            decoration:
-                                const InputDecoration(labelText: 'Cant. Extra'),
-                          ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: costoExtraCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Costo c/IVA PT'),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle,
-                              color: Color(0xFF1B5E20), size: 32),
-                          onPressed: () {
-                            final cantEx = CalculosMadera.parsearFraccion(
-                                cantExtraCtrl.text);
-                            if (cantEx <= 0) return;
-                            final mp = todasMaterias
-                                .firstWhere((e) => e['id'] == mpExtraId);
-                            final cUnit = numVal(mp, 'costo_unitario');
-                            setStateSheet(() {
-                              adicionales.add({
-                                'materia_prima_id': mp['id'],
-                                'mp_codigo': txt(mp, 'codigo'),
-                                'mp_nombre': txt(mp, 'nombre'),
-                                'costo_pie_tablar':
-                                    numVal(mp, 'costo_pie_tablar'),
-                                'costo_unitario': cUnit,
-                                'cantidad': cantEx,
-                                'subtotal': cantEx * cUnit,
-                              });
-                              cantExtraCtrl.clear();
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle,
+                            color: Color(0xFF1B5E20), size: 30),
+                        onPressed: () {
+                          final mp = materias
+                              .firstWhere((e) => e['id'] == mpExtraId);
+                          final cant = CalculosMadera.parsearFraccion(
+                              cantExtraCtrl.text);
+                          final cPt =
+                              double.tryParse(costoExtraCtrl.text) ?? 0.0;
+                          if (cant <= 0) return;
+
+                          final esMadera = txt(mp, 'categoria') == 'Madera';
+                          final ptOPzas = numVal(mp, 'pies_tablares_unidad');
+                          final cUnit = esMadera
+                              ? (ptOPzas * cPt)
+                              : (ptOPzas > 0 ? (cPt / ptOPzas) : cPt);
+
+                          setStateSheet(() {
+                            adicionales.add({
+                              'materia_prima_id': mp['id'],
+                              'mp_codigo': txt(mp, 'codigo'),
+                              'mp_nombre': txt(mp, 'nombre'),
+                              'cantidad': cant,
+                              'costo_pie_tablar': cPt,
+                              'costo_unitario': cUnit,
+                              'subtotal': cant * cUnit,
                             });
-                          },
-                        ),
-                      ],
-                    ),
+                          });
+                        },
+                      ),
+                    ],
+                  ),
                   ...adicionales.asMap().entries.map((entry) {
                     final idx = entry.key;
                     final ad = entry.value;
@@ -514,79 +723,64 @@ class _ComprasPageState extends State<ComprasPage> {
                               [
                                 cantRecibida,
                                 numVal(it, 'costo_pie_tablar'),
-                                cUnit,
-                                it['materia_prima_id'],
-                              ],
-                            );
-                          }
-                        }
-
-                        for (final ad in adicionales) {
-                          final subAd = numVal(ad, 'subtotal');
-                          final cantAd = numVal(ad, 'cantidad');
-                          nuevoTotalConIva += subAd;
-
-                          await db.insert('compra_items', {
-                            'compra_id': compra['id'],
-                            'materia_prima_id': ad['materia_prima_id'],
-                            'cantidad': cantAd,
-                            'costo_pie_tablar': numVal(ad, 'costo_pie_tablar'),
-                            'costo_unitario': numVal(ad, 'costo_unitario'),
-                            'subtotal': subAd,
-                          });
-
-                          await db.rawUpdate(
-                            'UPDATE materia_prima SET stock = COALESCE(stock, 0) + ? WHERE id = ?',
-                            [cantAd, ad['materia_prima_id']],
-                          );
-                        }
-
-                        final impFinal = CalculosMadera.desglosarIvaIncluido(
-                            nuevoTotalConIva);
-                        final dirigidoPrevio = _extraerDirigidoA(compra);
-                        final baseEst = yaEstabaRecibida
-                            ? 'RECIBIDA (CORREGIDA)'
-                            : (huboExtra ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA');
-                        final nuevoEstatus = dirigidoPrevio.isNotEmpty
-                            ? '$baseEst||$dirigidoPrevio'
-                            : baseEst;
-
-                        await db.update(
-                          'compras',
-                          {
-                            'estatus': nuevoEstatus,
-                            'subtotal': impFinal['subtotal'],
-                            'iva': impFinal['iva'],
-                            'total': impFinal['total'],
-                          },
-                          where: 'id = ?',
-                          whereArgs: [compra['id']],
-                        );
-
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _cargarCompras();
-
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${yaEstabaRecibida ? 'Ingreso corregido' : 'Ingreso confirmado'} e inventario actualizado. Total c/IVA: \$${impFinal['total']!.toStringAsFixed(2)}',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _procesarPdfCompra(
+cUnit,
+it['materia_prima_id'],
+],
+);
+}
+}
+for (final ad in adicionales) {
+final subAd = numVal(ad, 'subtotal');
+final cantAd = numVal(ad, 'cantidad');
+nuevoTotalConIva += subAd;
+await db.insert('compra_items', {
+'compra_id': compra['id'],
+'materia_prima_id': ad['materia_prima_id'],
+'cantidad': cantAd,
+'costo_pie_tablar': numVal(ad, 'costo_pie_tablar'),
+'costo_unitario': numVal(ad, 'costo_unitario'),
+'subtotal': subAd,
+});
+await db.rawUpdate(
+'UPDATE materia_prima SET stock = COALESCE(stock, 0) + ? WHERE id = ?',
+[cantAd, ad['materia_prima_id']],
+);
+}
+final impFinal = CalculosMadera.desglosarIvaIncluido(
+nuevoTotalConIva);
+final dirigidoPrevio = _extraerDirigidoA(compra);
+final baseEst = yaEstabaRecibida
+? 'RECIBIDA (CORREGIDA)'
+: (huboExtra ? 'RECIBIDA (+EXTRA)' : 'RECIBIDA');
+final nuevoEstatus = dirigidoPrevio.isNotEmpty
+? '$baseEst||$dirigidoPrevio'
+: baseEst;
+await db.update(
+'compras',
+{
+'estatus': nuevoEstatus,
+'subtotal': impFinal['subtotal'],
+'iva': impFinal['iva'],
+'total': impFinal['total'],
+},
+where: 'id = ?',
+whereArgs: [compra['id']],
+);
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarCompras();
+},
+),
+),
+],
+),
+),
+);
+},
+),
+);
+}
+    Future<void> _procesarPdfCompra(
     Map<String, dynamic> compra, {
     required bool compartirDirecto,
   }) async {
@@ -616,6 +810,11 @@ class _ComprasPageState extends State<ComprasPage> {
         title: const Text('Compras Materia Prima'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.warning_amber_rounded),
+            tooltip: 'Pedir Faltantes en Rojo',
+            onPressed: _pedirFaltantesRapido,
+          ),
+          IconButton(
             icon: const Icon(Icons.contacts),
             tooltip: 'Catálogo Proveedores y Clientes',
             onPressed: () => Navigator.push(
@@ -635,19 +834,16 @@ class _ComprasPageState extends State<ComprasPage> {
       body: _cargando
           ? const Center(child: CircularProgressIndicator())
           : _compras.isEmpty
-              ? const Center(child: Text('No hay órdenes de compra registradas.'))
+              ? const Center(
+                  child: Text('No hay órdenes de compra registradas.'))
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 80),
                   itemCount: _compras.length,
                   itemBuilder: (ctx, i) {
                     final c = _compras[i];
-                    final estLimpio = _extraerEstatusLimpio(txt(c, 'estatus'));
-                    final dirigidoTxt = _extraerDirigidoA(c);
-                    final esPendiente = estLimpio == 'PENDIENTE';
-                    final totalTxt = numVal(c, 'total').toStringAsFixed(2);
-                    final subTxt = numVal(c, 'subtotal').toStringAsFixed(2);
-                    final ivaTxt = numVal(c, 'iva').toStringAsFixed(2);
-
+                    final estLimpio =
+                        _extraerEstatusLimpio(txt(c, 'estatus'));
+                    final recibida = estLimpio.startsWith('RECIBIDA');
                     return Card(
                       margin: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
@@ -657,56 +853,48 @@ class _ComprasPageState extends State<ComprasPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Orden #${txt(c, 'folio')} - ${txt(c, 'proveedor_nombre')}',
+                              'Orden #${txt(c, 'folio')} - ${txt(c, 'proveedor_nombre', def: 'Proveedor')}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 15),
                             ),
                             Text(
-                              '${dirigidoTxt.isNotEmpty ? 'Atención: $dirigidoTxt\n' : ''}'
-                              'Fecha: ${txt(c, 'fecha')} | Sub: \$$subTxt | IVA: \$$ivaTxt | Total: \$$totalTxt\nEstatus: $estLimpio',
-                              style: const TextStyle(fontSize: 13),
+                              'Fecha: ${txt(c, 'fecha')} | Total c/IVA: \$${numVal(c, 'total').toStringAsFixed(2)} | $estLimpio',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: recibida
+                                    ? const Color(0xFF1B5E20)
+                                    : Colors.orange.shade900,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Row(
                               children: [
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    icon: Icon(
-                                      esPendiente
-                                          ? Icons.check_circle
-                                          : Icons.edit_note,
-                                      color: esPendiente
-                                          ? Colors.orange
-                                          : Colors.blue,
-                                      size: 16,
-                                    ),
-                                    label: Text(
-                                      esPendiente ? 'Recibir' : 'Corregir',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
+                                  child: OutlinedButton(
                                     onPressed: () =>
-                                        _recibirOCorregirCompra(c),
+                                        _recibirYCorregirCompra(c),
+                                    child: Text(
+                                      recibida ? 'Corregir' : 'Recibir',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 4),
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    icon: const Icon(Icons.print,
-                                        color: Colors.red, size: 16),
-                                    label: const Text('Ver PDF',
-                                        style: TextStyle(fontSize: 12)),
+                                  child: OutlinedButton(
                                     onPressed: () => _procesarPdfCompra(c,
                                         compartirDirecto: false),
+                                    child: const Text('Ver PDF',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 4),
                                 Expanded(
-                                  child: ElevatedButton.icon(
-                                    icon: const Icon(Icons.send, size: 16),
-                                    label: const Text('Enviar PDF',
-                                        style: TextStyle(fontSize: 12)),
+                                  child: ElevatedButton(
                                     onPressed: () => _procesarPdfCompra(c,
                                         compartirDirecto: true),
+                                    child: const Text('Enviar',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
                                 ),
                               ],
