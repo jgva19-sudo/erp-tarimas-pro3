@@ -255,6 +255,7 @@ class _InventariosPageState extends State<InventariosPage>
       }
     } catch (_) {}
   }
+
   Future<void> _abrirFormularioMateriaPrima({
     String? tipoInicial,
     Map<String, dynamic>? mpExistente,
@@ -305,6 +306,9 @@ class _InventariosPageState extends State<InventariosPage>
           ? txt(mpExistente, 'unidad', def: 'Pieza')
           : (_esTipoMadera(tipoSel) ? 'Pieza' : 'Caja / Unidad'),
     );
+
+    bool guardando = false;
+
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -496,113 +500,212 @@ class _InventariosPageState extends State<InventariosPage>
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
                           decoration: const InputDecoration(
-                            labelText: 'Costo Unitario (\$)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: stockCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Existencia (ej. 10.5 o 1/2)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: unidadCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Unidad',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
+labelText: 'Costo Unitario ($)',
+border: OutlineInputBorder(),
+),
+),
+),
+],
+),
+const SizedBox(height: 10),
+Row(
+children: [
+Expanded(
+child: TextField(
+controller: stockCtrl,
+decoration: const InputDecoration(
+labelText: 'Existencia (ej. 10.5 o 1/2)',
+border: OutlineInputBorder(),
+),
+),
+),
+const SizedBox(width: 8),
+Expanded(
+child: TextField(
+controller: unidadCtrl,
+decoration: const InputDecoration(
+labelText: 'Unidad',
+border: OutlineInputBorder(),
+),
+),
+),
+],
+),
+const SizedBox(height: 16),
+ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: const Color(0xFF1B5E20),
+foregroundColor: Colors.white,
+padding: const EdgeInsets.symmetric(vertical: 14),
+),
+icon: const Icon(Icons.save),
+label: Text(
+guardando
+? 'GUARDANDO...'
+: (esEdicion
+? 'GUARDAR CAMBIOS'
+: 'REGISTRAR MATERIA PRIMA'),
+style: const TextStyle(fontWeight: FontWeight.bold),
+),
+onPressed: guardando
+? null
+: () async {
+final codLimpio =
+codigoCtrl.text.trim().toUpperCase();
+final nomLimpio = nombreCtrl.text.trim();
+if (codLimpio.isEmpty || nomLimpio.isEmpty) return;
+setStateSheet(() => guardando = true);
+final db = await DBHelper.database;
+final dupCod = await db.query(
+'materia_prima',
+where: esEdicion
+? 'UPPER(codigo) = ? AND id != ?'
+: 'UPPER(codigo) = ?',
+whereArgs: esEdicion
+? [codLimpio, mpExistente['id']]
+: [codLimpio],
+);
+if (dupCod.isNotEmpty) {
+setStateSheet(() => guardando = false);
+if (mounted) {
+ScaffoldMessenger.of(context).showSnackBar(
+SnackBar(
+content: Text(
+'El código $codLimpio ya existe. No se permiten duplicados.'),
+backgroundColor: Colors.red.shade700,
+),
+);
+}
+return;
+}
+if (!esEdicion && esMadera) {
+final dupMed = await db.query(
+'materia_prima',
+where:
+'LOWER(nombre) = ? AND grueso_in = ? AND ancho_in = ? AND largo_in = ?',
+whereArgs: [nomLimpio.toLowerCase(), g, a, l],
+);
+if (dupMed.isNotEmpty) {
+setStateSheet(() => guardando = false);
+if (mounted) {
+ScaffoldMessenger.of(context).showSnackBar(
+SnackBar(
+content: Text(
+'Ya existe "$nomLimpio" de ${g}" x ${a}" x ${l}" (${txt(dupMed.first, 'codigo')}). Edítalo en su ficha.'),
+backgroundColor: Colors.red.shade700,
+),
+);
+}
+return;
+}
+}
+final datos = {
+'codigo': codLimpio,
+'nombre': nomLimpio,
+'categoria': esMadera ? 'Madera' : 'Insumo',
+'grueso_in': esMadera ? g : 0.0,
+'ancho_in': esMadera ? a : 0.0,
+'largo_in': esMadera ? l : 0.0,
+'pies_tablares_unidad':
+esMadera ? ptCalculado : 0.0,
+'costo_pie_tablar': esMadera ? cPt : 0.0,
+'costo_unitario': CalculosMadera.parsearFraccion(
+costoUnitCtrl.text),
+'stock':
+CalculosMadera.parsearFraccion(stockCtrl.text),
+'unidad': unidadCtrl.text.trim(),
+};
+if (esEdicion) {
+await db.update(
+'materia_prima',
+datos,
+where: 'id = ?',
+whereArgs: [mpExistente['id']],
+);
+await _asegurarTablaKardex();
+await db.insert('kardex_ajustes', {
+'tipo_inv': 'MP',
+'item_nombre':
+'${datos['codigo']} - ${datos['nombre']}',
+'movimiento': 'EDICIÓN',
+'cantidad': datos['stock'],
+'fecha': DateFormat('yyyy-MM-dd')
+.format(DateTime.now()),
+'referencia': 'Modificación de ficha / stock',
+});
+} else {
+await db.insert('materia_prima', datos);
+}
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+await _cargarTodo();
+if (mounted) {
+ScaffoldMessenger.of(context).showSnackBar(
+SnackBar(
+content: Text(esEdicion
+? 'Cambios guardados en ${datos['codigo']}'
+: 'Material ${datos['codigo']} registrado'),
+backgroundColor: const Color(0xFF1B5E20),
+),
+);
+}
+},
+),
+],
+),
+),
+);
+},
+),
+);
+}
+    Future<void> _eliminarMateriaPrima(Map<String, dynamic> mp) async {
+    final db = await DBHelper.database;
+    final enModelos = await db.query(
+      'modelo_items',
+      where: 'materia_prima_id = ?',
+      whereArgs: [mp['id']],
+    );
+    if (enModelos.isNotEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'No se puede eliminar ${txt(mp, 'codigo')} porque se usa en ${enModelos.length} modelo(s).'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
 
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1B5E20),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    icon: const Icon(Icons.save),
-                    label: Text(
-                      esEdicion ? 'GUARDAR CAMBIOS' : 'REGISTRAR MATERIA PRIMA',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    onPressed: () async {
-                      final db = await DBHelper.database;
-                      final datos = {
-                        'codigo': codigoCtrl.text.trim().toUpperCase(),
-                        'nombre': nombreCtrl.text.trim(),
-                        'categoria': esMadera ? 'Madera' : 'Insumo',
-                        'grueso_in': esMadera ? g : 0.0,
-                        'ancho_in': esMadera ? a : 0.0,
-                        'largo_in': esMadera ? l : 0.0,
-                        'pies_tablares_unidad': esMadera ? ptCalculado : 0.0,
-                        'costo_pie_tablar': esMadera ? cPt : 0.0,
-                        'costo_unitario':
-                            CalculosMadera.parsearFraccion(costoUnitCtrl.text),
-                        'stock': CalculosMadera.parsearFraccion(stockCtrl.text),
-                        'unidad': unidadCtrl.text.trim(),
-                      };
-
-                      if (esEdicion) {
-                        await db.update(
-                          'materia_prima',
-                          datos,
-                          where: 'id = ?',
-                          whereArgs: [mpExistente['id']],
-                        );
-                        await _asegurarTablaKardex();
-                        await db.insert('kardex_ajustes', {
-                          'tipo_inv': 'MP',
-                          'item_nombre':
-                              '${datos['codigo']} - ${datos['nombre']}',
-                          'movimiento': 'EDICIÓN',
-                          'cantidad': datos['stock'],
-                          'fecha':
-                              DateFormat('yyyy-MM-dd').format(DateTime.now()),
-                          'referencia': 'Modificación de ficha / stock',
-                        });
-                      } else {
-                        await db.insert('materia_prima', datos);
-                      }
-
-                      await NubeSync.sincronizarAhora();
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      await _cargarTodo();
-
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(esEdicion
-                                ? 'Cambios guardados en ${datos['codigo']}'
-                                : 'Material ${datos['codigo']} registrado'),
-                            backgroundColor: const Color(0xFF1B5E20),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+    if (!mounted) return;
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar Materia Prima'),
+        content: Text(
+            '¿Seguro que deseas eliminar ${txt(mp, 'codigo')} - ${txt(mp, 'nombre')}?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child:
+                const Text('Eliminar', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
     );
+
+    if (confirmar == true) {
+      await db.delete('materia_prima', where: 'id = ?', whereArgs: [mp['id']]);
+      await NubeSync.sincronizarAhora();
+      await _cargarTodo();
+    }
   }
+
   Future<void> _ajustarStockMp(Map<String, dynamic> mp) async {
     final db = await DBHelper.database;
     final cantCtrl = TextEditingController();
@@ -677,6 +780,7 @@ class _InventariosPageState extends State<InventariosPage>
       ),
     );
   }
+
   Future<void> _ajustarStockPt(Map<String, dynamic> mod) async {
     final db = await DBHelper.database;
     final cantCtrl = TextEditingController();
@@ -756,6 +860,7 @@ class _InventariosPageState extends State<InventariosPage>
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     double totalPiezasTerminadas = 0;
@@ -813,6 +918,7 @@ class _InventariosPageState extends State<InventariosPage>
           : TabBarView(
               controller: _tabCtrl,
               children: [
+                // PESTAÑA 1: MATERIA PRIMA CON SEMÁFORO VERDE/ROJO
                 Column(
                   children: [
                     SizedBox(
@@ -822,229 +928,282 @@ class _InventariosPageState extends State<InventariosPage>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 6),
                         children: _prefijosMaterial.entries.map((entry) {
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ActionChip(
-                              backgroundColor: Colors.green.shade50,
-                              label: Text(
-                                '+ ${entry.value} (${entry.key})',
-                                style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1B5E20)),
-                              ),
-                              onPressed: () => _abrirFormularioMateriaPrima(
-                                  tipoInicial: entry.key),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      child: TextField(
-                        onChanged: (v) => setState(() => _busquedaMp = v),
-                        decoration: InputDecoration(
-                          hintText: 'Buscar por código o material...',
-                          prefixIcon: const Icon(Icons.search),
-                          isDense: true,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: materiasFiltradas.isEmpty
-                          ? const Center(
-                              child: Text(
-                                  'Toca un prefijo arriba o "+ Materia Prima" para dar de alta.'))
-                          : ListView.builder(
-                              padding: const EdgeInsets.only(bottom: 80),
-                              itemCount: materiasFiltradas.length,
-                              itemBuilder: (ctx, i) {
-                                final mp = materiasFiltradas[i];
-                                final stk = numVal(mp, 'stock');
-                                final esMad =
-                                    txt(mp, 'categoria') == 'Madera';
-                                return Card(
-                                  margin: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 5),
-                                  child: ListTile(
-                                    onTap: () => _abrirFormularioMateriaPrima(
-                                        mpExistente: mp),
-                                    title: Text(
-                                        '${txt(mp, 'codigo')} - ${txt(mp, 'nombre')}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold)),
-                                    subtitle: Text(
-                                      esMad
-                                          ? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${numVal(mp, 'pies_tablares_unidad').toStringAsFixed(3)} PT\nCosto: \$${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}'
-                                          : 'Insumo | Costo: \$${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}',
-                                    ),
-                                    isThreeLine: true,
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: const Icon(Icons.edit,
-                                              color: Colors.blue),
-                                          tooltip: 'Editar Materia Prima',
-                                          onPressed: () =>
-                                              _abrirFormularioMateriaPrima(
-                                                  mpExistente: mp),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.tune,
-                                              color: Color(0xFF1B5E20)),
-                                          tooltip: 'Ajustar Stock',
-                                          onPressed: () => _ajustarStockMp(mp),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-
-                // PESTAÑA 2: PRODUCTO TERMINADO
-                Column(
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.all(12),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.green.shade50,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.green.shade200),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          Column(
-                            children: [
-                              const Text('Total Tarimas Listas',
-                                  style: TextStyle(fontSize: 12)),
-                              Text(totalPiezasTerminadas.toStringAsFixed(0),
-                                  style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1B5E20))),
-                            ],
-                          ),
-                          Column(
-                            children: [
-                              const Text('Valor Inventario',
-                                  style: TextStyle(fontSize: 12)),
-                              Text('\$${valorTotalTerminado.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1B5E20))),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: _modelosTerminados.isEmpty
-                          ? const Center(
-                              child: Text('No hay modelos registrados aún.'))
-                          : ListView.builder(
-                              itemCount: _modelosTerminados.length,
-                              itemBuilder: (ctx, i) {
-                                final m = _modelosTerminados[i];
-                                final st = numVal(m, 'stock_terminado');
-                                return Card(
-                                  margin: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 5),
-                                  child: ListTile(
-                                    title: Text(
-                                        '${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold)),
-                                    subtitle: Text(
-                                        'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: \$${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
-                                    trailing: IconButton(
-                                      icon: const Icon(Icons.edit_note,
-                                          color: Color(0xFF1B5E20)),
-                                      onPressed: () => _ajustarStockPt(m),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-
-                // PESTAÑA 3: KARDEX DE MOVIMIENTOS
-                Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(
-                              value: 'MP', label: Text('Materia Prima')),
-                          ButtonSegment(
-                              value: 'PT', label: Text('Prod. Terminado')),
-                        ],
-                        selected: {_filtroKardex},
-                        onSelectionChanged: (s) =>
-                            setState(() => _filtroKardex = s.first),
-                      ),
-                    ),
-                    Expanded(
-                      child: listaKardexActiva.isEmpty
-                          ? const Center(
-                              child: Text('Sin movimientos registrados.'))
-                          : ListView.builder(
-                              itemCount: listaKardexActiva.length,
-                              itemBuilder: (ctx, i) {
-                                final mov = listaKardexActiva[i];
-                                final esEntrada = txt(mov, 'tipo') == 'ENTRADA';
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: esEntrada
-                                        ? Colors.green.shade100
-                                        : Colors.orange.shade100,
-                                    child: Icon(
-                                      esEntrada
-                                          ? Icons.arrow_downward
-                                          : Icons.arrow_upward,
-                                      color: esEntrada
-                                          ? Colors.green.shade800
-                                          : Colors.orange.shade800,
-                                    ),
-                                  ),
-                                  title: Text(txt(mov, 'item'),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13)),
-                                  subtitle: Text(
-                                      '${txt(mov, 'fecha')} | ${txt(mov, 'referencia')}'),
-                                  trailing: Text(
-                                    '${esEntrada ? '+' : ''}${numVal(mov, 'cantidad')}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: esEntrada
-                                          ? Colors.green.shade800
-                                          : Colors.orange.shade900,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
+return Padding(
+padding: const EdgeInsets.only(right: 6),
+child: ActionChip(
+backgroundColor: Colors.green.shade50,
+label: Text(
+'+ ${entry.value} (${entry.key})',
+style: const TextStyle(
+fontSize: 11.5,
+fontWeight: FontWeight.bold,
+color: Color(0xFF1B5E20)),
+),
+onPressed: () => _abrirFormularioMateriaPrima(
+tipoInicial: entry.key),
+),
+);
+}).toList(),
+),
+),
+Padding(
+padding: const EdgeInsets.symmetric(
+horizontal: 12, vertical: 4),
+child: TextField(
+onChanged: (v) => setState(() => _busquedaMp = v),
+decoration: InputDecoration(
+hintText: 'Buscar por código o material...',
+prefixIcon: const Icon(Icons.search),
+isDense: true,
+border: OutlineInputBorder(
+borderRadius: BorderRadius.circular(10),
+),
+),
+),
+),
+Expanded(
+child: materiasFiltradas.isEmpty
+? const Center(
+child: Text(
+'Toca un prefijo arriba o "+ Materia Prima" para dar de alta.'))
+: ListView.builder(
+padding: const EdgeInsets.only(bottom: 80),
+itemCount: materiasFiltradas.length,
+itemBuilder: (ctx, i) {
+final mp = materiasFiltradas[i];
+final stk = numVal(mp, 'stock');
+final hayStock = stk > 0;
+final esMad =
+txt(mp, 'categoria') == 'Madera';
+return Card(
+color: hayStock
+? Colors.green.shade50
+: Colors.red.shade50,
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(10),
+side: BorderSide(
+color: hayStock
+? Colors.green.shade400
+: Colors.red.shade400,
+width: 1.2,
+),
+),
+margin: const EdgeInsets.symmetric(
+horizontal: 12, vertical: 5),
+child: ListTile(
+onTap: () => _abrirFormularioMateriaPrima(
+mpExistente: mp),
+leading: CircleAvatar(
+backgroundColor: hayStock
+? Colors.green.shade700
+: Colors.red.shade700,
+child: Icon(
+hayStock
+? Icons.check_circle
+: Icons.warning_amber_rounded,
+color: Colors.white,
+),
+),
+title: Text(
+'${txt(mp, 'codigo')} - ${txt(mp, 'nombre')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold)),
+subtitle: Text(
+esMad
+? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${numVal(mp, 'pies_tablares_unidad').toStringAsFixed(3)} PT\nCosto: $${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}'
+: 'Insumo | Costo: $${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}',
+),
+isThreeLine: true,
+trailing: Row(
+mainAxisSize: MainAxisSize.min,
+children: [
+IconButton(
+icon: const Icon(Icons.edit,
+color: Colors.blue),
+tooltip: 'Editar',
+onPressed: () =>
+_abrirFormularioMateriaPrima(
+mpExistente: mp),
+),
+IconButton(
+icon: const Icon(Icons.tune,
+color: Color(0xFF1B5E20)),
+tooltip: 'Ajustar Stock',
+onPressed: () => _ajustarStockMp(mp),
+),
+IconButton(
+icon: const Icon(Icons.delete_outline,
+color: Colors.red),
+tooltip: 'Eliminar',
+onPressed: () =>
+_eliminarMateriaPrima(mp),
+),
+],
+),
+),
+);
+},
+),
+),
+],
+),
+// PESTAÑA 2: PRODUCTO TERMINADO CON SEMÁFORO VERDE/ROJO
+Column(
+children: [
+Container(
+margin: const EdgeInsets.all(12),
+padding: const EdgeInsets.all(12),
+decoration: BoxDecoration(
+color: Colors.green.shade50,
+borderRadius: BorderRadius.circular(10),
+border: Border.all(color: Colors.green.shade200),
+),
+child: Row(
+mainAxisAlignment: MainAxisAlignment.spaceAround,
+children: [
+Column(
+children: [
+const Text('Total Tarimas Listas',
+style: TextStyle(fontSize: 12)),
+Text(totalPiezasTerminadas.toStringAsFixed(0),
+style: const TextStyle(
+fontSize: 18,
+fontWeight: FontWeight.bold,
+color: Color(0xFF1B5E20))),
+],
+),
+Column(
+children: [
+const Text('Valor Inventario',
+style: TextStyle(fontSize: 12)),
+Text('$${valorTotalTerminado.toStringAsFixed(2)}',
+style: const TextStyle(
+fontSize: 18,
+fontWeight: FontWeight.bold,
+color: Color(0xFF1B5E20))),
+],
+),
+],
+),
+),
+Expanded(
+child: _modelosTerminados.isEmpty
+? const Center(
+child: Text('No hay modelos registrados aún.'))
+: ListView.builder(
+itemCount: _modelosTerminados.length,
+itemBuilder: (ctx, i) {
+final m = _modelosTerminados[i];
+final st = numVal(m, 'stock_terminado');
+final hayPt = st > 0;
+return Card(
+color: hayPt
+? Colors.green.shade50
+: Colors.red.shade50,
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(10),
+side: BorderSide(
+color: hayPt
+? Colors.green.shade400
+: Colors.red.shade400,
+width: 1.2,
+),
+),
+margin: const EdgeInsets.symmetric(
+horizontal: 12, vertical: 5),
+child: ListTile(
+leading: CircleAvatar(
+backgroundColor: hayPt
+? Colors.green.shade700
+: Colors.red.shade700,
+child: Icon(
+hayPt
+? Icons.check_circle
+: Icons.cancel,
+color: Colors.white,
+),
+),
+title: Text(
+'${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold)),
+subtitle: Text(
+'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: $${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
+trailing: IconButton(
+icon: const Icon(Icons.edit_note,
+color: Color(0xFF1B5E20)),
+onPressed: () => _ajustarStockPt(m),
+),
+),
+);
+},
+),
+),
+],
+),
+// PESTAÑA 3: KARDEX DE MOVIMIENTOS
+Column(
+children: [
+Padding(
+padding: const EdgeInsets.all(8.0),
+child: SegmentedButton(
+segments: const [
+ButtonSegment(
+value: 'MP', label: Text('Materia Prima')),
+ButtonSegment(
+value: 'PT', label: Text('Prod. Terminado')),
+],
+selected: {_filtroKardex},
+onSelectionChanged: (s) =>
+setState(() => _filtroKardex = s.first),
+),
+),
+Expanded(
+child: listaKardexActiva.isEmpty
+? const Center(
+child: Text('Sin movimientos registrados.'))
+: ListView.builder(
+itemCount: listaKardexActiva.length,
+itemBuilder: (ctx, i) {
+final mov = listaKardexActiva[i];
+final esEntrada = txt(mov, 'tipo') == 'ENTRADA';
+return ListTile(
+leading: CircleAvatar(
+backgroundColor: esEntrada
+? Colors.green.shade100
+: Colors.orange.shade100,
+child: Icon(
+esEntrada
+? Icons.arrow_downward
+: Icons.arrow_upward,
+color: esEntrada
+? Colors.green.shade800
+: Colors.orange.shade800,
+),
+),
+title: Text(txt(mov, 'item'),
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 13)),
+subtitle: Text(
+'${txt(mov, 'fecha')} | ${txt(mov, 'referencia')}'),
+trailing: Text(
+'${esEntrada ? '+' : ''}${numVal(mov, 'cantidad')}',
+style: TextStyle(
+fontWeight: FontWeight.bold,
+color: esEntrada
+? Colors.green.shade800
+: Colors.orange.shade900,
+),
+),
+);
+},
+),
+),
+],
+),
+],
+),
+);
+}
 }
