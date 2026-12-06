@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
 
 class ModelosPage extends StatefulWidget {
@@ -34,6 +35,7 @@ class _ModelosPageState extends State<ModelosPage>
     _tabCtrl.dispose();
     super.dispose();
   }
+
   Future<void> _cargarTodo() async {
     final db = await DBHelper.database;
     final mods = await db.query('modelos', orderBy: 'id DESC');
@@ -143,6 +145,51 @@ class _ModelosPageState extends State<ModelosPage>
 
     return agrupado.values.toList();
   }
+  Future<void> _duplicarModelo(Map<String, dynamic> modOrigen) async {
+    final db = await DBHelper.database;
+    final nuevoCod = 'MOD-${(_modelos.length + 1).toString().padLeft(3, '0')}';
+
+    final nuevoId = await db.insert('modelos', {
+      'codigo': nuevoCod,
+      'nombre': '${txt(modOrigen, 'nombre')} (Copia)',
+      'tipo': txt(modOrigen, 'tipo'),
+      'largo_in': numVal(modOrigen, 'largo_in'),
+      'ancho_in': numVal(modOrigen, 'ancho_in'),
+      'alto_in': numVal(modOrigen, 'alto_in'),
+      'costo_total': numVal(modOrigen, 'costo_total'),
+      'precio_sugerido': numVal(modOrigen, 'precio_sugerido'),
+      'stock_terminado': 0.0,
+    });
+
+    final itemsOrig = await db.query(
+      'modelo_items',
+      where: 'modelo_id = ?',
+      whereArgs: [modOrigen['id']],
+    );
+    for (final it in itemsOrig) {
+      await db.insert('modelo_items', {
+        'modelo_id': nuevoId,
+        'materia_prima_id': it['materia_prima_id'],
+        'descripcion_pieza': it['descripcion_pieza'],
+        'cantidad': it['cantidad'],
+        'detalle_corte': it['detalle_corte'],
+        'subtotal': it['subtotal'],
+      });
+    }
+
+    await NubeSync.sincronizarAhora();
+    await _cargarTodo();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Modelo duplicado como $nuevoCod'),
+          backgroundColor: const Color(0xFF1B5E20),
+        ),
+      );
+    }
+  }
+
   Future<void> _nuevoModelo() async {
     final db = await DBHelper.database;
     final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
@@ -227,114 +274,90 @@ class _ModelosPageState extends State<ModelosPage>
                   TextField(
                       controller: nomCtrl,
                       decoration: const InputDecoration(
-                          labelText: 'Nombre del Modelo (ej. Tarima Estándar)')),
+                          labelText: 'Nombre del Modelo')),
                   Row(
                     children: [
                       Expanded(
                           child: TextField(
                               controller: largoModCtrl,
-                              decoration:
-                                  const InputDecoration(labelText: 'Largo"'))),
+                              decoration: const InputDecoration(
+                                  labelText: 'Largo (in)'))),
                       const SizedBox(width: 8),
                       Expanded(
                           child: TextField(
                               controller: anchoModCtrl,
-                              decoration:
-                                  const InputDecoration(labelText: 'Ancho"'))),
+                              decoration: const InputDecoration(
+                                  labelText: 'Ancho (in)'))),
                       const SizedBox(width: 8),
                       Expanded(
                           child: TextField(
-                        controller: margenCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: '% Utilidad'),
-                        onChanged: (_) => setStateSheet(() {}),
-                      )),
+                              controller: margenCtrl,
+                              onChanged: (_) => setStateSheet(() {}),
+                              decoration: const InputDecoration(
+                                  labelText: 'Margen (%)'))),
                     ],
                   ),
-                  const Divider(height: 18),
-                  const Text('Agregar Materia Prima al Despiece:',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Divider(),
                   DropdownButtonFormField<int>(
                     value: mpSelId,
                     isExpanded: true,
-                    decoration:
-                        const InputDecoration(labelText: 'Materia Prima'),
-                    items: materias.map((m) {
-                      return DropdownMenuItem<int>(
-                        value: m['id'] as int,
-                        child: Text(
-                            '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (Largo: ${numVal(m, 'largo_in')}")'),
-                      );
-                    }).toList(),
-                    onChanged: (v) => setStateSheet(() {
-                      mpSelId = v!;
-                      largoCorteCtrl.clear();
-                    }),
+                    decoration: const InputDecoration(
+                        labelText: 'Material del Despiece'),
+                    items: materias
+                        .map((m) => DropdownMenuItem<int>(
+                              value: m['id'] as int,
+                              child: Text(
+                                  '${txt(m, 'codigo')} - ${txt(m, 'nombre')}'),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setStateSheet(() => mpSelId = v!),
                   ),
                   Row(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: cantPiezaCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Piezas x Tarima'),
-                        ),
-                      ),
                       if (esMaderaActual) ...[
-                        const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: largoCorteCtrl,
                             decoration: const InputDecoration(
-                              labelText: 'Largo corte" (opc)',
-                            ),
+                                labelText: 'Largo Corte (in)'),
                           ),
                         ),
+                        const SizedBox(width: 8),
                       ],
+                      Expanded(
+                        child: TextField(
+                          controller: cantPiezaCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Cant/Tarima'),
+                        ),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.add_circle,
                             color: Color(0xFF1B5E20), size: 32),
                         onPressed: () {
-                          final mp =
-                              materias.firstWhere((e) => e['id'] == mpSelId);
-                          final cant = CalculosMadera.parsearFraccion(
-                              cantPiezaCtrl.text);
-                          if (cant <= 0) return;
+                          final cantPza =
+                              CalculosMadera.parsearFraccion(cantPiezaCtrl.text);
+                          if (cantPza <= 0) return;
 
-                          final esMad = txt(mp, 'categoria') == 'Madera';
-                          final largoCorte = CalculosMadera.parsearFraccion(
+                          final lCorte = CalculosMadera.parsearFraccion(
                               largoCorteCtrl.text);
-
-                          double cUnit = numVal(mp, 'costo_unitario');
-                          String det = 'Pieza completa';
-
-                          if (esMad && largoCorte > 0) {
-                            final ptCorte = CalculosMadera.calcularPiesTablares(
-                              gruesoIn: numVal(mp, 'grueso_in'),
-                              anchoIn: numVal(mp, 'ancho_in'),
-                              largoIn: largoCorte,
-                            );
-                            cUnit = CalculosMadera.calcularCostoMadera(
-                              piesTablares: ptCorte,
-                              costoPorPieTablar: numVal(mp, 'costo_pie_tablar'),
-                            );
-                            final largoTabla = numVal(mp, 'largo_in');
-                            final pzasTabla = largoTabla >= largoCorte
-                                ? (largoTabla / largoCorte).floor()
-                                : 1;
-                            det =
-                                'Corte ${largoCorteCtrl.text.trim()}" ($pzasTabla pzas/tabla)';
+                          double cUnit = numVal(mpActual, 'costo_unitario');
+                          if (esMaderaActual &&
+                              lCorte > 0 &&
+                              numVal(mpActual, 'largo_in') > 0) {
+                            cUnit = cUnit *
+                                (lCorte / numVal(mpActual, 'largo_in'));
                           }
 
                           setStateSheet(() {
                             despiece.add({
-                              'materia_prima_id': mp['id'],
-                              'mp_codigo': txt(mp, 'codigo'),
-                              'mp_nombre': txt(mp, 'nombre'),
-                              'cantidad': cant,
-                              'detalle_corte': det,
-                              'subtotal': cant * cUnit,
+                              'materia_prima_id': mpSelId,
+                              'descripcion_pieza': txt(mpActual, 'nombre'),
+                              'cantidad': cantPza,
+                              'detalle_corte': esMaderaActual && lCorte > 0
+                                  ? 'Corte ${largoCorteCtrl.text.trim()}"'
+                                  : 'Pieza directa',
+                              'subtotal': cUnit * cantPza,
                             });
                             largoCorteCtrl.clear();
                           });
@@ -342,93 +365,106 @@ class _ModelosPageState extends State<ModelosPage>
                       ),
                     ],
                   ),
-                  ...despiece.map((d) => ListTile(
-                        dense: true,
-                        title: Text(
-                            '${numVal(d, 'cantidad')}x ${txt(d, 'mp_nombre')}'),
-                        subtitle: Text(txt(d, 'detalle_corte')),
-                        trailing: Text(
-                            '\$${numVal(d, 'subtotal').toStringAsFixed(2)}'),
-                      )),
+                  ...despiece.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final d = entry.value;
+                    return ListTile(
+                      dense: true,
+                      title: Text(
+                          '${numVal(d, 'cantidad')}x ${txt(d, 'descripcion_pieza')} (${txt(d, 'detalle_corte')})'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete,
+                            color: Colors.red, size: 18),
+                        onPressed: () =>
+                            setStateSheet(() => despiece.removeAt(idx)),
+                      ),
+                    );
+                  }),
                   const Divider(),
                   Text(
-                      'Costo Materiales (c/IVA): \$${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: \$${precioSug.toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: despiece.isEmpty
-                          ? null
-                          : () async {
-                              if (nomCtrl.text.trim().isEmpty) return;
-                              final modId = await db.insert('modelos', {
-                                'codigo': codCtrl.text.trim(),
-                                'nombre': nomCtrl.text.trim(),
-                                'tipo': tipoSel,
-                                'largo_in': CalculosMadera.parsearFraccion(
-                                    largoModCtrl.text),
-                                'ancho_in': CalculosMadera.parsearFraccion(
-                                    anchoModCtrl.text),
-                                'costo_total': costoMatTotal,
-                                'precio_sugerido': precioSug,
-                                'stock_terminado': 0.0,
-                              });
-                              for (final d in despiece) {
-                                await db.insert('modelo_items', {
-                                  'modelo_id': modId,
-                                  'materia_prima_id': d['materia_prima_id'],
-                                  'descripcion_pieza': d['mp_nombre'],
-                                  'cantidad': d['cantidad'],
-                                  'detalle_corte': d['detalle_corte'],
-                                  'subtotal': d['subtotal'],
-                                });
-                              }
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _cargarTodo();
-                            },
-                      child: const Text('Guardar Modelo'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _abrirFormularioOrdenFabricacion(
-      {Map<String, dynamic>? modeloInicial}) async {
+'Costo Material: $${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: $${precioSug.toStringAsFixed(2)}',
+style: const TextStyle(fontWeight: FontWeight.bold),
+),
+const SizedBox(height: 10),
+SizedBox(
+width: double.infinity,
+child: ElevatedButton(
+onPressed: () async {
+if (nomCtrl.text.trim().isEmpty || despiece.isEmpty) {
+return;
+}
+final modId = await db.insert('modelos', {
+'codigo': codCtrl.text.trim().toUpperCase(),
+'nombre': nomCtrl.text.trim(),
+'tipo': tipoSel,
+'largo_in': CalculosMadera.parsearFraccion(
+largoModCtrl.text),
+'ancho_in': CalculosMadera.parsearFraccion(
+anchoModCtrl.text),
+'costo_total': costoMatTotal,
+'precio_sugerido': precioSug,
+'stock_terminado': 0.0,
+});
+for (final d in despiece) {
+await db.insert('modelo_items', {
+'modelo_id': modId,
+'materia_prima_id': d['materia_prima_id'],
+'descripcion_pieza': d['descripcion_pieza'],
+'cantidad': d['cantidad'],
+'detalle_corte': d['detalle_corte'],
+'subtotal': d['subtotal'],
+});
+}
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarTodo();
+},
+child: const Text('Guardar Modelo'),
+),
+),
+],
+),
+),
+);
+},
+),
+);
+}
+    Future<void> _abrirFormularioOrdenFabricacion({
+    Map<String, dynamic>? modeloInicial,
+  }) async {
     if (_modelos.isEmpty) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Primero crea o aprueba al menos 1 modelo.')),
+        const SnackBar(content: Text('Primero crea un modelo de tarima.')),
       );
       return;
     }
 
     final db = await DBHelper.database;
     final folioNuevo = await _generarFolioOrdenAscendente();
-    int modIdSel = modeloInicial != null
-        ? (modeloInicial['id'] as int)
-        : (_modelos.first['id'] as int);
+    int modIdSel = (modeloInicial != null
+        ? modeloInicial['id']
+        : _modelos.first['id']) as int;
 
-    final cantCtrl = TextEditingController(text: '10');
+    final cantCtrl = TextEditingController(text: '50');
+    final operadorCtrl = TextEditingController();
+    final destajoPzaCtrl = TextEditingController(text: '8.00');
+    String turnoSel = 'Matutino';
     final notasCtrl = TextEditingController();
 
     Future<List<Map<String, dynamic>>> cargarDespieceModelo(int mId) async {
       return await db.rawQuery('''
-        SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre, mp.stock,
-               mp.categoria as mp_categoria, mp.largo_in as mp_largo_in
+        SELECT mi.*, mp.codigo as mp_codigo, mp.nombre as mp_nombre,
+               mp.categoria as mp_categoria, mp.largo_in as mp_largo_in,
+               mp.stock as stock
         FROM modelo_items mi
         LEFT JOIN materia_prima mp ON mi.materia_prima_id = mp.id
         WHERE mi.modelo_id = ?
       ''', [mId]);
     }
 
-    List<Map<String, dynamic>> despieceActual =
-        await cargarDespieceModelo(modIdSel);
+    var despieceActual = await cargarDespieceModelo(modIdSel);
 
     if (!mounted) return;
     await showModalBottomSheet(
@@ -437,7 +473,9 @@ class _ModelosPageState extends State<ModelosPage>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
           final cantLote = double.tryParse(cantCtrl.text) ?? 0.0;
-          final modActual = _modelos.firstWhere((e) => e['id'] == modIdSel);
+          final destajoUnit =
+              CalculosMadera.parsearFraccion(destajoPzaCtrl.text);
+          final totalDestajo = cantLote * destajoUnit;
 
           final consumosAgrupados = _agruparConsumoPorMateriaPrima(
             despiece: despieceActual,
@@ -445,10 +483,8 @@ class _ModelosPageState extends State<ModelosPage>
           );
 
           bool todoDisponible = cantLote > 0 && consumosAgrupados.isNotEmpty;
-          for (final itemAg in consumosAgrupados) {
-            final reqTotal = numVal(itemAg, 'tablas_requeridas');
-            final disp = numVal(itemAg, 'stock');
-            if (disp < reqTotal) {
+          for (final c in consumosAgrupados) {
+            if (numVal(c, 'stock') < numVal(c, 'tablas_requeridas')) {
               todoDisponible = false;
             }
           }
@@ -511,7 +547,7 @@ class _ModelosPageState extends State<ModelosPage>
                       });
                     },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
@@ -519,7 +555,7 @@ class _ModelosPageState extends State<ModelosPage>
                           controller: cantCtrl,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: '2. Cantidad de Piezas / Tarimas',
+                            labelText: '2. Cant. Tarimas',
                             border: OutlineInputBorder(),
                           ),
                           onChanged: (_) => setStateSheet(() {}),
@@ -527,194 +563,207 @@ class _ModelosPageState extends State<ModelosPage>
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
-                          controller: notasCtrl,
+                        child: DropdownButtonFormField<String>(
+                          value: turnoSel,
                           decoration: const InputDecoration(
-                            labelText: 'Lote / Cliente (Opc)',
+                            labelText: 'Turno Taller',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'Matutino', child: Text('Matutino')),
+                            DropdownMenuItem(
+                                value: 'Vespertino',
+                                child: Text('Vespertino')),
+                            DropdownMenuItem(
+                                value: 'Extra', child: Text('Tiempo Extra')),
+                          ],
+                          onChanged: (v) => setStateSheet(() => turnoSel = v!),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: operadorCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Operador / Cuadrilla',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: destajoPzaCtrl,
+                          onChanged: (_) => setStateSheet(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Destajo \$/pza',
                             border: OutlineInputBorder(),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const Divider(height: 20, thickness: 1.5),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.amber.shade300),
+                    ),
+                    child: Text(
+                      'Mano de Obra (Destajo Total): \$${totalDestajo.toStringAsFixed(2)} (\$${destajoUnit.toStringAsFixed(2)} x ${cantLote.toStringAsFixed(0)} pzas)',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: notasCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Lote / Cliente / Observaciones',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const Divider(height: 18, thickness: 1.5),
                   Text(
-                    '3. DESGLOSE SUMADO POR MATERIA PRIMA (${cantLote.toStringAsFixed(0)} PZAS):',
+                    '3. DESGLOSE POR MATERIA PRIMA (${cantLote.toStringAsFixed(0)} PZAS):',
                     style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                         color: Color(0xFF1B5E20)),
                   ),
                   const SizedBox(height: 6),
-                  if (consumosAgrupados.isEmpty)
-                    const Text(
-                      'Este modelo no tiene materiales asignados en su despiece.',
-                      style: TextStyle(color: Colors.red),
-                    )
-                  else
-                    ...consumosAgrupados.map((itemAg) {
-                      final tablasReq = numVal(itemAg, 'tablas_requeridas');
-                      final disp = numVal(itemAg, 'stock');
-                      final alcanza = disp >= tablasReq;
-                      final faltante = tablasReq - disp;
-                      final detalles =
-                          (itemAg['detalles'] as List<String>);
+                  ...consumosAgrupados.map((itemAg) {
+                    final tablasReq = numVal(itemAg, 'tablas_requeridas');
+                    final disp = numVal(itemAg, 'stock');
+                    final alcanza = disp >= tablasReq;
+                    final faltante = tablasReq - disp;
+                    final detalles = (itemAg['detalles'] as List<String>);
 
-                      return Card(
-                        color: alcanza
-                            ? Colors.green.shade50
-                            : Colors.red.shade50,
-                        margin: const EdgeInsets.only(bottom: 6),
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${txt(itemAg, 'mp_codigo')} - ${txt(itemAg, 'mp_nombre')}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 13),
-                              ),
-                              ...detalles.map((det) => Text(
-                                    '• $det',
-                                    style: const TextStyle(fontSize: 11.5),
-                                  )),
-                              const Divider(height: 8),
-                              Text(
-                                'TOTAL A DESCONTAR DE INVENTARIO: ${tablasReq.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold),
-                              ),
-                              Text(
-                                alcanza
-                                    ? '✔ Disponible en almacén: ${disp.toStringAsFixed(2)} (Sobrante: ${(disp - tablasReq).toStringAsFixed(2)})'
-                                    : '✖ Disponible: ${disp.toStringAsFixed(2)} — FALTAN ${faltante.toStringAsFixed(2)} en almacén',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: alcanza
-                                      ? const Color(0xFF1B5E20)
-                                      : Colors.red,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      icon: const Icon(Icons.precision_manufacturing),
-                      label: Text(todoDisponible
-                          ? 'Lanzar Orden $folioNuevo y Descontar Almacén'
-                          : 'Revisa Cantidad o Stock Insuficiente'),
-                      onPressed: !todoDisponible
-                          ? null
-                          : () async {
-                              try {
-                                await db.transaction((txn) async {
-                                  for (final itemAg in consumosAgrupados) {
-                                    final mpId = itemAg['materia_prima_id'];
-                                    final reqTotal =
-                                        numVal(itemAg, 'tablas_requeridas');
-                                    final resMp = await txn.query(
-                                      'materia_prima',
-                                      columns: ['stock', 'nombre'],
-                                      where: 'id = ?',
-                                      whereArgs: [mpId],
-                                    );
-                                    if (resMp.isEmpty) {
-                                      throw Exception(
-                                          'Materia prima no encontrada.');
-                                    }
-                                    final stockActual =
-                                        numVal(resMp.first, 'stock');
-                                    if (stockActual < reqTotal) {
-                                      throw Exception(
-                                          'Stock insuficiente de ${txt(resMp.first, 'nombre')}: disponible ${stockActual.toStringAsFixed(2)}, requerido ${reqTotal.toStringAsFixed(2)}');
-                                    }
-                                  }
-
-                                  for (final itemAg in consumosAgrupados) {
-                                    final reqTotal =
-                                        numVal(itemAg, 'tablas_requeridas');
-                                    await txn.rawUpdate(
-                                      'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
-                                      [reqTotal, itemAg['materia_prima_id']],
-                                    );
-                                  }
-
-                                  final fecha = DateFormat('yyyy-MM-dd')
-                                      .format(DateTime.now());
-                                  await txn.insert('ordenes_fabricacion', {
-                                    'folio': folioNuevo,
-                                    'modelo_id': modActual['id'],
-                                    'cantidad': cantLote,
-                                    'fecha': fecha,
-                                    'estatus': 'EN PROCESO',
-                                    'notas': notasCtrl.text.trim(),
-                                  });
-                                });
-
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                await _cargarTodo();
-                                _tabCtrl.animateTo(1);
-
-                                if (mounted) {
-                                  final fecha = DateFormat('yyyy-MM-dd')
-                                      .format(DateTime.now());
-                                  await WhatsAppHelper.enviarReporte(
-                                    context,
-                                    '🏭 *ORDEN DE FABRICACIÓN LANZADA*\n'
-                                    'Folio: *$folioNuevo*\n'
-                                    'Modelo: ${txt(modActual, 'codigo')} - ${txt(modActual, 'nombre')}\n'
-                                    'Cantidad a producir: *${cantLote.toStringAsFixed(0)} piezas*\n'
-                                    'Fecha: $fecha\n'
-                                    'Estatus: EN PROCESO',
-                                  );
-                                }
-                              } catch (e) {
-                                if (ctx.mounted) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    SnackBar(
-                                      content: Text(e
-                                          .toString()
-                                          .replaceAll('Exception: ', '')),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _terminarOrden(Map<String, dynamic> orden) async {
+                    return Card(
+                      color:
+                          alcanza ? Colors.green.shade50 : Colors.red.shade50,
+                      margin: const EdgeInsets.only(bottom: 6),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${txt(itemAg, 'mp_codigo')} - ${txt(itemAg, 'mp_nombre')}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+...detalles.map((det) => Text(
+'• $det',
+style: const TextStyle(fontSize: 11.5),
+)),
+const Divider(height: 8),
+Text(
+alcanza
+? '✔ Disponible: ${disp.toStringAsFixed(2)} | Descontar: ${tablasReq.toStringAsFixed(2)}'
+: '✖ Disponible: ${disp.toStringAsFixed(2)} — FALTAN ${faltante.toStringAsFixed(2)}',
+style: TextStyle(
+fontSize: 12,
+fontWeight: FontWeight.bold,
+color: alcanza
+? const Color(0xFF1B5E20)
+: Colors.red,
+),
+),
+],
+),
+),
+);
+}),
+const SizedBox(height: 10),
+SizedBox(
+width: double.infinity,
+child: ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: const Color(0xFF1B5E20),
+foregroundColor: Colors.white,
+),
+icon: const Icon(Icons.precision_manufacturing),
+label: Text(todoDisponible
+? 'Lanzar Orden $folioNuevo y Descontar Almacén'
+: 'Revisa Cantidad o Stock Insuficiente'),
+onPressed: !todoDisponible
+? null
+: () async {
+await db.transaction((txn) async {
+for (final itemAg in consumosAgrupados) {
+final mpId = itemAg['materia_prima_id'];
+final reqTotal =
+numVal(itemAg, 'tablas_requeridas');
+await txn.rawUpdate(
+'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
+[reqTotal, mpId],
+);
+}
+final opTxt = operadorCtrl.text.trim().isEmpty
+? 'Sin asignar'
+: operadorCtrl.text.trim();
+final notaTaller =
+'Operador: $opTxt | Turno: $turnoSel | Destajo: $${totalDestajo.toStringAsFixed(2)}'
+'${notasCtrl.text.trim().isNotEmpty ? ' | ${notasCtrl.text.trim()}' : ''}';
+await txn.insert('ordenes_fabricacion', {
+'folio': folioNuevo,
+'modelo_id': modIdSel,
+'cantidad': cantLote,
+'fecha': DateFormat('yyyy-MM-dd')
+.format(DateTime.now()),
+'estatus': 'EN PROCESO',
+'notas': notaTaller,
+});
+});
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarTodo();
+},
+),
+),
+],
+),
+),
+);
+},
+),
+);
+}
+    Future<void> _terminarOrden(Map<String, dynamic> orden) async {
     final db = await DBHelper.database;
     final cant = numVal(orden, 'cantidad');
-    await db.update('ordenes_fabricacion', {'estatus': 'TERMINADA'},
-        where: 'id = ?', whereArgs: [orden['id']]);
+    await db.update(
+      'ordenes_fabricacion',
+      {'estatus': 'TERMINADA'},
+      where: 'id = ?',
+      whereArgs: [orden['id']],
+    );
     await db.rawUpdate(
       'UPDATE modelos SET stock_terminado = COALESCE(stock_terminado, 0) + ? WHERE id = ?',
       [cant, orden['modelo_id']],
     );
+    await NubeSync.sincronizarAhora();
     _cargarTodo();
+
     if (!mounted) return;
+    final notasTaller = txt(orden, 'notas');
     await WhatsAppHelper.enviarReporte(
       context,
       '✅ *PRODUCCIÓN TERMINADA*\n'
       'Orden: *${txt(orden, 'folio')}*\n'
       'Modelo: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}\n'
-      'Ingreso a Producto Terminado: *+${cant.toStringAsFixed(0)} piezas*',
+      'Ingreso a Producto Terminado: *+${cant.toStringAsFixed(0)} piezas*\n'
+      '${notasTaller.isNotEmpty ? 'Taller: $notasTaller' : ''}',
     );
   }
 
@@ -737,6 +786,7 @@ class _ModelosPageState extends State<ModelosPage>
 
     await GeneradorPdf.imprimirOrdenFabricacion(orden, despieceAjustado);
   }
+
   @override
   Widget build(BuildContext context) {
     final enOrdenes = _tabCtrl.index == 1;
@@ -778,27 +828,74 @@ class _ModelosPageState extends State<ModelosPage>
                         itemBuilder: (ctx, i) {
                           final m = _modelos[i];
                           final stockTerm = numVal(m, 'stock_terminado');
+                          final hayStock = stockTerm > 0;
                           final costoTxt =
                               numVal(m, 'costo_total').toStringAsFixed(2);
                           final precioTxt =
                               numVal(m, 'precio_sugerido').toStringAsFixed(2);
                           return Card(
+                            color: hayStock
+                                ? Colors.green.shade50
+                                : Colors.white,
                             margin: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
-                            child: ListTile(
-                              title: Text(
-                                  '${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold)),
-                              subtitle: Text(
-                                '${txt(m, 'tipo')} (${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}") | Terminado: ${stockTerm.toStringAsFixed(0)} pzas\nCosto Mat: \$$costoTxt | P. Sug: \$$precioTxt',
-                              ),
-                              trailing: ElevatedButton.icon(
-                                icon: const Icon(Icons.play_arrow, size: 18),
-                                label: const Text('Producir'),
-                                onPressed: () =>
-                                    _abrirFormularioOrdenFabricacion(
-                                        modeloInicial: m),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        hayStock
+                                            ? Icons.check_circle
+                                            : Icons.inventory_2_outlined,
+                                        color: hayStock
+                                            ? Colors.green.shade700
+                                            : Colors.grey,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          '${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${txt(m, 'tipo')} (${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}") | Terminado: ${stockTerm.toStringAsFixed(0)} pzas\nCosto Mat: \$$costoTxt | P. Sug: \$$precioTxt',
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        icon: const Icon(Icons.copy, size: 16),
+                                        label: const Text('Duplicar'),
+                                        onPressed: () => _duplicarModelo(m),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFF1B5E20),
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        icon: const Icon(Icons.play_arrow,
+                                            size: 18),
+                                        label: const Text('Producir'),
+                                        onPressed: () =>
+                                            _abrirFormularioOrdenFabricacion(
+                                                modeloInicial: m),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           );
@@ -815,6 +912,7 @@ class _ModelosPageState extends State<ModelosPage>
                           final enProceso = txt(o, 'estatus') == 'EN PROCESO';
                           final cantTxt =
                               numVal(o, 'cantidad').toStringAsFixed(0);
+                          final notasTxt = txt(o, 'notas');
                           return Card(
                             margin: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
@@ -824,7 +922,10 @@ class _ModelosPageState extends State<ModelosPage>
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold)),
                               subtitle: Text(
-                                  'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'),
+                                'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'
+                                '${notasTxt.isNotEmpty ? '\n$notasTxt' : ''}',
+                              ),
+                              isThreeLine: notasTxt.isNotEmpty,
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -845,10 +946,10 @@ class _ModelosPageState extends State<ModelosPage>
                               ),
                             ),
                           );
-                        },
-                      ),
-              ],
-            ),
-    );
-  }
+},
+),
+],
+),
+);
+}
 }
