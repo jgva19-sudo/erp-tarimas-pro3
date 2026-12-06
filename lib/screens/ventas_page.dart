@@ -595,7 +595,7 @@ controller: cantCtrl,
 keyboardType: TextInputType.number,
 decoration:
 const InputDecoration(labelText: 'Cantidad'),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 8),
@@ -685,7 +685,7 @@ setStateSheet(() => partidas.removeAt(idx)),
 const Divider(),
 Text('Subtotal: $${imp['subtotal']!.toStringAsFixed(2)}'),
 Text('IVA (16%): $${imp['iva']!.toStringAsFixed(2)}'),
-Text('TOTAL: $${imp['total']!.toStringAsFixed(2)}',
+Text('TOTAL: \$${imp['total']!.toStringAsFixed(2)}',
 style: const TextStyle(
 fontWeight: FontWeight.bold, fontSize: 16)),
 const SizedBox(height: 10),
@@ -807,7 +807,7 @@ context,
 '💰 NUEVA VENTA REGISTRADA\n'
 'Folio: #$folio\n'
 'Cliente: $nomCli\n'
-'Total: $${impFinal['total']!.toStringAsFixed(2)}\n\n'
+'Total: \$${impFinal['total']!.toStringAsFixed(2)}\n\n'
 'Detalle:\n${lineasMsg.join('\n')}',
 );
 }
@@ -900,7 +900,7 @@ style: const TextStyle(
 fontWeight: FontWeight.bold, fontSize: 15),
 ),
 Text(
-'Fecha: ${txt(v, 'fecha')} | Total: $$totalTxt | ${txt(v, 'estatus')}'
+1. 'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
 '${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT / Siigo'}',
 style: TextStyle(
 fontSize: 12.5,
