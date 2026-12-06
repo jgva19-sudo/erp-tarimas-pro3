@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 
 String txt(Map<String, dynamic> map, String key, {String def = ''}) {
@@ -25,7 +26,20 @@ class DBHelper {
     return _db!;
   }
 
-  static Future<void> _asegurarTablasProduccion(Database db) async {
+  static Future<String> obtenerRutaBD() async {
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final carpeta = Directory(join(docsDir.path, 'ERP_Tarimas_Pro'));
+      if (!await carpeta.exists()) {
+        await carpeta.create(recursive: true);
+      }
+      return join(carpeta.path, 'erp_tarimas_pro_v1.db');
+    }
+    final dbPath = await getDatabasesPath();
+    return join(dbPath, 'erp_tarimas_pro_v1.db');
+  }
+
+  static Future<void> _asegurarTablas(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS ordenes_fabricacion (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,19 +51,36 @@ class DBHelper {
         notas TEXT
       )
     ''');
-    try {
-      await db.execute(
-          'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0');
-    } catch (_) {}
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS kardex_ajustes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tipo_inv TEXT,
+        item_nombre TEXT,
+        movimiento TEXT,
+        cantidad REAL,
+        fecha TEXT,
+        referencia TEXT
+      )
+    ''');
+    final alters = [
+      'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0',
+      'ALTER TABLE modelos ADD COLUMN alto_in REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN alto_in REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN notas TEXT',
+    ];
+    for (final sql in alters) {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
   }
 
   static Future<Database> _initDB() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'erp_tarimas_pro_v1.db');
+    final path = await obtenerRutaBD();
 
     final database = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE config (
@@ -85,6 +116,7 @@ class DBHelper {
             unidad TEXT
           )
         ''');
+
         await db.execute('''
           CREATE TABLE modelos (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -93,6 +125,7 @@ class DBHelper {
             tipo TEXT,
             largo_in REAL,
             ancho_in REAL,
+            alto_in REAL DEFAULT 0,
             costo_total REAL,
             precio_sugerido REAL,
             stock_terminado REAL DEFAULT 0
@@ -146,6 +179,7 @@ class DBHelper {
             subtotal REAL
           )
         ''');
+
         await db.execute('''
           CREATE TABLE clientes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -169,10 +203,12 @@ class DBHelper {
             tipo_producto TEXT,
             largo_in REAL,
             ancho_in REAL,
+            alto_in REAL DEFAULT 0,
             fecha TEXT,
             precio_sin_iva REAL,
             iva REAL,
-            total_con_iva REAL
+            total_con_iva REAL,
+            notas TEXT
           )
         ''');
 
@@ -203,9 +239,10 @@ class DBHelper {
       },
     );
 
-    await _asegurarTablasProduccion(database);
+    await _asegurarTablas(database);
     return database;
   }
+
   static Future<Map<String, dynamic>> obtenerConfig() async {
     final db = await database;
     const datosFiscales = {
@@ -287,19 +324,10 @@ class DBHelper {
     return '$prefijo-${maxNum + 1}';
   }
 
-  static Future<String> obtenerRutaBD() async {
-    final dbPath = await getDatabasesPath();
-    return join(dbPath, 'erp_tarimas_pro_v1.db');
-  }
-
-  static Future<void> restaurarBD(String rutaArchivoRespaldo) async {
+  static Future<void> cerrarBD() async {
     if (_db != null) {
       await _db!.close();
       _db = null;
     }
-    final rutaDestino = await obtenerRutaBD();
-    final archivoOrigen = File(rutaArchivoRespaldo);
-    await archivoOrigen.copy(rutaDestino);
-    _db = await _initDB();
   }
 }
