@@ -371,14 +371,15 @@ class _Tarima3DPainter extends CustomPainter {
         [c.x1, c.y2, c.z2],
       ];
 
-      final definicionCaras = [
-        {'idx':, 'luz': 1.08},
-        {'idx':, 'luz': 0.65},
-        {'idx':, 'luz': 0.92},
-        {'idx':, 'luz': 0.85},
-        {'idx':, 'luz': 0.78},
-        {'idx':, 'luz': 0.96},
+        final definicionCaras = [
+        {'idx': <int>[4, 5, 6, 7], 'luz': 1.08},
+        {'idx': <int>[0, 1, 2, 3], 'luz': 0.65},
+        {'idx': <int>[0, 1, 5, 4], 'luz': 0.92},
+        {'idx': <int>[2, 3, 7, 6], 'luz': 0.85},
+        {'idx': <int>[1, 2, 6, 5], 'luz': 0.78},
+        {'idx': <int>[3, 0, 4, 7], 'luz': 0.96},
       ];
+
 
       for (final fc in definicionCaras) {
         final idx = fc['idx'] as List<int>;
