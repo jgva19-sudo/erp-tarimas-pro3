@@ -605,7 +605,7 @@ controller: precioUnitCtrl,
 keyboardType: const TextInputType.numberWithOptions(
 decimal: true),
 decoration: const InputDecoration(
-labelText: 'Precio Unit. ($)'),
+labelText: 'Precio Unit. (\$)',
 onChanged: (_) => setStateSheet(() {}),
 ),
 ),
@@ -671,7 +671,7 @@ trailing: Row(
 mainAxisSize: MainAxisSize.min,
 children: [
 Text(
-'$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
+'\$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
 IconButton(
 icon: const Icon(Icons.delete,
 color: Colors.red, size: 18),
@@ -683,8 +683,8 @@ setStateSheet(() => partidas.removeAt(idx)),
 );
 }),
 const Divider(),
-Text('Subtotal: $${imp['subtotal']!.toStringAsFixed(2)}'),
-Text('IVA (16%): $${imp['iva']!.toStringAsFixed(2)}'),
+Text('Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}'),
+Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
 Text('TOTAL: \$${imp['total']!.toStringAsFixed(2)}',
 style: const TextStyle(
 fontWeight: FontWeight.bold, fontSize: 16)),
@@ -900,7 +900,7 @@ style: const TextStyle(
 fontWeight: FontWeight.bold, fontSize: 15),
 ),
 Text(
-1. 'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
+'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
 '${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT / Siigo'}',
 style: TextStyle(
 fontSize: 12.5,
