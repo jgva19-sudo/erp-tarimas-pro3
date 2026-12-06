@@ -92,6 +92,7 @@ class GeneradorPdf {
     Map<String, dynamic> cot, [
     List<Map<String, dynamic>> items = const [],
     bool compartirDirecto = false,
+    Uint8List? imagen3d,
   ]) async {
     final cfg = await DBHelper.obtenerConfig();
     final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
