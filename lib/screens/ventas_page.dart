@@ -606,7 +606,7 @@ keyboardType: const TextInputType.numberWithOptions(
 decimal: true),
 decoration: const InputDecoration(
 labelText: 'Precio Unit. ($)'),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 IconButton(
@@ -841,7 +841,7 @@ icon: const Icon(Icons.receipt_long),
 tooltip: 'Gastos Indirectos',
 onPressed: () => Navigator.push(
 context,
-MaterialPageRoute(builder: () => const GastosPage()),
+MaterialPageRoute(builder: (_) => const GastosPage()),
 ),
 ),
 IconButton(
@@ -849,7 +849,7 @@ icon: const Icon(Icons.bar_chart),
 tooltip: 'Estadísticas Compras vs Ventas y Utilidad Neta',
 onPressed: () => Navigator.push(
 context,
-MaterialPageRoute(builder: () => const EstadisticasPage()),
+MaterialPageRoute(builder: (_) => const EstadisticasPage()),
 ),
 ),
 IconButton(
