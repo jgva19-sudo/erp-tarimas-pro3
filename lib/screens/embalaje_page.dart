@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../db/db_helper.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
 import 'catalogos_page.dart';
 
@@ -26,6 +27,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
     super.initState();
     _cargarNotas();
   }
+
   Future<void> _asegurarTablasEmbalaje() async {
     final db = await DBHelper.database;
     await db.execute('''
@@ -44,16 +46,15 @@ class _EmbalajePageState extends State<EmbalajePage> {
         certificado_id INTEGER DEFAULT 0
       )
     ''');
-    try {
-      await db.execute(
-          'ALTER TABLE notas_embalaje ADD COLUMN certificado_id INTEGER DEFAULT 0');
-    } catch (_) {}
-    try {
-      await db.execute('ALTER TABLE notas_embalaje ADD COLUMN hora_salida TEXT');
-    } catch (_) {}
-    try {
-      await db.execute('ALTER TABLE notas_embalaje ADD COLUMN hora_arribo TEXT');
-    } catch (_) {}
+    for (final col in [
+      'ALTER TABLE notas_embalaje ADD COLUMN certificado_id INTEGER DEFAULT 0',
+      'ALTER TABLE notas_embalaje ADD COLUMN hora_salida TEXT',
+      'ALTER TABLE notas_embalaje ADD COLUMN hora_arribo TEXT',
+    ]) {
+      try {
+        await db.execute(col);
+      } catch (_) {}
+    }
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS certificados_tratamiento (
@@ -74,6 +75,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
       )
     ''');
   }
+
   Future<String> _generarCodigoEmbalaje() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -82,15 +84,13 @@ class _EmbalajePageState extends State<EmbalajePage> {
     );
     int maxNum = 0;
     for (final row in res) {
-      final cod = txt(row, 'codigo');
-      final partes = cod.split('-');
+      final partes = txt(row, 'codigo').split('-');
       if (partes.length == 2) {
         final actual = int.tryParse(partes.last) ?? 0;
         if (actual > maxNum) maxNum = actual;
       }
     }
-    final siguiente = (maxNum + 1).toString().padLeft(4, '0');
-    return 'EMB-$siguiente';
+    return 'EMB-${(maxNum + 1).toString().padLeft(4, '0')}';
   }
 
   Future<void> _cargarNotas() async {
@@ -103,10 +103,12 @@ class _EmbalajePageState extends State<EmbalajePage> {
       LEFT JOIN certificados_tratamiento ct ON ne.certificado_id = ct.id
       ORDER BY ne.id DESC
     ''');
-    setState(() {
-      _notasEntrega = data;
-      _cargando = false;
-    });
+    if (mounted) {
+      setState(() {
+        _notasEntrega = data;
+        _cargando = false;
+      });
+    }
   }
   Future<void> _abrirCatalogoEmbalaje() async {
     await _asegurarTablasEmbalaje();
@@ -213,39 +215,21 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     const Divider(),
                     if (listaEmb.isEmpty)
                       const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 20),
-                        child: Center(
-                          child: Text(
-                              'Aún no hay códigos guardados. Toca "Nuevo Código" para crear EMB-0001.'),
-                        ),
+                        padding: EdgeInsets.all(16),
+                        child: Text('Sin códigos de embalaje registrados.'),
                       )
                     else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 300),
+                      SizedBox(
+                        height: 240,
                         child: ListView.builder(
-                          shrinkWrap: true,
                           itemCount: listaEmb.length,
-                          itemBuilder: (_, i) {
+                          itemBuilder: (ctx, i) {
                             final item = listaEmb[i];
                             return ListTile(
                               dense: true,
                               title: Text(
-                                '${txt(item, 'codigo')} - ${txt(item, 'descripcion')}',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                              subtitle:
-                                  Text('Unidad: ${txt(item, 'unidad')}'),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.delete,
-                                    color: Colors.red),
-                                onPressed: () async {
-                                  await db.delete('catalogo_embalaje',
-                                      where: 'id = ?',
-                                      whereArgs: [item['id']]);
-                                  setStateSheet(() {});
-                                },
-                              ),
+                                  '${txt(item, 'codigo')} - ${txt(item, 'descripcion')}'),
+                              subtitle: Text('Unidad: ${txt(item, 'unidad')}'),
                             );
                           },
                         ),
@@ -259,6 +243,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
       ),
     );
   }
+
   Future<void> _abrirGestorCertificados() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
@@ -273,7 +258,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
             future:
                 db.query('certificados_tratamiento', orderBy: 'id DESC'),
             builder: (ctx, snap) {
-              final listaCerts = snap.data ?? [];
+              final certs = snap.data ?? [];
               return Padding(
                 padding: EdgeInsets.only(
                   left: 16,
@@ -288,7 +273,7 @@ class _EmbalajePageState extends State<EmbalajePage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Certificados de Tratamiento (PDF)',
+                        const Text('Certificados NIMF-15 (PDF)',
                             style: TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.bold)),
                         ElevatedButton.icon(
@@ -303,32 +288,28 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                 res.files.single.path == null) {
                               return;
                             }
-                            final origen = File(res.files.single.path!);
-                            final nombreOrig = res.files.single.name;
-
+                            final rutaOrig = res.files.single.path!;
                             final nomCtrl = TextEditingController(
-                              text: nombreOrig.replaceAll('.pdf', ''),
-                            );
-                            final folioCertCtrl = TextEditingController();
+                                text: p.basenameWithoutExtension(rutaOrig));
+                            final folCtrl = TextEditingController();
 
                             if (!ctx.mounted) return;
                             await showDialog(
                               context: ctx,
                               builder: (dCtx) => AlertDialog(
-                                title: const Text('Datos del Certificado'),
+                                title: const Text('Guardar Certificado PDF'),
                                 content: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     TextField(
                                       controller: nomCtrl,
                                       decoration: const InputDecoration(
-                                          labelText: 'Nombre / Descripción'),
+                                          labelText: 'Nombre / Cliente'),
                                     ),
                                     TextField(
-                                      controller: folioCertCtrl,
+                                      controller: folCtrl,
                                       decoration: const InputDecoration(
-                                          labelText:
-                                              'Folio Certificado / Lote NIMF-15'),
+                                          labelText: 'Folio del Certificado'),
                                     ),
                                   ],
                                 ),
@@ -339,259 +320,174 @@ class _EmbalajePageState extends State<EmbalajePage> {
                                   ),
                                   ElevatedButton(
                                     onPressed: () async {
-                                      final dbDir = await getDatabasesPath();
-                                      final carpetaCerts =
-                                          Directory(p.join(dbDir, 'certs'));
-                                      if (!await carpetaCerts.exists()) {
-                                        await carpetaCerts.create(
-                                            recursive: true);
-                                      }
-                                      final destino = p.join(
-                                        carpetaCerts.path,
-                                        'cert_${DateTime.now().millisecondsSinceEpoch}.pdf',
-                                      );
-                                      await origen.copy(destino);
-
-                                      await db.insert(
-                                          'certificados_tratamiento', {
-                                        'nombre': nomCtrl.text.trim().isEmpty
-                                            ? nombreOrig
-                                            : nomCtrl.text.trim(),
-                                        'folio_cert':
-                                            folioCertCtrl.text.trim(),
-                                        'fecha': DateFormat('yyyy-MM-dd')
-                                            .format(DateTime.now()),
-                                        'ruta_archivo': destino,
-                                      });
-                                      if (dCtx.mounted) Navigator.pop(dCtx);
-                                      setStateSheet(() {});
-                                    },
-                                    child: const Text('Guardar'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                    const Divider(),
-                    if (listaCerts.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 20),
-                        child: Center(
-                            child: Text(
-                                'No hay certificados subidos. Toca "Subir PDF".')),
-                      )
-                    else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 280),
-                        child: ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: listaCerts.length,
-                          itemBuilder: (_, i) {
-                            final c = listaCerts[i];
-                            return ListTile(
-                              leading: const Icon(Icons.picture_as_pdf,
-                                  color: Colors.red),
-                              title: Text(txt(c, 'nombre'),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold)),
-                              subtitle: Text(
-                                  'Folio: ${txt(c, 'folio_cert', def: 'S/N')} | Fecha: ${txt(c, 'fecha')}'),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.delete,
-                                    color: Colors.red),
-                                onPressed: () async {
-                                  await db.delete('certificados_tratamiento',
-                                      where: 'id = ?', whereArgs: [c['id']]);
-                                  setStateSheet(() {});
-                                  _cargarNotas();
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _seleccionarYAdjuntarCertificado(
-      Map<String, dynamic> nota) async {
+final dbDir = await getDatabasesPath();
+final dirCerts = Directory(
+p.join(dbDir, 'certificados_pdf'));
+if (!await dirCerts.exists()) {
+await dirCerts.create(recursive: true);
+}
+final destino = p.join(
+dirCerts.path,
+'${DateTime.now().millisecondsSinceEpoch}_${p.basename(rutaOrig)}');
+await File(rutaOrig).copy(destino);
+await db.insert(
+'certificados_tratamiento', {
+'nombre': nomCtrl.text.trim(),
+'folio_cert': folCtrl.text.trim(),
+'fecha': DateFormat('yyyy-MM-dd')
+.format(DateTime.now()),
+'ruta_archivo': destino,
+});
+if (dCtx.mounted) Navigator.pop(dCtx);
+setStateSheet(() {});
+},
+child: const Text('Guardar'),
+),
+],
+),
+);
+},
+),
+],
+),
+const Divider(),
+if (certs.isEmpty)
+const Padding(
+padding: EdgeInsets.all(16),
+child: Text('No hay certificados cargados aún.'),
+)
+else
+SizedBox(
+height: 220,
+child: ListView.builder(
+itemCount: certs.length,
+itemBuilder: (ctx, i) {
+final c = certs[i];
+return ListTile(
+leading: const Icon(Icons.picture_as_pdf,
+color: Colors.red),
+title: Text(txt(c, 'nombre')),
+subtitle: Text(
+'Folio: ${txt(c, 'folio_cert')} | Fecha: ${txt(c, 'fecha')}'),
+);
+},
+),
+),
+],
+),
+);
+},
+);
+},
+),
+);
+}
+Future _seleccionarYAdjuntarCertificado(
+Map<String, dynamic> nota) async {
+await _asegurarTablasEmbalaje();
+final db = await DBHelper.database;
+final certs =
+await db.query('certificados_tratamiento', orderBy: 'id DESC');
+if (certs.isEmpty) {
+if (!mounted) return;
+ScaffoldMessenger.of(context).showSnackBar(
+const SnackBar(
+content: Text(
+'Primero sube un certificado PDF arriba en el ícono de escudo.')),
+);
+return;
+}
+if (!mounted) return;
+await showDialog(
+context: context,
+builder: (ctx) => AlertDialog(
+title: Text('Adjuntar Certificado a #${txt(nota, 'folio')}'),
+content: SizedBox(
+width: double.maxFinite,
+child: ListView.builder(
+shrinkWrap: true,
+itemCount: certs.length,
+itemBuilder: (ctx, i) {
+final c = certs[i];
+return ListTile(
+leading:
+const Icon(Icons.verified_user, color: Color(0xFF1B5E20)),
+title: Text(txt(c, 'nombre')),
+subtitle: Text('Folio: ${txt(c, 'folio_cert')}'),
+onTap: () async {
+await db.update(
+'notas_embalaje',
+{'certificado_id': c['id']},
+where: 'id = ?',
+whereArgs: [nota['id']],
+);
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarNotas();
+},
+);
+},
+),
+),
+),
+);
+}
+    Future<void> _nuevaNotaEntrega() async {
     await _asegurarTablasEmbalaje();
     final db = await DBHelper.database;
-    final certs =
-        await db.query('certificados_tratamiento', orderBy: 'id DESC');
-
-    if (!mounted) return;
-    if (certs.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'No tienes certificados guardados. Súbelos primero en el ícono de escudo arriba.'),
-        ),
-      );
-      return;
-    }
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Adjuntar Certificado a #${txt(nota, 'folio')}'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.block, color: Colors.grey),
-                title: const Text('Sin certificado adjunto'),
-                onTap: () async {
-                  await db.update('notas_embalaje', {'certificado_id': 0},
-                      where: 'id = ?', whereArgs: [nota['id']]);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  _cargarNotas();
-                },
-              ),
-              const Divider(),
-              ...certs.map((c) {
-                final seleccionado = nota['certificado_id'] == c['id'];
-                return ListTile(
-                  leading: Icon(
-                    Icons.verified_user,
-                    color: seleccionado
-                        ? const Color(0xFF1B5E20)
-                        : Colors.blueGrey,
-                  ),
-                  title: Text(txt(c, 'nombre'),
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(
-                      'Folio: ${txt(c, 'folio_cert', def: 'S/N')} | ${txt(c, 'fecha')}'),
-                  trailing: seleccionado
-                      ? const Icon(Icons.check_circle,
-                          color: Color(0xFF1B5E20))
-                      : null,
-                  onTap: () async {
-                    await db.update(
-                      'notas_embalaje',
-                      {'certificado_id': c['id']},
-                      where: 'id = ?',
-                      whereArgs: [nota['id']],
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    _cargarNotas();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Certificado "${txt(c, 'nombre')}" adjuntado listo para imprimir o enviar.'),
-                          backgroundColor: const Color(0xFF1B5E20),
-                        ),
-                      );
-                    }
-                  },
-                );
-              }),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-  Future<void> _nuevaNotaEntrega() async {
-    await _asegurarTablasEmbalaje();
-    final db = await DBHelper.database;
-    List<Map<String, dynamic>> clientes =
-        await db.query('clientes', orderBy: 'nombre ASC');
-    List<Map<String, dynamic>> modelos =
-        await db.query('modelos', orderBy: 'codigo ASC');
-    List<Map<String, dynamic>> catEmbalaje =
+    final clientes = await db.query('clientes', orderBy: 'nombre ASC');
+    final modelos = await db.query('modelos', orderBy: 'codigo ASC');
+    var catEmbalaje =
         await db.query('catalogo_embalaje', orderBy: 'codigo ASC');
 
-    List<Map<String, String>> construirOpcionesProductos(
-      List<Map<String, dynamic>> embs,
+    String modoEncabezado = 'PROPIO';
+    int? emisorClienteId =
+        clientes.isNotEmpty ? (clientes.first['id'] as int) : null;
+
+    final receptorCtrl = TextEditingController();
+    final calleCtrl = TextEditingController();
+    final numDirCtrl = TextEditingController();
+    final coloniaCtrl = TextEditingController();
+    final ciudadCtrl = TextEditingController();
+    final horaSalidaCtrl = TextEditingController(
+        text: DateFormat('HH:mm').format(DateTime.now()));
+    final horaArriboCtrl = TextEditingController();
+    final obsCtrl = TextEditingController();
+
+    final primerSigEmb = await _generarCodigoEmbalaje();
+    final codigoProdCtrl = TextEditingController(text: primerSigEmb);
+    final descProdCtrl = TextEditingController();
+    final unidadProdCtrl = TextEditingController(text: 'PZA');
+    final cantProdCtrl = TextEditingController(text: '1');
+
+    List<Map<String, dynamic>> construirOpciones(
+      List<Map<String, dynamic>> cat,
       List<Map<String, dynamic>> mods,
     ) {
-      final List<Map<String, String>> lista = [];
-      for (final e in embs) {
-        final cod = txt(e, 'codigo');
+      final lista = <Map<String, dynamic>>[];
+      for (final m in mods) {
         lista.add({
-          'clave': 'EMB_$cod',
-          'etiqueta': '[EMBALAJE] $cod - ${txt(e, 'descripcion')}',
-          'codigo': cod,
-          'descripcion': txt(e, 'descripcion'),
-          'unidad': txt(e, 'unidad', def: 'PZA'),
+          'tipo': 'MODELO',
+          'codigo': txt(m, 'codigo'),
+          'descripcion': txt(m, 'nombre'),
+          'unidad': 'PZA',
+          'stock': numVal(m, 'stock_terminado'),
         });
       }
-      for (final m in mods) {
-        final cod = txt(m, 'codigo');
-        final desc =
-            '${txt(m, 'nombre')} (${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}")';
+      for (final e in cat) {
         lista.add({
-          'clave': 'MOD_$cod',
-          'etiqueta': '[MODELO] $cod - ${txt(m, 'nombre')}',
-          'codigo': cod,
-          'descripcion': desc,
-          'unidad': 'PZA',
+          'tipo': 'EMB',
+          'codigo': txt(e, 'codigo'),
+          'descripcion': txt(e, 'descripcion'),
+          'unidad': txt(e, 'unidad', def: 'PZA'),
+          'stock': 999999.0,
         });
       }
       return lista;
     }
 
-    List<Map<String, String>> opcionesProductos =
-        construirOpcionesProductos(catEmbalaje, modelos);
+    var opcionesProductos = construirOpciones(catEmbalaje, modelos);
+    final List<Map<String, dynamic>> partidas = [];
 
-    String modoEncabezado = 'PROPIO';
-    int emisorClienteId =
-        clientes.isNotEmpty ? (clientes.first['id'] as int) : 0;
-
-    int? destinatarioAgendaId =
-        clientes.isNotEmpty ? (clientes.first['id'] as int) : null;
-    final receptorCtrl = TextEditingController(
-      text: clientes.isNotEmpty ? txt(clientes.first, 'nombre') : '',
-    );
-
-    final dirAgendaInicial = clientes.isNotEmpty
-        ? txt(clientes.first, 'direccion_entrega',
-            def: txt(clientes.first, 'direccion_fiscal'))
-        : '';
-    final calleCtrl = TextEditingController(text: dirAgendaInicial);
-    final numDirCtrl = TextEditingController();
-    final coloniaCtrl = TextEditingController();
-    final ciudadCtrl = TextEditingController();
-
-    final horaSalidaCtrl = TextEditingController(
-      text: DateFormat('HH:mm').format(DateTime.now()),
-    );
-    final horaArriboCtrl = TextEditingController();
-    final obsCtrl = TextEditingController();
-
-    String? claveProdSel = opcionesProductos.isNotEmpty
-        ? opcionesProductos.first['clave']
-        : null;
-    final codigoInicial = opcionesProductos.isNotEmpty
-        ? opcionesProductos.first['codigo']!
-        : await _generarCodigoEmbalaje();
-    final codigoProdCtrl = TextEditingController(text: codigoInicial);
-    final descProdCtrl = TextEditingController(
-      text: opcionesProductos.isNotEmpty
-          ? opcionesProductos.first['descripcion']!
-          : '',
-    );
-    final unidadProdCtrl = TextEditingController(
-      text: opcionesProductos.isNotEmpty
-          ? opcionesProductos.first['unidad']!
-          : 'PZA',
-    );
-    final cantProdCtrl = TextEditingController(text: '10');
-
-    List<Map<String, dynamic>> partidas = [];
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -610,291 +506,191 @@ class _EmbalajePageState extends State<EmbalajePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Nueva Nota de Entrega (Embalaje)',
+                  const Text('Nueva Orden / Nota de Entrega Embalaje',
                       style:
                           TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    value: modoEncabezado,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                        labelText: '1. Formato de Encabezado (Emisor)'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'PROPIO',
-                        child: Text(
-                            'SOLUCIONES INTEGRALES E INNOVACIONES (Propio)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'CLIENTE',
-                        child: Text('A nombre de Cliente dado de alta'),
-                      ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                          value: 'PROPIO', label: Text('Membrete Propio')),
+                      ButtonSegment(
+                          value: 'CLIENTE', label: Text('Membrete Cliente')),
                     ],
-                    onChanged: (v) =>
-                        setStateSheet(() => modoEncabezado = v!),
+                    selected: {modoEncabezado},
+                    onSelectionChanged: (s) =>
+                        setStateSheet(() => modoEncabezado = s.first),
                   ),
                   if (modoEncabezado == 'CLIENTE' && clientes.isNotEmpty)
                     DropdownButtonFormField<int>(
                       value: emisorClienteId,
+                      decoration: const InputDecoration(
+                          labelText: 'Cliente Emisor del Formato'),
+                      items: clientes
+                          .map((c) => DropdownMenuItem<int>(
+                                value: c['id'] as int,
+                                child: Text(txt(c, 'nombre')),
+                              ))
+                          .toList(),
+                      onChanged: (v) =>
+                          setStateSheet(() => emisorClienteId = v),
+                    ),
+                  if (clientes.isNotEmpty)
+                    DropdownButtonFormField<String>(
                       isExpanded: true,
                       decoration: const InputDecoration(
-                          labelText: 'Cliente que aparece en el Encabezado'),
-                      items: clientes.map((c) {
+                          labelText: 'Autocompletar Cliente Destino'),
+                      items: clientes
+                          .map((c) => DropdownMenuItem<String>(
+                                value: txt(c, 'nombre'),
+                                child: Text(txt(c, 'nombre')),
+                              ))
+                          .toList(),
+                      onChanged: (nom) {
+                        if (nom == null) return;
+                        final cli = clientes
+                            .firstWhere((e) => txt(e, 'nombre') == nom);
+                        setStateSheet(() {
+                          receptorCtrl.text = nom;
+                          calleCtrl.text = txt(cli, 'direccion_entrega');
+                        });
+                      },
+                    ),
+                  TextField(
+                      controller: receptorCtrl,
+                      decoration: const InputDecoration(
+                          labelText: 'Cliente / Destino *')),
+                  Row(
+                    children: [
+                      Expanded(
+                          flex: 3,
+                          child: TextField(
+                              controller: calleCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Calle / Parque Ind.'))),
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child: TextField(
+                              controller: numDirCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'No.'))),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                          child: TextField(
+                              controller: coloniaCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Colonia'))),
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child: TextField(
+                              controller: ciudadCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Ciudad'))),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                          child: TextField(
+                              controller: horaSalidaCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Hora Salida'))),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: TextField(
+                              controller: horaArriboCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Hora Arribo'))),
+                    ],
+                  ),
+                  TextField(
+                      controller: obsCtrl,
+                      decoration:
+                          const InputDecoration(labelText: 'Observaciones')),
+                  const Divider(),
+                  if (opcionesProductos.isNotEmpty)
+                    DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          labelText:
+                              'Seleccionar Tarima o Código Embalaje'),
+                      items: opcionesProductos.asMap().entries.map((entry) {
+                        final op = entry.value;
+                        final esMod = op['tipo'] == 'MODELO';
+                        final stk = numVal(op, 'stock');
+                        final hay = !esMod || stk > 0;
                         return DropdownMenuItem<int>(
-                          value: c['id'] as int,
-                          child: Text(
-                              '${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
+                          value: entry.key,
+                          child: Row(
+                            children: [
+                              Icon(
+                                hay ? Icons.check_circle : Icons.cancel,
+                                color: hay ? Colors.green : Colors.red,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  esMod
+                                      ? '${txt(op, 'codigo')} - ${txt(op, 'descripcion')} (Disp: ${stk.toStringAsFixed(0)})'
+                                      : '${txt(op, 'codigo')} - ${txt(op, 'descripcion')}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         );
                       }).toList(),
-                      onChanged: (v) =>
-                          setStateSheet(() => emisorClienteId = v!),
+                      onChanged: (idx) {
+                        if (idx == null) return;
+                        final op = opcionesProductos[idx];
+                        setStateSheet(() {
+                          codigoProdCtrl.text = txt(op, 'codigo');
+                          descProdCtrl.text = txt(op, 'descripcion');
+                          unidadProdCtrl.text = txt(op, 'unidad');
+                        });
+                      },
                     ),
-                  const Divider(height: 16),
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<int>(
-                          value: destinatarioAgendaId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                              labelText: '2. Elegir Destinatario de Agenda'),
-                          items: clientes.map((c) {
-                            return DropdownMenuItem<int>(
-                              value: c['id'] as int,
-                              child: Text(
-                                  '${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
-                            );
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v == null) return;
-                            final sel =
-                                clientes.firstWhere((e) => e['id'] == v);
-                            setStateSheet(() {
-                              destinatarioAgendaId = v;
-                              receptorCtrl.text = txt(sel, 'nombre');
-                              calleCtrl.text = txt(sel, 'direccion_entrega',
-                                  def: txt(sel, 'direccion_fiscal'));
-                              numDirCtrl.clear();
-                              coloniaCtrl.clear();
-                              ciudadCtrl.clear();
-                            });
-                          },
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.person_add_alt_1,
-                            color: Color(0xFF1B5E20)),
-                        tooltip: 'Abrir Agenda de Clientes (CLI-00001)',
-                        onPressed: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  const CatalogosPage(tabInicial: 0),
-                            ),
-                          );
-                          final nuevosCli = await db.query('clientes',
-                              orderBy: 'nombre ASC');
-                          setStateSheet(() {
-                            clientes = nuevosCli;
-                            if (clientes.isNotEmpty) {
-                              destinatarioAgendaId =
-                                  clientes.first['id'] as int;
-                              emisorClienteId = clientes.first['id'] as int;
-                              receptorCtrl.text =
-                                  txt(clientes.first, 'nombre');
-                              calleCtrl.text = txt(
-                                  clientes.first, 'direccion_entrega',
-                                  def: txt(clientes.first, 'direccion_fiscal'));
-                            }
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                  TextField(
-                    controller: receptorCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Entregar a (Nombre Destinatario / Planta)',
-                    ),
-                  ),
-                  Row(
-                    children: [
+                          flex: 2,
+                          child: TextField(
+                              controller: codigoProdCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Código'))),
+                      const SizedBox(width: 6),
                       Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: calleCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Calle',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: numDirCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Número',
-                          ),
-                        ),
-                      ),
+                          flex: 3,
+                          child: TextField(
+                              controller: descProdCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Descripción'))),
                     ],
                   ),
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: coloniaCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Colonia',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
+                          child: TextField(
+                              controller: cantProdCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration:
+                                  const InputDecoration(labelText: 'Cant.'))),
+                      const SizedBox(width: 6),
                       Expanded(
-                        child: TextField(
-                          controller: ciudadCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Ciudad / Estado',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: horaSalidaCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Hora de Salida (Ej. 08:30)',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: horaArriboCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Hora de Arribo (Ej. 10:15)',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  TextField(
-                    controller: obsCtrl,
-                    decoration: const InputDecoration(
-                      labelText:
-                          'Observaciones / Orden o Transporte (Opcional)',
-                    ),
-                  ),
-                  const Divider(height: 18, thickness: 1.5),
-                  const Text('3. PRODUCTOS A ENTREGAR (EMBALAJE / MODELOS)',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1B5E20))),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          value: claveProdSel,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText:
-                                'Elegir Código Embalaje o Modelo Guardado',
-                          ),
-                          items: opcionesProductos.map((op) {
-                            return DropdownMenuItem<String>(
-                              value: op['clave'],
-                              child: Text(op['etiqueta'] ?? ''),
-                            );
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v == null) return;
-                            final sel = opcionesProductos
-                                .firstWhere((e) => e['clave'] == v);
-                            setStateSheet(() {
-                              claveProdSel = v;
-                              codigoProdCtrl.text = sel['codigo'] ?? '';
-                              descProdCtrl.text = sel['descripcion'] ?? '';
-                              unidadProdCtrl.text = sel['unidad'] ?? 'PZA';
-                            });
-                          },
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.playlist_add,
-                            color: Color(0xFF1B5E20), size: 28),
-                        tooltip: 'Nuevo Código EMB-0001 en Catálogo',
-                        onPressed: () async {
-                          await _abrirCatalogoEmbalaje();
-                          catEmbalaje = await db.query('catalogo_embalaje',
-                              orderBy: 'codigo ASC');
-                          setStateSheet(() {
-                            opcionesProductos = construirOpcionesProductos(
-                                catEmbalaje, modelos);
-                            if (opcionesProductos.isNotEmpty) {
-                              claveProdSel = opcionesProductos.first['clave'];
-                              codigoProdCtrl.text =
-                                  opcionesProductos.first['codigo']!;
-                              descProdCtrl.text =
-                                  opcionesProductos.first['descripcion']!;
-                              unidadProdCtrl.text =
-                                  opcionesProductos.first['unidad']!;
-                            }
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: codigoProdCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'Código'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: descProdCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Descripción del Producto'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: cantProdCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration:
-                              const InputDecoration(labelText: 'Cantidad'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: unidadProdCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'Unidad (PZA)'),
-                        ),
-                      ),
+                          child: TextField(
+                              controller: unidadProdCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Unidad'))),
                       IconButton(
                         icon: const Icon(Icons.add_circle,
-                            color: Color(0xFF1B5E20), size: 36),
-                        tooltip: 'Agregar a la nota',
+                            color: Color(0xFF1B5E20), size: 34),
                         onPressed: () async {
-                          final cant =
-                              double.tryParse(cantProdCtrl.text) ?? 0.0;
-                          if (descProdCtrl.text.trim().isEmpty || cant <= 0) {
+                          final cant = double.tryParse(cantProdCtrl.text) ?? 0;
+                          if (cant <= 0 || descProdCtrl.text.trim().isEmpty) {
                             return;
                           }
                           final codFinal = codigoProdCtrl.text.trim();
@@ -902,6 +698,34 @@ class _EmbalajePageState extends State<EmbalajePage> {
                           final unidFinal = unidadProdCtrl.text.trim().isEmpty
                               ? 'PZA'
                               : unidadProdCtrl.text.trim().toUpperCase();
+
+                          // Validar stock si corresponde a un modelo de tarima
+                          final modMatch = modelos.where((m) =>
+                              txt(m, 'codigo').toUpperCase() ==
+                              codFinal.toUpperCase());
+                          if (modMatch.isNotEmpty) {
+                            final disp =
+                                numVal(modMatch.first, 'stock_terminado');
+                            double yaAgregado = 0;
+                            for (final pItem in partidas) {
+                              if (txt(pItem, 'codigo').toUpperCase() ==
+                                  codFinal.toUpperCase()) {
+                                yaAgregado += numVal(pItem, 'cantidad');
+                              }
+                            }
+                            if ((cant + yaAgregado) > disp) {
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'ORDEN BLOQUEADA: Solo hay ${disp.toStringAsFixed(0)} pzas terminadas disponibles de $codFinal.'),
+                                    backgroundColor: Colors.red.shade700,
+                                  ),
+                                );
+                              }
+                              return;
+                            }
+                          }
 
                           if (codFinal.toUpperCase().startsWith('EMB-')) {
                             await db.insert(
@@ -919,8 +743,8 @@ class _EmbalajePageState extends State<EmbalajePage> {
 
                           final sigEmb = await _generarCodigoEmbalaje();
                           setStateSheet(() {
-                            opcionesProductos = construirOpcionesProductos(
-                                catEmbalaje, modelos);
+                            opcionesProductos =
+                                construirOpciones(catEmbalaje, modelos);
                             partidas.add({
                               'codigo': codFinal,
                               'descripcion': descFinal,
@@ -956,412 +780,141 @@ class _EmbalajePageState extends State<EmbalajePage> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1B5E20),
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: partidas.isEmpty
                           ? null
                           : () async {
-                              if (modoEncabezado == 'CLIENTE' &&
-                                  clientes.isEmpty) {
+                              // Verificación final de inventario antes de generar orden
+                              final modsAct = await db.query('modelos');
+                              final List<String> faltantes = [];
+                              for (final pItem in partidas) {
+                                final codReq =
+                                    txt(pItem, 'codigo').toUpperCase();
+                                final cantReq = numVal(pItem, 'cantidad');
+                                for (final m in modsAct) {
+                                  if (txt(m, 'codigo').toUpperCase() ==
+                                      codReq) {
+                                    final disp =
+                                        numVal(m, 'stock_terminado');
+                                    if (cantReq > disp) {
+                                      faltantes.add(
+                                          '• $codReq (${txt(m, 'nombre')}): Req. ${cantReq.toStringAsFixed(0)} / Disp. ${disp.toStringAsFixed(0)}');
+                                    }
+                                  }
+                                }
+                              }
+
+                              if (faltantes.isNotEmpty) {
+                                if (ctx.mounted) {
+                                  await showDialog(
+                                    context: ctx,
+                                    builder: (dCtx) => AlertDialog(
+                                      title: const Text(
+                                        'Orden Bloqueada: Sin Stock',
+                                        style: TextStyle(color: Colors.red),
+                                      ),
+                                      content: Text(
+                                        'No hay existencias suficientes para generar esta orden de embalaje:\n\n${faltantes.join('\n')}',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(dCtx),
+                                          child: const Text('Cerrar'),
+                                        ),
+                                        ElevatedButton.icon(
+                                          icon: const Icon(Icons.send),
+                                          label: const Text('Alertar WhatsApp'),
+                                          onPressed: () async {
+                                            Navigator.pop(dCtx);
+                                            await WhatsAppHelper.enviarReporte(
+                                              context,
+                                              '🚨 *ALERTA FALTANTE PARA EMBALAJE*\n'
+                                              'Cliente: ${receptorCtrl.text.trim()}\n'
+                                              'Faltante en almacén:\n${faltantes.join('\n')}',
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }
                                 return;
                               }
-                              final folio = await DBHelper.generarFolioDiario(
-                                  'notas_embalaje');
-                              final fecha = DateFormat('yyyy-MM-dd')
-                                  .format(DateTime.now());
 
-                              final List<String> partesDir = [];
-                              if (calleCtrl.text.trim().isNotEmpty) {
-                                partesDir.add(calleCtrl.text.trim());
-                              }
-                              if (numDirCtrl.text.trim().isNotEmpty) {
-                                partesDir.add('#${numDirCtrl.text.trim()}');
-                              }
-                              if (coloniaCtrl.text.trim().isNotEmpty) {
-                                partesDir.add('Col. ${coloniaCtrl.text.trim()}');
-                              }
-                              if (ciudadCtrl.text.trim().isNotEmpty) {
-                                partesDir.add(ciudadCtrl.text.trim());
-                              }
-                              final direccionCompleta = partesDir.join(', ');
-
-                              final notaGuardar = {
-                                'folio': folio,
-                                'fecha': fecha,
-                                'modo_encabezado': modoEncabezado,
-                                'emisor_id': modoEncabezado == 'CLIENTE'
-                                    ? emisorClienteId
-                                    : 0,
-                                'receptor_nombre': receptorCtrl.text.trim(),
-                                'receptor_direccion': direccionCompleta,
-                                'hora_salida': horaSalidaCtrl.text.trim(),
-                                'hora_arribo': horaArriboCtrl.text.trim(),
-                                'observaciones': obsCtrl.text.trim(),
-                                'items_json': jsonEncode(partidas),
-                                'certificado_id': 0,
-                              };
-
-                              await db.insert('notas_embalaje', notaGuardar);
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _cargarNotas();
-
-                              if (mounted) {
-                                final lineas = partidas
-                                    .map((e) =>
-                                        '• ${numVal(e, 'cantidad').toStringAsFixed(0)} ${txt(e, 'unidad')} [${txt(e, 'codigo')}] - ${txt(e, 'descripcion')}')
-                                    .join('\n');
-                                await WhatsAppHelper.enviarReporte(
-                                  context,
-                                  '📦 *NOTA DE ENTREGA EMBALAJE*\n'
-                                  'Folio: *#$folio*\n'
-                                  'Destino: ${receptorCtrl.text.trim()}\n'
-                                  'Dirección: $direccionCompleta\n'
-                                  'Salida: ${horaSalidaCtrl.text.trim()} | Arribo: ${horaArriboCtrl.text.trim()}\n'
-                                  'Fecha: $fecha\n\n'
-                                  '*Material entregado:*\n$lineas',
-                                );
-                              }
-                            },
-                      child: const Text('Guardar Nota de Entrega'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _convertirNotaAFacturaVenta(Map<String, dynamic> nota) async {
-    final db = await DBHelper.database;
-    final rawItems = txt(nota, 'items_json');
-    final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
-        ? (jsonDecode(rawItems) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList()
-        : [];
-
-    if (partidas.isEmpty) return;
-
-    final cliRes = await db.query(
-      'clientes',
-      where: 'nombre = ?',
-      whereArgs: [txt(nota, 'receptor_nombre')],
-    );
-    final cli = cliRes.isNotEmpty ? cliRes.first : <String, dynamic>{};
-
-    final preciosCtrls = List.generate(
-      partidas.length,
-      (_) => TextEditingController(text: '0.00'),
-    );
-
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Facturar Embalaje #${txt(nota, 'folio')}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Cliente: ${txt(nota, 'receptor_nombre')}',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              const Text(
-                'Captura el precio unitario SIN IVA para pasar esta entrega a Ventas / CFDI 4.0:',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-              const SizedBox(height: 10),
-              ...List.generate(partidas.length, (i) {
-                final pItem = partidas[i];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
-                    controller: preciosCtrls[i],
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText:
-                          'P. Unit s/IVA: ${numVal(pItem, 'cantidad').toStringAsFixed(0)} ${txt(pItem, 'unidad')} - ${txt(pItem, 'descripcion')}',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              double subtotal = 0;
-              final List<Map<String, dynamic>> itemsVenta = [];
-
-              for (int i = 0; i < partidas.length; i++) {
-                final pItem = partidas[i];
-                final cant = numVal(pItem, 'cantidad');
-                final pUnit = double.tryParse(preciosCtrls[i].text) ?? 0.0;
-                final sub = cant * pUnit;
-                subtotal += sub;
-                itemsVenta.add({
-                  'descripcion':
-                      'SERVICIO EMBALAJE (${txt(pItem, 'codigo')}): ${txt(pItem, 'descripcion')} [Entrega #${txt(nota, 'folio')}]',
-                  'cantidad': cant,
-                  'precio_unitario': pUnit,
-                  'subtotal': sub,
-                });
-              }
-
-              if (subtotal <= 0) return;
-              final iva = subtotal * 0.16;
-              final total = subtotal + iva;
-              final folioVenta = await DBHelper.generarFolioDiario('ventas');
-              final fechaHoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
-
-              final ventaId = await db.insert('ventas', {
-                'folio': folioVenta,
-                'cliente_nombre': txt(nota, 'receptor_nombre'),
-                'cliente_rfc': txt(cli, 'rfc'),
-                'cliente_cp': txt(cli, 'cp'),
-                'direccion_entrega': txt(nota, 'receptor_direccion'),
-                'regimen_receptor': txt(cli, 'regimen_fiscal',
-                    def: '601 - General de Ley Personas Morales'),
-                'uso_cfdi': txt(cli, 'uso_cfdi',
-                    def: 'G03 - Gastos en general'),
-                'forma_pago': '03 - Transferencia electrónica de fondos',
-                'metodo_pago': 'PUE - Pago en una sola exhibición',
-                'uuid_sat': '',
-                'fecha': fechaHoy,
-                'estatus': 'PENDIENTE PAGO',
-                'subtotal': subtotal,
-                'iva': iva,
-                'total': total,
-              });
-
-              for (final iv in itemsVenta) {
-                await db.insert('venta_items', {
-                  'venta_id': ventaId,
-                  'modelo_id': null,
-                  'descripcion': iv['descripcion'],
-                  'cantidad': iv['cantidad'],
-                  'precio_unitario': iv['precio_unitario'],
-                  'subtotal': iv['subtotal'],
-                });
-              }
-
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Listo: Creada Venta #$folioVenta por \$${total.toStringAsFixed(2)}. Abre Ventas -> CFDI SAT para copiar los datos.',
-                    ),
-                    backgroundColor: const Color(0xFF1B5E20),
-                  ),
-                );
-              }
-            },
-            child: const Text('Enviar a Ventas / SAT'),
-          ),
-        ],
-      ),
-    );
-  }
-  Future<void> _procesarPdfNotaEntrega(
-    Map<String, dynamic> nota, {
-    required bool compartirDirecto,
-  }) async {
-    final db = await DBHelper.database;
-    final modo = txt(nota, 'modo_encabezado', def: 'PROPIO');
-    Map<String, dynamic>? clienteEmisor;
-
-    if (modo == 'CLIENTE') {
-      final emisorIdInt = int.tryParse(nota['emisor_id']?.toString() ?? '') ?? 0;
-      if (emisorIdInt > 0) {
-        final res = await db.query(
-          'clientes',
-          where: 'id = ?',
-          whereArgs: [emisorIdInt],
-        );
-        if (res.isNotEmpty) {
-          clienteEmisor = res.first;
-        }
-      }
-      if (clienteEmisor == null && txt(nota, 'emisor_nombre').isNotEmpty) {
-        final resNom = await db.query(
-          'clientes',
-          where: 'nombre = ?',
-          whereArgs: [txt(nota, 'emisor_nombre')],
-        );
-        if (resNom.isNotEmpty) {
-          clienteEmisor = resNom.first;
-        }
-      }
-    }
-
-    final notaConEmisor = Map<String, dynamic>.from(nota);
-    if (clienteEmisor != null) {
-      notaConEmisor['emisor_nombre'] = txt(clienteEmisor, 'nombre');
-      notaConEmisor['emisor_rfc'] = txt(clienteEmisor, 'rfc');
-      notaConEmisor['emisor_direccion'] = txt(clienteEmisor, 'direccion_fiscal',
-          def: txt(clienteEmisor, 'direccion_entrega'));
-    }
-
-    final rawItems = txt(nota, 'items_json');
-    final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
-        ? (jsonDecode(rawItems) as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList()
-        : [];
-
-    final certRuta = txt(nota, 'cert_ruta');
-    final certNombre = txt(nota, 'cert_nombre');
-    final certFolio = txt(nota, 'cert_folio');
-    final descCert = certNombre.isNotEmpty
-        ? '$certNombre ${certFolio.isNotEmpty ? '(Folio: $certFolio)' : ''}'
-        : '';
-
-    await GeneradorPdf.imprimirNotaEmbalaje(
-      nota: notaConEmisor,
-      partidas: partidas,
-      clienteEmisor: clienteEmisor,
-      rutaCertificadoPdf: certRuta,
-      nombreCertificado: descCert,
-      compartirDirecto: compartirDirecto,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Embalaje y Entregas'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.category),
-            tooltip: 'Catálogo Códigos Embalaje (EMB-0001)',
-            onPressed: _abrirCatalogoEmbalaje,
-          ),
-          IconButton(
-            icon: const Icon(Icons.verified_user),
-            tooltip: 'Certificados de Tratamiento (Subir PDF)',
-            onPressed: _abrirGestorCertificados,
-          ),
-          IconButton(
-            icon: const Icon(Icons.contacts),
-            tooltip: 'Agenda de Clientes y Direcciones',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const CatalogosPage(tabInicial: 0),
-              ),
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _nuevaNotaEntrega,
-        icon: const Icon(Icons.note_add),
-        label: const Text('Nota Entrega'),
-      ),
-      body: _cargando
-          ? const Center(child: CircularProgressIndicator())
-          : _notasEntrega.isEmpty
-              ? const Center(
-                  child: Text('No hay notas de entrega registradas.'))
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 80),
-                  itemCount: _notasEntrega.length,
-                  itemBuilder: (ctx, i) {
-                    final n = _notasEntrega[i];
-                    final esCliente =
-                        txt(n, 'modo_encabezado') == 'CLIENTE';
-                    final certNom = txt(n, 'cert_nombre');
-                    final hSal = txt(n, 'hora_salida');
-                    final hArr = txt(n, 'hora_arribo');
-
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Entrega #${txt(n, 'folio')} - ${txt(n, 'receptor_nombre', def: 'Cliente')}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 15),
-                            ),
-                            Text(
-                              'Fecha: ${txt(n, 'fecha')} | Formato: ${esCliente ? 'Encabezado Cliente' : 'Soluciones Integrales'}\n'
-                              'Destino: ${txt(n, 'receptor_direccion')}'
-                              '${(hSal.isNotEmpty || hArr.isNotEmpty) ? '\nSalida: $hSal | Arribo: $hArr' : ''}',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            if (certNom.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  '✔ Certificado Adjunto: $certNom',
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1B5E20)),
-                                ),
-                              ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () =>
-                                        _seleccionarYAdjuntarCertificado(n),
-                                    child: const Text('Adjuntar',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () =>
-                                        _convertirNotaAFacturaVenta(n),
-                                    child: const Text('Facturar',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _procesarPdfNotaEntrega(n,
-                                        compartirDirecto: false),
-                                    child: const Text('Ver PDF',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () => _procesarPdfNotaEntrega(n,
-                                        compartirDirecto: true),
-                                    child: const Text('Enviar',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-    );
-  }
+                              // Descontar del inventario terminado
+                              for (final pItem in partidas) {
+final codReq =
+txt(pItem, 'codigo').toUpperCase();
+final cantReq = numVal(pItem, 'cantidad');
+await db.rawUpdate(
+'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE UPPER(codigo) = ?',
+[cantReq, codReq],
+);
+}
+final folio = await DBHelper.generarFolioDiario(
+'notas_embalaje');
+final fecha = DateFormat('yyyy-MM-dd')
+.format(DateTime.now());
+final List partesDir = [];
+if (calleCtrl.text.trim().isNotEmpty) {
+partesDir.add(calleCtrl.text.trim());
+}
+if (numDirCtrl.text.trim().isNotEmpty) {
+partesDir.add('#${numDirCtrl.text.trim()}');
+}
+if (coloniaCtrl.text.trim().isNotEmpty) {
+partesDir.add('Col. ${coloniaCtrl.text.trim()}');
+}
+if (ciudadCtrl.text.trim().isNotEmpty) {
+partesDir.add(ciudadCtrl.text.trim());
+}
+final direccionCompleta = partesDir.join(', ');
+await db.insert('notas_embalaje', {
+'folio': folio,
+'fecha': fecha,
+'modo_encabezado': modoEncabezado,
+'emisor_id': modoEncabezado == 'CLIENTE'
+? emisorClienteId
+: 0,
+'receptor_nombre': receptorCtrl.text.trim(),
+'receptor_direccion': direccionCompleta,
+'hora_salida': horaSalidaCtrl.text.trim(),
+'hora_arribo': horaArriboCtrl.text.trim(),
+'observaciones': obsCtrl.text.trim(),
+'items_json': jsonEncode(partidas),
+'certificado_id': 0,
+});
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarNotas();
+if (mounted) {
+final lineas = partidas
+.map((e) =>
+'• ${numVal(e, 'cantidad').toStringAsFixed(0)} ${txt(e, 'unidad')} [${txt(e, 'codigo')}] - ${txt(e, 'descripcion')}')
+.join('\n');
+await WhatsAppHelper.enviarReporte(
+context,
+'📦 NOTA DE ENTREGA EMBALAJE\n'
+'Folio: #$folio\n'
+'Destino: ${receptorCtrl.text.trim()}\n'
+'Dirección: $direccionCompleta\n'
+'Salida: ${horaSalidaCtrl.text.trim()} | Arribo: ${horaArriboCtrl.text.trim()}\n'
+'Fecha: $fecha\n\n'
+'Material entregado:\n$lineas',
+);
+}
+},
+child: const Text('Guardar Orden / Nota de Entrega'),
+),
+),
+],
+),
+),
+);
+},
+),
+);
 }
