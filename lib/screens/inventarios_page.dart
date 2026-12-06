@@ -19,6 +19,7 @@ class _InventariosPageState extends State<InventariosPage>
   List<Map<String, dynamic>> _movimientosMp = [];
   List<Map<String, dynamic>> _movimientosPt = [];
   String _filtroKardex = 'MP';
+  String _busquedaMp = '';
   bool _cargando = true;
 
   static const Map<String, String> _prefijosMaterial = {
@@ -26,15 +27,16 @@ class _InventariosPageState extends State<InventariosPage>
     'Tabla Reciclada': 'TAREC',
     'Barrote Liso': 'BALI',
     'Barrote Resaque': 'BARRE',
-    'Barrote Reciclado': 'BAREC',
+    'Barrote Reciclado': 'BARREC',
     'Polín': 'PO',
-    'Polín Reciclado': 'POREC',
+    'Polín Reciclado': 'PORE',
     'Clavo': 'CLA',
     'Grapa': 'GRA',
     'Pija': 'PI',
     'Disco Sierra Mesa': 'DISCME',
     'Disco Sierra Guillotina': 'DISCGUI',
   };
+
   @override
   void initState() {
     super.initState();
@@ -93,6 +95,7 @@ class _InventariosPageState extends State<InventariosPage>
       )
     ''');
   }
+
   Future<void> _cargarTodo() async {
     final db = await DBHelper.database;
 
@@ -107,9 +110,7 @@ class _InventariosPageState extends State<InventariosPage>
         });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _cargando = false);
-      }
+      if (mounted) setState(() => _cargando = false);
       return;
     }
 
@@ -135,6 +136,7 @@ class _InventariosPageState extends State<InventariosPage>
       final Map<int, Map<String, dynamic>> mapaVenta = {
         for (final v in ventas) ((v['id'] as int?) ?? 0): v
       };
+
       final List<Map<String, dynamic>> listaMp = [];
       for (final ci in compraItems) {
         final cId = (ci['compra_id'] as int?) ?? 0;
@@ -212,6 +214,7 @@ class _InventariosPageState extends State<InventariosPage>
           });
         }
       }
+
       for (final vi in ventaItems) {
         final vId = (vi['venta_id'] as int?) ?? 0;
         final venta = mapaVenta[vId];
@@ -221,8 +224,7 @@ class _InventariosPageState extends State<InventariosPage>
             'fecha': txt(venta, 'fecha'),
             'item': txt(vi, 'descripcion'),
             'cantidad': numVal(vi, 'cantidad'),
-            'referencia':
-                'Venta #${txt(venta, 'folio')} (${txt(venta, 'cliente_nombre')})',
+            'referencia': 'Venta #${txt(venta, 'folio')}',
           });
         }
       }
@@ -253,40 +255,82 @@ class _InventariosPageState extends State<InventariosPage>
       }
     } catch (_) {}
   }
-  Future<void> _nuevaMateriaPrima({String tipoInicial = 'Tabla'}) async {
-    final db = await DBHelper.database;
-    String tipoMaterial = tipoInicial;
-    final codCtrl = TextEditingController(
-      text: _generarCodigoConsecutivoPorTipo(tipoMaterial),
-    );
-    final nomCtrl = TextEditingController();
-    final gruesoCtrl = TextEditingController(text: '3/4');
-    final anchoCtrl = TextEditingController(text: '3 1/2');
-    final largoCtrl = TextEditingController(text: '96');
-    final pzasCajaCtrl = TextEditingController(text: '3000');
-    final costoBaseCtrl = TextEditingController(text: '12.50');
-    final stockCtrl = TextEditingController(text: '0');
+  Future<void> _abrirFormularioMateriaPrima({
+    String? tipoInicial,
+    Map<String, dynamic>? mpExistente,
+  }) async {
+    final esEdicion = mpExistente != null;
+    final tiposLista = _prefijosMaterial.keys.toList();
 
+    String tipoSel = tipoInicial ?? tiposLista.first;
+    if (esEdicion) {
+      final codActual = txt(mpExistente, 'codigo').toUpperCase();
+      for (final entry in _prefijosMaterial.entries) {
+        if (codActual.startsWith('${entry.value}-')) {
+          tipoSel = entry.key;
+          break;
+        }
+      }
+    }
+
+    final codigoCtrl = TextEditingController(
+      text: esEdicion
+          ? txt(mpExistente, 'codigo')
+          : _generarCodigoConsecutivoPorTipo(tipoSel),
+    );
+    final nombreCtrl = TextEditingController(
+      text: esEdicion ? txt(mpExistente, 'nombre') : tipoSel,
+    );
+    final gruesoCtrl = TextEditingController(
+      text: esEdicion ? numVal(mpExistente, 'grueso_in').toString() : '0.75',
+    );
+    final anchoCtrl = TextEditingController(
+      text: esEdicion ? numVal(mpExistente, 'ancho_in').toString() : '3.5',
+    );
+    final largoCtrl = TextEditingController(
+      text: esEdicion ? numVal(mpExistente, 'largo_in').toString() : '48',
+    );
+    final costoPtCtrl = TextEditingController(
+      text:
+          esEdicion ? numVal(mpExistente, 'costo_pie_tablar').toString() : '0',
+    );
+    final costoUnitCtrl = TextEditingController(
+      text: esEdicion ? numVal(mpExistente, 'costo_unitario').toString() : '0',
+    );
+    final stockCtrl = TextEditingController(
+      text: esEdicion ? numVal(mpExistente, 'stock').toString() : '0',
+    );
+    final unidadCtrl = TextEditingController(
+      text: esEdicion
+          ? txt(mpExistente, 'unidad', def: 'Pieza')
+          : (_esTipoMadera(tipoSel) ? 'Pieza' : 'Caja / Unidad'),
+    );
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
-          final esMadera = _esTipoMadera(tipoMaterial);
+          final esMadera = _esTipoMadera(tipoSel);
           final g = CalculosMadera.parsearFraccion(gruesoCtrl.text);
           final a = CalculosMadera.parsearFraccion(anchoCtrl.text);
           final l = CalculosMadera.parsearFraccion(largoCtrl.text);
-          final cBase = double.tryParse(costoBaseCtrl.text) ?? 0.0;
-          final pzasC = double.tryParse(pzasCajaCtrl.text) ?? 1.0;
 
           final ptCalculado = esMadera
               ? CalculosMadera.calcularPiesTablares(
                   gruesoIn: g, anchoIn: a, largoIn: l)
-              : pzasC;
-          final costoUnitCalculado = esMadera
-              ? (ptCalculado * cBase)
-              : (pzasC > 0 ? (cBase / pzasC) : cBase);
+              : 0.0;
+
+          final cPt = CalculosMadera.parsearFraccion(costoPtCtrl.text);
+          final cUnitCalculado =
+              (esMadera && cPt > 0) ? (ptCalculado * cPt) : 0.0;
+
+          if (esMadera && cPt > 0) {
+            costoUnitCtrl.text = cUnitCalculado.toStringAsFixed(2);
+          }
 
           return Padding(
             padding: EdgeInsets.only(
@@ -298,187 +342,258 @@ class _InventariosPageState extends State<InventariosPage>
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Alta de Materia Prima (12 Códigos Automáticos)',
-                      style: TextStyle(
-                          fontSize: 16.5, fontWeight: FontWeight.bold)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        esEdicion
+                            ? 'Editar Materia Prima'
+                            : 'Nueva Materia Prima',
+                        style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1B5E20)),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: tipoSel,
+                    decoration: const InputDecoration(
+                      labelText: 'Categoría / Tipo de Material',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: tiposLista
+                        .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val == null) return;
+                      setStateSheet(() {
+                        tipoSel = val;
+                        if (!esEdicion) {
+                          codigoCtrl.text =
+                              _generarCodigoConsecutivoPorTipo(val);
+                          nombreCtrl.text = val;
+                          unidadCtrl.text =
+                              _esTipoMadera(val) ? 'Pieza' : 'Caja / Unidad';
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         flex: 2,
-                        child: DropdownButtonFormField<String>(
-                          value: tipoMaterial,
-                          isExpanded: true,
+                        child: TextField(
+                          controller: codigoCtrl,
                           decoration: const InputDecoration(
-                              labelText: 'Tipo de Material'),
-                          items: _prefijosMaterial.entries.map((entry) {
-                            return DropdownMenuItem<String>(
-                              value: entry.key,
-                              child: Text('${entry.value} - ${entry.key}'),
-                            );
-                          }).toList(),
-                          onChanged: (v) {
-                            if (v == null) return;
-                            setStateSheet(() {
-                              tipoMaterial = v;
-                              codCtrl.text =
-                                  _generarCodigoConsecutivoPorTipo(v);
-                            });
-                          },
+                            labelText: 'Código',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
+                        flex: 3,
                         child: TextField(
-                          controller: codCtrl,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1B5E20)),
-                          decoration:
-                              const InputDecoration(labelText: 'Código Auto'),
+                          controller: nombreCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Descripción / Nombre',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  TextField(
-                    controller: nomCtrl,
-                    decoration: InputDecoration(
-                      labelText: esMadera
-                          ? 'Descripción (ej. Tabla Pino 3/4x3 1/2x96)'
-                          : 'Descripción (ej. Clavo Rollo 2" / Disco Sierra)',
+                  if (esMadera) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Medidas en Pulgadas (acepta fracciones ej. 3/4, 1 1/2):',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
-                  ),
-                  if (esMadera)
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
                           child: TextField(
                             controller: gruesoCtrl,
-                            decoration:
-                                const InputDecoration(labelText: 'Grueso"'),
                             onChanged: (_) => setStateSheet(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Grueso (in)',
+                              border: OutlineInputBorder(),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: anchoCtrl,
-                            decoration:
-                                const InputDecoration(labelText: 'Ancho"'),
                             onChanged: (_) => setStateSheet(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Ancho (in)',
+                              border: OutlineInputBorder(),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: largoCtrl,
-                            decoration:
-                                const InputDecoration(labelText: 'Largo"'),
                             onChanged: (_) => setStateSheet(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Largo (in)',
+                              border: OutlineInputBorder(),
+                            ),
                           ),
                         ),
                       ],
-                    )
-                  else
-                    TextField(
-                      controller: pzasCajaCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'Piezas por Caja / Rollo / Paquete'),
-                      onChanged: (_) => setStateSheet(() {}),
                     ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.green.shade200),
+                      ),
+                      child: Text(
+                        'Pies Tablares por Pieza: ${ptCalculado.toStringAsFixed(4)} PT',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1B5E20)),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (esMadera) ...[
+                        Expanded(
+                          child: TextField(
+                            controller: costoPtCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            onChanged: (_) => setStateSheet(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Costo x PT (\$)',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: TextField(
+                          controller: costoUnitCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Costo Unitario (\$)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
-                          controller: costoBaseCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: InputDecoration(
-                            labelText: esMadera
-                                ? 'Costo x Pie Tablar (\$)'
-                                : 'Costo x Caja/Rollo/Pza (\$)',
+                          controller: stockCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Existencia (ej. 10.5 o 1/2)',
+                            border: OutlineInputBorder(),
                           ),
-                          onChanged: (_) => setStateSheet(() {}),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
-                          controller: stockCtrl,
+                          controller: unidadCtrl,
                           decoration: const InputDecoration(
-                              labelText: 'Existencia Inicial'),
+                            labelText: 'Unidad',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      esMadera
-                          ? 'Cálculo: ${ptCalculado.toStringAsFixed(3)} Pies Tablares/pza | Costo Unitario: \$${costoUnitCalculado.toStringAsFixed(2)}'
-                          : 'Costo por pieza individual: \$${costoUnitCalculado.toStringAsFixed(4)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: Color(0xFF1B5E20)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final descFinal = nomCtrl.text.trim().isEmpty
-                            ? (esMadera
-                                ? '$tipoMaterial ${gruesoCtrl.text}"x${anchoCtrl.text}"x${largoCtrl.text}"'
-                                : tipoMaterial)
-                            : nomCtrl.text.trim();
+                  const SizedBox(height: 16),
 
-                        final stk =
-                            CalculosMadera.parsearFraccion(stockCtrl.text);
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B5E20),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    icon: const Icon(Icons.save),
+                    label: Text(
+                      esEdicion ? 'GUARDAR CAMBIOS' : 'REGISTRAR MATERIA PRIMA',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () async {
+                      final db = await DBHelper.database;
+                      final datos = {
+                        'codigo': codigoCtrl.text.trim().toUpperCase(),
+                        'nombre': nombreCtrl.text.trim(),
+                        'categoria': esMadera ? 'Madera' : 'Insumo',
+                        'grueso_in': esMadera ? g : 0.0,
+                        'ancho_in': esMadera ? a : 0.0,
+                        'largo_in': esMadera ? l : 0.0,
+                        'pies_tablares_unidad': esMadera ? ptCalculado : 0.0,
+                        'costo_pie_tablar': esMadera ? cPt : 0.0,
+                        'costo_unitario':
+                            CalculosMadera.parsearFraccion(costoUnitCtrl.text),
+                        'stock': CalculosMadera.parsearFraccion(stockCtrl.text),
+                        'unidad': unidadCtrl.text.trim(),
+                      };
 
-                        await db.insert('materia_prima', {
-                          'codigo': codCtrl.text.trim().toUpperCase(),
-                          'nombre': descFinal,
-                          'categoria': esMadera ? 'Madera' : 'Insumo',
-                          'grueso_in': esMadera ? g : 0.0,
-                          'ancho_in': esMadera ? a : 0.0,
-                          'largo_in': esMadera ? l : 0.0,
-                          'pies_tablares_unidad': ptCalculado,
-                          'costo_pie_tablar': cBase,
-                          'costo_unitario': costoUnitCalculado,
-                          'stock': stk,
+                      if (esEdicion) {
+                        await db.update(
+                          'materia_prima',
+                          datos,
+                          where: 'id = ?',
+                          whereArgs: [mpExistente['id']],
+                        );
+                        await _asegurarTablaKardex();
+                        await db.insert('kardex_ajustes', {
+                          'tipo_inv': 'MP',
+                          'item_nombre':
+                              '${datos['codigo']} - ${datos['nombre']}',
+                          'movimiento': 'EDICIÓN',
+                          'cantidad': datos['stock'],
+                          'fecha':
+                              DateFormat('yyyy-MM-dd').format(DateTime.now()),
+                          'referencia': 'Modificación de ficha / stock',
                         });
+                      } else {
+                        await db.insert('materia_prima', datos);
+                      }
 
-                        if (stk > 0) {
-                          await _asegurarTablaKardex();
-                          await db.insert('kardex_ajustes', {
-                            'tipo_inv': 'MP',
-                            'item_nombre':
-                                '${codCtrl.text.trim().toUpperCase()} - $descFinal',
-                            'movimiento': 'ENTRADA',
-                            'cantidad': stk,
-                            'fecha':
-                                DateFormat('yyyy-MM-dd').format(DateTime.now()),
-                            'referencia': 'Inventario Inicial',
-                          });
-                        }
+                      await NubeSync.sincronizarAhora();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await _cargarTodo();
 
-                        await NubeSync.sincronizarAhora();
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _cargarTodo();
-                      },
-                      child: const Text('Guardar Materia Prima'),
-                    ),
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(esEdicion
+                                ? 'Cambios guardados en ${datos['codigo']}'
+                                : 'Material ${datos['codigo']} registrado'),
+                            backgroundColor: const Color(0xFF1B5E20),
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
@@ -491,7 +606,7 @@ class _InventariosPageState extends State<InventariosPage>
   Future<void> _ajustarStockMp(Map<String, dynamic> mp) async {
     final db = await DBHelper.database;
     final cantCtrl = TextEditingController();
-    final motCtrl = TextEditingController(text: 'Ajuste físico almacén');
+    final motCtrl = TextEditingController(text: 'Ajuste físico inventario');
     String tipoMov = 'ENTRADA';
 
     if (!mounted) return;
@@ -499,29 +614,27 @@ class _InventariosPageState extends State<InventariosPage>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateDlg) => AlertDialog(
-          title: Text('Ajuste: ${txt(mp, 'nombre')}'),
+          title: Text('Ajustar Stock: ${txt(mp, 'nombre')}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Stock actual: ${numVal(mp, 'stock').toStringAsFixed(2)}'),
+              Text('Existencia actual: ${numVal(mp, 'stock')}'),
               DropdownButtonFormField<String>(
                 value: tipoMov,
                 items: const [
-                  DropdownMenuItem(
-                      value: 'ENTRADA', child: Text('Entrada (+) al Stock')),
-                  DropdownMenuItem(
-                      value: 'SALIDA', child: Text('Salida / Merma (-)')),
+                  DropdownMenuItem(value: 'ENTRADA', child: Text('Entrada (+)')),
+                  DropdownMenuItem(value: 'SALIDA', child: Text('Salida (-)')),
                 ],
                 onChanged: (v) => setStateDlg(() => tipoMov = v!),
               ),
               TextField(
                 controller: cantCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'Cantidad (ej. 10 o 5 1/2)'),
+                decoration: const InputDecoration(
+                    labelText: 'Cantidad (acepta fracciones ej. 2.5 o 1/2)'),
               ),
               TextField(
                 controller: motCtrl,
-                decoration: const InputDecoration(labelText: 'Motivo / Nota'),
+                decoration: const InputDecoration(labelText: 'Motivo'),
               ),
             ],
           ),
@@ -609,7 +722,7 @@ class _InventariosPageState extends State<InventariosPage>
                 child: const Text('Cancelar')),
             ElevatedButton(
               onPressed: () async {
-                final c = double.tryParse(cantCtrl.text) ?? 0;
+                final c = CalculosMadera.parsearFraccion(cantCtrl.text);
                 if (c <= 0) return;
                 if (tipoMov == 'ENTRADA') {
                   await db.rawUpdate(
@@ -653,6 +766,13 @@ class _InventariosPageState extends State<InventariosPage>
       valorTotalTerminado += st * numVal(m, 'precio_sugerido');
     }
 
+    final materiasFiltradas = _materias.where((mp) {
+      if (_busquedaMp.isEmpty) return true;
+      final q = _busquedaMp.toLowerCase();
+      return txt(mp, 'codigo').toLowerCase().contains(q) ||
+          txt(mp, 'nombre').toLowerCase().contains(q);
+    }).toList();
+
     final listaKardexActiva =
         _filtroKardex == 'MP' ? _movimientosMp : _movimientosPt;
 
@@ -683,7 +803,7 @@ class _InventariosPageState extends State<InventariosPage>
       ),
       floatingActionButton: _tabCtrl.index == 0
           ? FloatingActionButton.extended(
-              onPressed: () => _nuevaMateriaPrima(),
+              onPressed: () => _abrirFormularioMateriaPrima(),
               icon: const Icon(Icons.add),
               label: const Text('Materia Prima'),
             )
@@ -713,23 +833,38 @@ class _InventariosPageState extends State<InventariosPage>
                                     fontWeight: FontWeight.bold,
                                     color: Color(0xFF1B5E20)),
                               ),
-                              onPressed: () =>
-                                  _nuevaMateriaPrima(tipoInicial: entry.key),
+                              onPressed: () => _abrirFormularioMateriaPrima(
+                                  tipoInicial: entry.key),
                             ),
                           );
                         }).toList(),
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
+                      child: TextField(
+                        onChanged: (v) => setState(() => _busquedaMp = v),
+                        decoration: InputDecoration(
+                          hintText: 'Buscar por código o material...',
+                          prefixIcon: const Icon(Icons.search),
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
                     Expanded(
-                      child: _materias.isEmpty
+                      child: materiasFiltradas.isEmpty
                           ? const Center(
                               child: Text(
                                   'Toca un prefijo arriba o "+ Materia Prima" para dar de alta.'))
                           : ListView.builder(
                               padding: const EdgeInsets.only(bottom: 80),
-                              itemCount: _materias.length,
+                              itemCount: materiasFiltradas.length,
                               itemBuilder: (ctx, i) {
-                                final mp = _materias[i];
+                                final mp = materiasFiltradas[i];
                                 final stk = numVal(mp, 'stock');
                                 final esMad =
                                     txt(mp, 'categoria') == 'Madera';
@@ -737,36 +872,37 @@ class _InventariosPageState extends State<InventariosPage>
                                   margin: const EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 5),
                                   child: ListTile(
+                                    onTap: () => _abrirFormularioMateriaPrima(
+                                        mpExistente: mp),
                                     title: Text(
                                         '${txt(mp, 'codigo')} - ${txt(mp, 'nombre')}',
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold)),
                                     subtitle: Text(
                                       esMad
-                                          ? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${numVal(mp, 'pies_tablares_unidad').toStringAsFixed(3)} PT | Costo: \$${numVal(mp, 'costo_unitario').toStringAsFixed(2)}'
-                                          : 'Insumo (${numVal(mp, 'pies_tablares_unidad').toStringAsFixed(0)} pzas/caja) | Costo Unit: \$${numVal(mp, 'costo_unitario').toStringAsFixed(4)}',
+                                          ? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${numVal(mp, 'pies_tablares_unidad').toStringAsFixed(3)} PT\nCosto: \$${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}'
+                                          : 'Insumo | Costo: \$${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}',
                                     ),
-                                    trailing: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
+                                    isThreeLine: true,
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(
-                                          stk.toStringAsFixed(2),
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            color: stk > 0
-                                                ? const Color(0xFF1B5E20)
-                                                : Colors.red,
-                                          ),
+                                        IconButton(
+                                          icon: const Icon(Icons.edit,
+                                              color: Colors.blue),
+                                          tooltip: 'Editar Materia Prima',
+                                          onPressed: () =>
+                                              _abrirFormularioMateriaPrima(
+                                                  mpExistente: mp),
                                         ),
-                                        const Text('en stock',
-                                            style: TextStyle(fontSize: 11)),
+                                        IconButton(
+                                          icon: const Icon(Icons.tune,
+                                              color: Color(0xFF1B5E20)),
+                                          tooltip: 'Ajustar Stock',
+                                          onPressed: () => _ajustarStockMp(mp),
+                                        ),
                                       ],
                                     ),
-                                    onTap: () => _ajustarStockMp(mp),
                                   ),
                                 );
                               },
@@ -774,57 +910,51 @@ class _InventariosPageState extends State<InventariosPage>
                     ),
                   ],
                 ),
+
+                // PESTAÑA 2: PRODUCTO TERMINADO
                 Column(
                   children: [
-                    Card(
-                      color: Colors.green.shade50,
+                    Container(
                       margin: const EdgeInsets.all(12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('TOTAL PRODUCTO TERMINADO',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1B5E20))),
-                                Text(
-                                  '${totalPiezasTerminadas.toStringAsFixed(0)} piezas',
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.green.shade200),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          Column(
+                            children: [
+                              const Text('Total Tarimas Listas',
+                                  style: TextStyle(fontSize: 12)),
+                              Text(totalPiezasTerminadas.toStringAsFixed(0),
                                   style: const TextStyle(
-                                      fontSize: 22,
+                                      fontSize: 18,
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1B5E20)),
-                                ),
-                              ],
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                const Text('Valor Venta Est.',
-                                    style: TextStyle(
-                                        fontSize: 11, color: Colors.black54)),
-                                Text(
-                                  '\$${valorTotalTerminado.toStringAsFixed(2)}',
+                                      color: Color(0xFF1B5E20))),
+                            ],
+                          ),
+                          Column(
+                            children: [
+                              const Text('Valor Inventario',
+                                  style: TextStyle(fontSize: 12)),
+                              Text('\$${valorTotalTerminado.toStringAsFixed(2)}',
                                   style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF1B5E20))),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(
                       child: _modelosTerminados.isEmpty
                           ? const Center(
-                              child: Text('No hay modelos registrados.'))
+                              child: Text('No hay modelos registrados aún.'))
                           : ListView.builder(
-                              padding: const EdgeInsets.only(bottom: 80),
                               itemCount: _modelosTerminados.length,
                               itemBuilder: (ctx, i) {
                                 final m = _modelosTerminados[i];
@@ -838,28 +968,12 @@ class _InventariosPageState extends State<InventariosPage>
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold)),
                                     subtitle: Text(
-                                        '${txt(m, 'tipo')} (${numVal(m, 'largo_in')}" x ${numVal(m, 'ancho_in')}") | P. Sug: \$${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
-                                    trailing: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          '${st.toStringAsFixed(0)} pzas',
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            color: st > 0
-                                                ? const Color(0xFF1B5E20)
-                                                : Colors.grey,
-                                          ),
-                                        ),
-                                        const Text('terminado',
-                                            style: TextStyle(fontSize: 11)),
-                                      ],
+                                        'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: \$${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
+                                    trailing: IconButton(
+                                      icon: const Icon(Icons.edit_note,
+                                          color: Color(0xFF1B5E20)),
+                                      onPressed: () => _ajustarStockPt(m),
                                     ),
-                                    onTap: () => _ajustarStockPt(m),
                                   ),
                                 );
                               },
@@ -867,77 +981,60 @@ class _InventariosPageState extends State<InventariosPage>
                     ),
                   ],
                 ),
+
+                // PESTAÑA 3: KARDEX DE MOVIMIENTOS
                 Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(8.0),
                       child: SegmentedButton<String>(
                         segments: const [
                           ButtonSegment(
-                              value: 'MP',
-                              icon: Icon(Icons.forest),
-                              label: Text('Mov. Materia Prima')),
+                              value: 'MP', label: Text('Materia Prima')),
                           ButtonSegment(
-                              value: 'PT',
-                              icon: Icon(Icons.inventory),
-                              label: Text('Mov. Prod. Terminado')),
+                              value: 'PT', label: Text('Prod. Terminado')),
                         ],
                         selected: {_filtroKardex},
-                        onSelectionChanged: (sel) =>
-                            setState(() => _filtroKardex = sel.first),
+                        onSelectionChanged: (s) =>
+                            setState(() => _filtroKardex = s.first),
                       ),
                     ),
                     Expanded(
                       child: listaKardexActiva.isEmpty
                           ? const Center(
-                              child: Text(
-                                  'Aún no hay movimientos registrados en este inventario.'))
+                              child: Text('Sin movimientos registrados.'))
                           : ListView.builder(
-                              padding: const EdgeInsets.only(bottom: 80),
                               itemCount: listaKardexActiva.length,
                               itemBuilder: (ctx, i) {
                                 final mov = listaKardexActiva[i];
                                 final esEntrada = txt(mov, 'tipo') == 'ENTRADA';
-                                final cantTxt =
-                                    numVal(mov, 'cantidad').toStringAsFixed(2);
-                                return Card(
-                                  margin: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 4),
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: CircleAvatar(
-                                      backgroundColor: esEntrada
-                                          ? Colors.green.shade100
-                                          : Colors.red.shade100,
-                                      child: Icon(
-                                        esEntrada
-                                            ? Icons.arrow_downward
-                                            : Icons.arrow_upward,
-                                        color: esEntrada
-                                            ? const Color(0xFF1B5E20)
-                                            : Colors.red,
-                                        size: 20,
-                                      ),
+                                return ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: esEntrada
+                                        ? Colors.green.shade100
+                                        : Colors.orange.shade100,
+                                    child: Icon(
+                                      esEntrada
+                                          ? Icons.arrow_downward
+                                          : Icons.arrow_upward,
+                                      color: esEntrada
+                                          ? Colors.green.shade800
+                                          : Colors.orange.shade800,
                                     ),
-                                    title: Text(
-                                      txt(mov, 'item'),
+                                  ),
+                                  title: Text(txt(mov, 'item'),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,
-                                          fontSize: 13),
-                                    ),
-                                    subtitle: Text(
-                                      '${txt(mov, 'fecha')} • ${txt(mov, 'referencia')}',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: Text(
-                                      '${esEntrada ? '+' : '-'}$cantTxt',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        color: esEntrada
-                                            ? const Color(0xFF1B5E20)
-                                            : Colors.red,
-                                      ),
+                                          fontSize: 13)),
+                                  subtitle: Text(
+                                      '${txt(mov, 'fecha')} | ${txt(mov, 'referencia')}'),
+                                  trailing: Text(
+                                    '${esEntrada ? '+' : ''}${numVal(mov, 'cantidad')}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: esEntrada
+                                          ? Colors.green.shade800
+                                          : Colors.orange.shade900,
                                     ),
                                   ),
                                 );
