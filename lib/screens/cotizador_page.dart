@@ -620,3 +620,353 @@ cantCtrl.text = '1';
 ),
 ],
 ),
+                  if (materialesCot.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    ...materialesCot.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final it = entry.value;
+                      return Card(
+                        margin: const EdgeInsets.symmetric(vertical: 3),
+                        child: ListTile(
+                          dense: true,
+                          title: Text(
+                              '${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')} (x${numVal(it, 'cantidad')})'),
+                          subtitle: Text(
+                              '${txt(it, 'detalle_corte')} | Subtotal: \$${numVal(it, 'subtotal').toStringAsFixed(2)}'),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete,
+                                color: Colors.red, size: 20),
+                            onPressed: () =>
+                                setStateSheet(() => materialesCot.removeAt(idx)),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: transporteCtrl,
+                          onChanged: (_) => setStateSheet(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Transporte / Flete (\$)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: certificacionCtrl,
+                          onChanged: (_) => setStateSheet(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Certificado NIMF-15 (\$)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: utilidadPctCtrl,
+                          onChanged: (_) => setStateSheet(() {
+                            precioManualActivo = false;
+                          }),
+                          decoration: const InputDecoration(
+                            labelText: 'Utilidad Deseada (%)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: precioFinalCtrl,
+                          onChanged: (_) =>
+                              setStateSheet(() => precioManualActivo = true),
+                          decoration: const InputDecoration(
+                            labelText: 'Precio Venta s/IVA (\$)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: condicionesPagoCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Condiciones de Pago',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.green.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            'Costo Madera s/IVA: \$${costoMateriales.toStringAsFixed(2)} | Extras: \$${(transporte + certificacion).toStringAsFixed(2)}'),
+                        Text(
+                          'Precio Unitario s/IVA: \$${precioSinIvaFinal.toStringAsFixed(2)}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          'TOTAL CON IVA (16%): \$${totalConIvaFinal.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1B5E20)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B5E20),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf),
+                    label: Text(
+                      esEdicion
+                          ? 'GUARDAR CAMBIOS Y GENERAR PDF 3D'
+                          : 'GUARDAR COTIZACIÓN Y PDF 3D',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () async {
+                      if (clienteCtrl.text.trim().isEmpty ||
+                          proyectoCtrl.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text(
+                                  'Ingresa el cliente y el nombre del proyecto.')),
+                        );
+                        return;
+                      }
+
+                      final Uint8List? captura3D =
+                          await Modelador3DTarima.capturarImagen(
+                              boundary3DKey);
+
+                      final folio = esEdicion
+                          ? txt(cotExistente, 'folio')
+                          : await DBHelper.generarFolioDiario('cotizaciones');
+                      final fecha = esEdicion
+                          ? txt(cotExistente, 'fecha')
+                          : DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+                      final jsonInterno = jsonEncode({
+                        'tipo': tipoProducto,
+                        'dirigido_a': dirigidoACtrl.text.trim(),
+                        'condiciones_pago': condicionesPagoCtrl.text.trim(),
+                        'transporte': transporte,
+                        'certificacion': certificacion,
+                        'utilidad_pct': margenPct,
+                        'precio_manual': precioManualActivo,
+                        'tablas_sup': tablasSup3D,
+                        'tablas_inf': tablasInf3D,
+                        'items': materialesCot,
+                        'aprobada': datosInternos['aprobada'] == true,
+                        'modelo_codigo': datosInternos['modelo_codigo'] ?? '',
+                      });
+
+                      final registro = {
+                        'folio': folio,
+                        'cliente_nombre': clienteCtrl.text.trim(),
+                        'modelo_id': 0,
+                        'nombre_proyecto': proyectoCtrl.text.trim(),
+                        'tipo_producto': jsonInterno,
+                        'largo_in': largo3D,
+                        'ancho_in': ancho3D,
+                        'alto_in': alto3D,
+                        'fecha': fecha,
+                        'precio_sin_iva': precioSinIvaFinal,
+                        'iva': ivaFinal,
+                        'total_con_iva': totalConIvaFinal,
+                      };
+
+                      if (esEdicion) {
+                        await db.update(
+                          'cotizaciones',
+                          registro,
+                          where: 'id = ?',
+                          whereArgs: [cotExistente['id']],
+                        );
+                      } else {
+                        await db.insert('cotizaciones', registro);
+                      }
+
+                      await NubeSync.sincronizarAhora();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await _cargarCotizaciones();
+
+                      final datosPdf = Map<String, dynamic>.from(registro);
+                      datosPdf['tipo_limpio'] = tipoProducto;
+                      datosPdf['dirigido_a'] = dirigidoACtrl.text.trim();
+                      datosPdf['condiciones_pago'] =
+                          condicionesPagoCtrl.text.trim();
+
+                      await GeneradorPdf.imprimirCotizacion(
+                        datosPdf,
+                        materialesCot,
+                        false,
+                        captura3D,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cotizador 3D de Tarimas y Huacales'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.sync),
+            onPressed: () async {
+await NubeSync.sincronizarAhora();
+await _cargarCotizaciones();
+},
+),
+],
+),
+floatingActionButton: FloatingActionButton.extended(
+onPressed: () => _abrirFormularioCotizacion(),
+icon: const Icon(Icons.view_in_ar),
+label: const Text('Cotizar en 3D'),
+),
+body: _cargando
+? const Center(child: CircularProgressIndicator())
+: _cotizaciones.isEmpty
+? const Center(
+child: Text(
+'Toca "Cotizar en 3D" para diseñar y cotizar una tarima o huacal.'))
+: ListView.builder(
+padding: const EdgeInsets.only(bottom: 80),
+itemCount: _cotizaciones.length,
+itemBuilder: (ctx, i) {
+final cot = _cotizaciones[i];
+final interno = _decodificarInterno(cot);
+final tipoLimpio = interno['tipo']?.toString() ??
+txt(cot, 'tipo_producto');
+final aprobada = interno['aprobada'] == true;
+final codModelo =
+interno['modelo_codigo']?.toString() ?? '';
+return Card(
+margin: const EdgeInsets.symmetric(
+horizontal: 12, vertical: 6),
+child: Padding(
+padding: const EdgeInsets.all(10),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Text(
+'#${txt(cot, 'folio')} - ${txt(cot, 'cliente_nombre')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 14),
+),
+Container(
+padding: const EdgeInsets.symmetric(
+horizontal: 8, vertical: 3),
+decoration: BoxDecoration(
+color: aprobada
+? Colors.green.shade100
+: Colors.amber.shade100,
+borderRadius: BorderRadius.circular(6),
+),
+child: Text(
+aprobada
+? 'APROBADA ($codModelo)'
+: 'PENDIENTE',
+style: TextStyle(
+fontSize: 11,
+fontWeight: FontWeight.bold,
+color: aprobada
+? Colors.green.shade900
+: Colors.orange.shade900,
+),
+),
+),
+],
+),
+const SizedBox(height: 4),
+Text(
+'${txt(cot, 'nombre_proyecto')} ($tipoLimpio | ${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}"${numVal(cot, 'alto_in') > 0 ? ' x ${numVal(cot, 'alto_in')}"' : ''})',
+),
+Text(
+'P. Unit. s/IVA: $${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: $${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+color: Color(0xFF1B5E20)),
+),
+const Divider(),
+Wrap(
+spacing: 6,
+children: [
+OutlinedButton.icon(
+icon: const Icon(Icons.edit, size: 16),
+label: const Text('Editar / Ver 3D'),
+onPressed: () => _abrirFormularioCotizacion(
+cotExistente: cot),
+),
+OutlinedButton.icon(
+icon: const Icon(Icons.picture_as_pdf,
+size: 16),
+label: const Text('PDF 3D'),
+onPressed: () => _exportarPdfCon3D(cot),
+),
+OutlinedButton.icon(
+icon: const Icon(Icons.share, size: 16),
+label: const Text('Enviar PDF'),
+onPressed: () => _exportarPdfCon3D(cot,
+compartirDirecto: true),
+),
+if (!aprobada)
+ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: const Color(0xFF1B5E20),
+foregroundColor: Colors.white,
+),
+icon: const Icon(Icons.check_circle,
+size: 16),
+label: const Text('Aprobar a Producción'),
+onPressed: () =>
+_aprobarYCrearModelo(cot),
+),
+],
+),
+],
+),
+),
+);
+},
+),
+);
+}
+}
