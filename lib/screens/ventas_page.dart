@@ -46,6 +46,7 @@ class _VentasPageState extends State<VentasPage> {
     super.initState();
     _cargarVentas();
   }
+
   Future<void> _asegurarTablasVentas() async {
     final db = await DBHelper.database;
     await db.execute('''
@@ -139,6 +140,7 @@ class _VentasPageState extends State<VentasPage> {
     }
     return await db.insert(tabla, datosLimpios);
   }
+
   Future<void> _cargarVentas() async {
     try {
       await _asegurarTablasVentas();
@@ -151,10 +153,32 @@ class _VentasPageState extends State<VentasPage> {
         });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _cargando = false);
-      }
+      if (mounted) setState(() => _cargando = false);
     }
+  }
+
+  Widget _filaCopiable(BuildContext ctx, String etiqueta, String valor) {
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(etiqueta,
+          style: const TextStyle(fontSize: 11, color: Colors.grey)),
+      subtitle: Text(valor.isEmpty ? '(Sin dato)' : valor,
+          style: const TextStyle(
+              fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black)),
+      trailing: IconButton(
+        icon: const Icon(Icons.copy, size: 18, color: Color(0xFF1B5E20)),
+        onPressed: () {
+          Clipboard.setData(ClipboardData(text: valor));
+          ScaffoldMessenger.of(ctx).showSnackBar(
+            SnackBar(
+              content: Text('Copiado: $etiqueta'),
+              duration: const Duration(seconds: 1),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _abrirAsistenteCfdiSat(Map<String, dynamic> venta) async {
@@ -189,18 +213,18 @@ class _VentasPageState extends State<VentasPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Datos CFDI 4.0 Portal SAT — Venta #${txt(venta, 'folio')}',
+              Text('Datos CFDI 4.0 Portal SAT / Siigo — Venta #${txt(venta, 'folio')}',
                   style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF1B5E20))),
               const Text(
-                'Toca cualquier dato para copiarlo y pegarlo directo en sat.gob.mx:',
+                'Toca cualquier dato para copiarlo y pegarlo directo en tu facturador:',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const Divider(),
-              _filaCopiable(ctx, 'Emisor RFC',
-                  txt(cfg, 'rfc', def: 'VAAG8208193D5')),
+              _filaCopiable(
+                  ctx, 'Emisor RFC', txt(cfg, 'rfc', def: 'VAAG8208193D5')),
               _filaCopiable(ctx, 'Régimen Emisor',
                   '612 - Personas Físicas con Actividades Empresariales y Profesionales'),
               _filaCopiable(ctx, 'Lugar Expedición (C.P.)', '38300'),
@@ -220,123 +244,88 @@ class _VentasPageState extends State<VentasPage> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               ...items.map((it) {
                 final desc = txt(it, 'descripcion');
-                final esServicioEmb =
-                    desc.toUpperCase().contains('SERVICIO EMBALAJE');
-                final claveSat = esServicioEmb
-                    ? 'ClaveProdServ: 78121500 (Servicios de embalaje) | ClaveUnidad: E48 (Unidad de servicio) | ObjImp: 02'
-                    : 'ClaveProdServ: 24112700 (Palets o tarimas) | ClaveUnidad: H87 (Pieza) | ObjImp: 02';
-                final cant = numVal(it, 'cantidad').toStringAsFixed(0);
-                final pUnit = numVal(it, 'precio_unitario').toStringAsFixed(2);
-                final sub = numVal(it, 'subtotal').toStringAsFixed(2);
+                final claveSat = desc.toLowerCase().contains('huacal')
+                    ? '24112702 - Cajas o huacales de madera'
+                    : '24112701 - Tarimas de madera';
                 return Card(
-                  color: Colors.green.shade50,
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(claveSat,
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        Text(
-                            'Cant: $cant | Desc: $desc | ValUnit: \$$pUnit | Importe: \$$sub',
-                            style: const TextStyle(fontSize: 12)),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            icon: const Icon(Icons.copy, size: 16),
-                            label: const Text('Copiar Descripción'),
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: desc));
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(
-                                    content: Text('Descripción copiada')),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 6),
-              Text(
-                'Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)} | IVA 16%: \$${numVal(venta, 'iva').toStringAsFixed(2)} | TOTAL: \$${numVal(venta, 'total').toStringAsFixed(2)}',
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const Divider(),
-              TextField(
-                controller: uuidCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Folio Fiscal / UUID Timbrado (Opcional)',
-                  helperText:
-                      'Pégalo aquí cuando la timbres en el SAT para marcarla como FACTURADA',
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.verified),
-                  label: const Text('Guardar Folio Fiscal (UUID)'),
-                  onPressed: () async {
-                    await db.update(
-                      'ventas',
-                      {'uuid_sat': uuidCtrl.text.trim().toUpperCase()},
-                      where: 'id = ?',
-                      whereArgs: [venta['id']],
-                    );
-                    await NubeSync.sincronizarAhora();
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    _cargarVentas();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-  Widget _filaCopiable(BuildContext ctx, String etiqueta, String valor) {
-    return InkWell(
-      onTap: () {
-        if (valor.isEmpty) return;
-        Clipboard.setData(ClipboardData(text: valor));
-        ScaffoldMessenger.of(ctx).showSnackBar(
-          SnackBar(
-            content: Text('$etiqueta copiado: $valor'),
-            duration: const Duration(seconds: 1),
-          ),
-        );
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: RichText(
-                text: TextSpan(
-                  style: const TextStyle(color: Colors.black87, fontSize: 13),
-                  children: [
-                    TextSpan(
-                        text: '$etiqueta: ',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    TextSpan(text: valor.isEmpty ? '(Sin dato)' : valor),
-                  ],
-                ),
-              ),
-            ),
-            const Icon(Icons.copy, size: 16, color: Color(0xFF1B5E20)),
-          ],
-        ),
-      ),
-    );
-  }
-  Future<void> _nuevaVenta() async {
+                        _filaCopiable(ctx, 'Clave Producto SAT', claveSat),
+                        _filaCopiable(ctx, 'Clave Unidad SAT', 'H87 - Pieza'),
+                        _filaCopiable(ctx, 'Descripción', desc),
+                        _filaCopiable(ctx, 'Cantidad',
+numVal(it, 'cantidad').toStringAsFixed(0)),
+_filaCopiable(ctx, 'Valor Unitario s/IVA',
+numVal(it, 'precio_unitario').toStringAsFixed(2)),
+],
+),
+),
+);
+}),
+const Divider(),
+TextField(
+controller: uuidCtrl,
+decoration: const InputDecoration(
+labelText: 'Folio Fiscal / UUID Timbrado',
+border: OutlineInputBorder(),
+),
+),
+const SizedBox(height: 8),
+SizedBox(
+width: double.infinity,
+child: ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: const Color(0xFF1B5E20),
+foregroundColor: Colors.white,
+),
+icon: const Icon(Icons.verified),
+label: const Text('Guardar Folio Fiscal (UUID)'),
+onPressed: () async {
+await db.update(
+'ventas',
+{'uuid_sat': uuidCtrl.text.trim().toUpperCase()},
+where: 'id = ?',
+whereArgs: [venta['id']],
+);
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+_cargarVentas();
+},
+),
+),
+],
+),
+),
+),
+);
+}
+Future _marcarPagada(Map<String, dynamic> venta) async {
+final db = await DBHelper.database;
+await db.update(
+'ventas',
+{'estatus': 'PAGADA'},
+where: 'id = ?',
+whereArgs: [venta['id']],
+);
+await NubeSync.sincronizarAhora();
+_cargarVentas();
+}
+Future _procesarPdfVenta(Map<String, dynamic> venta,
+{required bool compartirDirecto}) async {
+final db = await DBHelper.database;
+final items = await db
+.query('venta_items', where: 'venta_id = ?', whereArgs: [venta['id']]);
+await GeneradorPdf.imprimirNotaVenta(
+venta,
+items,
+compartirDirecto: compartirDirecto,
+);
+}
+    Future<void> _nuevaVenta() async {
     await _asegurarTablasVentas();
     final db = await DBHelper.database;
     final clientes = await db.query('clientes', orderBy: 'nombre ASC');
@@ -351,10 +340,8 @@ class _VentasPageState extends State<VentasPage> {
     final cpCtrl = TextEditingController(
         text: clientes.isNotEmpty ? txt(clientes.first, 'cp') : '');
     final dirCtrl = TextEditingController(
-        text: clientes.isNotEmpty
-            ? txt(clientes.first, 'direccion_entrega')
-            : '');
-
+        text:
+            clientes.isNotEmpty ? txt(clientes.first, 'direccion_entrega') : '');
     String regimenReceptor = clientes.isNotEmpty
         ? txt(clientes.first, 'regimen_fiscal',
             def: '601 - General de Ley Personas Morales')
@@ -380,6 +367,7 @@ class _VentasPageState extends State<VentasPage> {
           : '180.00',
     );
     List<Map<String, dynamic>> partidas = [];
+
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -391,6 +379,14 @@ class _VentasPageState extends State<VentasPage> {
             subtotal += numVal(p, 'subtotal');
           }
           final imp = CalculosMadera.calcularImpuestos(subtotal);
+
+          Map<String, dynamic>? modActual;
+          if (modeloId != null && modelos.isNotEmpty) {
+            final enc = modelos.where((m) => m['id'] == modeloId);
+            if (enc.isNotEmpty) modActual = enc.first;
+          }
+          final dispActual =
+              modActual != null ? numVal(modActual, 'stock_terminado') : 0.0;
 
           return Padding(
             padding: EdgeInsets.only(
@@ -416,7 +412,8 @@ class _VentasPageState extends State<VentasPage> {
                       items: clientes.map((c) {
                         return DropdownMenuItem<int>(
                           value: c['id'] as int,
-                          child: Text('${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
+                          child:
+                              Text('${txt(c, 'codigo')} - ${txt(c, 'nombre')}'),
                         );
                       }).toList(),
                       onChanged: (v) {
@@ -503,18 +500,33 @@ class _VentasPageState extends State<VentasPage> {
                     ],
                   ),
                   const Divider(),
-                  if (modelos.isNotEmpty)
+                  if (modelos.isNotEmpty) ...[
                     DropdownButtonFormField<int>(
                       value: modeloId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                          labelText: 'Elegir Modelo Guardado (Opcional)'),
+                          labelText: 'Elegir Modelo Terminado'),
                       items: modelos.map((m) {
                         final disp = numVal(m, 'stock_terminado');
+                        final hay = disp > 0;
                         return DropdownMenuItem<int>(
                           value: m['id'] as int,
-                          child: Text(
-                              '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (Disp: ${disp.toStringAsFixed(0)})'),
+                          child: Row(
+                            children: [
+                              Icon(
+                                hay ? Icons.check_circle : Icons.cancel,
+                                color: hay ? Colors.green : Colors.red,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (Stock: ${disp.toStringAsFixed(0)})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         );
                       }).toList(),
                       onChanged: (v) {
@@ -528,375 +540,423 @@ class _VentasPageState extends State<VentasPage> {
                         });
                       },
                     ),
-                  TextField(
-                    controller: descManualCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Concepto / Producto a Vender'),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: cantCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration:
-                              const InputDecoration(labelText: 'Cantidad'),
-                          onChanged: (_) => setStateSheet(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: precioUnitCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration(
-                              labelText: 'Precio Unit. (\$)'),
-                          onChanged: (_) => setStateSheet(() {}),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_circle,
-                            color: Color(0xFF1B5E20), size: 36),
-                        tooltip: 'Agregar partida',
-                        onPressed: () {
-                          final cant = double.tryParse(cantCtrl.text) ?? 0;
-                          final pUnit =
-                              double.tryParse(precioUnitCtrl.text) ?? 0;
-                          if (cant <= 0 || descManualCtrl.text.trim().isEmpty) {
-                            return;
-                          }
-                          setStateSheet(() {
-                            partidas.add({
-                              'modelo_id': modeloId,
-                              'descripcion': descManualCtrl.text.trim(),
-                              'cantidad': cant,
-                              'precio_unitario': pUnit,
-                              'subtotal': cant * pUnit,
-                            });
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                  ...partidas.asMap().entries.map((entry) {
-                    final idx = entry.key;
-                    final p = entry.value;
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                          '${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                              '\$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
-                          IconButton(
-                            icon: const Icon(Icons.delete,
-                                color: Colors.red, size: 18),
-                            onPressed: () =>
-                                setStateSheet(() => partidas.removeAt(idx)),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                  const Divider(),
-                  Text('Subtotal: \$${imp['subtotal']!.toStringAsFixed(2)}'),
-                  Text('IVA (16%): \$${imp['iva']!.toStringAsFixed(2)}'),
-                  Text('TOTAL: \$${imp['total']!.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        if (partidas.isEmpty) {
-                          final cantAuto = double.tryParse(cantCtrl.text) ?? 0;
-                          final pUnitAuto =
-                              double.tryParse(precioUnitCtrl.text) ?? 0;
-                          if (cantAuto > 0 &&
-                              descManualCtrl.text.trim().isNotEmpty) {
-                            partidas.add({
-                              'modelo_id': modeloId,
-                              'descripcion': descManualCtrl.text.trim(),
-                              'cantidad': cantAuto,
-                              'precio_unitario': pUnitAuto,
-                              'subtotal': cantAuto * pUnitAuto,
-                            });
-                          } else {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                    'Escribe una cantidad mayor a 0 y una descripción.'),
-                                backgroundColor: Colors.orange,
-                              ),
-                            );
-                            return;
-                          }
-                        }
-
-                        try {
-                          await _asegurarTablasVentas();
-                          double subFinal = 0;
-                          for (final p in partidas) {
-                            subFinal += numVal(p, 'subtotal');
-                          }
-                          final impFinal =
-                              CalculosMadera.calcularImpuestos(subFinal);
-
-                          final folio =
-                              'V-${DateFormat('yyMMddHHmm').format(DateTime.now())}';
-                          final fecha =
-                              DateFormat('yyyy-MM-dd').format(DateTime.now());
-                          final nomCli = clienteCtrl.text.trim().isEmpty
-                              ? 'VENTA MOSTRADOR / GENERAL'
-                              : clienteCtrl.text.trim();
-
-                          final ventaId = await _insertarSeguro('ventas', {
-                            'folio': folio,
-                            'cliente_id': clienteSelId ?? 0,
-                            'cliente_nombre': nomCli,
-                            'cliente_rfc': rfcCtrl.text.trim().toUpperCase(),
-                            'cliente_cp': cpCtrl.text.trim(),
-                            'direccion_entrega': dirCtrl.text.trim(),
-                            'regimen_receptor': regimenReceptor,
-                            'uso_cfdi': usoCfdiSel,
-                            'forma_pago': formaPagoSel,
-                            'metodo_pago': metodoPagoSel,
-                            'uuid_sat': '',
-                            'fecha': fecha,
-                            'estatus': 'PENDIENTE PAGO',
-                            'subtotal': impFinal['subtotal'],
-                            'iva': impFinal['iva'],
-                            'total': impFinal['total'],
-                          });
-
-                          final List<String> lineasMsg = [];
-                          for (final p in partidas) {
-                            await _insertarSeguro('venta_items', {
-                              'venta_id': ventaId,
-                              'modelo_id': p['modelo_id'],
-                              'descripcion': p['descripcion'],
-                              'cantidad': p['cantidad'],
-                              'precio_unitario': p['precio_unitario'],
-                              'subtotal': p['subtotal'],
-                            });
-
-                            if (p['modelo_id'] != null) {
-                              try {
-                                await db.rawUpdate(
-                                  'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
-                                  [p['cantidad'], p['modelo_id']],
-                                );
-                              } catch (_) {}
-                            }
-                            lineasMsg.add(
-                                '• ${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}');
-                          }
-
-                          await NubeSync.sincronizarAhora();
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          await _cargarVentas();
-
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                    'Nota de Venta #$folio emitida con éxito.'),
-                                backgroundColor: const Color(0xFF1B5E20),
-                              ),
-                            );
-                            await WhatsAppHelper.enviarReporte(
-                              context,
-                              '🚚 *NOTA DE VENTA / SALIDA DE TARIMAS*\n'
-                              'Folio: *#$folio*\n'
-                              'Cliente: $nomCli\n'
-                              'RFC: ${rfcCtrl.text.trim().toUpperCase()} | Uso: $usoCfdiSel\n'
-                              'Fecha: $fecha\n\n'
-                              '*Detalle:*\n${lineasMsg.join('\n')}\n\n'
-                              'Subtotal: \$${impFinal['subtotal']!.toStringAsFixed(2)}\n'
-                              'IVA: \$${impFinal['iva']!.toStringAsFixed(2)}\n'
-                              'Total a Cobrar: *\$${impFinal['total']!.toStringAsFixed(2)}*',
-                            );
-                          }
-                        } catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                content: Text('Error al emitir venta: $e'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      child: const Text('Generar Venta y Descontar Inventario'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-  Future<void> _marcarPagada(Map<String, dynamic> venta) async {
-    final db = await DBHelper.database;
-    await db.update('ventas', {'estatus': 'PAGADA'},
-        where: 'id = ?', whereArgs: [venta['id']]);
-    await NubeSync.sincronizarAhora();
-    _cargarVentas();
-  }
-
-  Future<void> _procesarPdfVenta(
-    Map<String, dynamic> venta, {
-    required bool compartirDirecto,
-  }) async {
-    final db = await DBHelper.database;
-    final items = await db
-        .query('venta_items', where: 'venta_id = ?', whereArgs: [venta['id']]);
-    await GeneradorPdf.imprimirVenta(
-      venta,
-      items,
-      compartirDirecto: compartirDirecto,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ventas y Facturación SAT'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.receipt_long),
-            tooltip: 'Gastos Indirectos (Luz, Renta, Gasolina)',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const GastosPage(),
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.bar_chart),
-            tooltip: 'Estadísticas Compras vs Ventas y Utilidad Neta',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const EstadisticasPage(),
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.contacts),
-            tooltip: 'Catálogo Clientes y Proveedores',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const CatalogosPage(tabInicial: 0),
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.cloud_upload),
-            tooltip: 'Respaldo de Datos',
-            onPressed: () => RespaldoHelper.mostrarMenuRespaldo(context),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _nuevaVenta,
-        icon: const Icon(Icons.point_of_sale),
-        label: const Text('Nueva Venta'),
-      ),
-      body: _cargando
-          ? const Center(child: CircularProgressIndicator())
-          : _ventas.isEmpty
-              ? const Center(child: Text('No hay ventas registradas.'))
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 80),
-                  itemCount: _ventas.length,
-                  itemBuilder: (ctx, i) {
-                    final v = _ventas[i];
-                    final pendiente = txt(v, 'estatus') != 'PAGADA';
-                    final totalTxt = numVal(v, 'total').toStringAsFixed(2);
-                    final uuidTxt = txt(v, 'uuid_sat');
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Venta #${txt(v, 'folio')} - ${txt(v, 'cliente_nombre')}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 15),
-                            ),
-                            Text(
-                              'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
-                              '${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT'}',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: uuidTxt.isNotEmpty
-                                    ? const Color(0xFF1B5E20)
-                                    : Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                if (pendiente) ...[
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: () => _marcarPagada(v),
-                                      child: const Text('Cobrar',
-                                          style: TextStyle(fontSize: 11)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _abrirAsistenteCfdiSat(v),
-                                    child: const Text('CFDI SAT',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _procesarPdfVenta(v,
-                                        compartirDirecto: false),
-                                    child: const Text('Ver PDF',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () => _procesarPdfVenta(v,
-                                        compartirDirecto: true),
-                                    child: const Text('Enviar PDF',
-                                        style: TextStyle(fontSize: 11)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-    );
-  }
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+horizontal: 10, vertical: 6),
+decoration: BoxDecoration(
+color: dispActual > 0
+? Colors.green.shade50
+: Colors.red.shade50,
+borderRadius: BorderRadius.circular(8),
+border: Border.all(
+color: dispActual > 0
+? Colors.green.shade400
+: Colors.red.shade400),
+),
+child: Row(
+children: [
+Icon(
+dispActual > 0
+? Icons.inventory_2
+: Icons.warning_amber_rounded,
+color: dispActual > 0
+? Colors.green.shade800
+: Colors.red.shade800,
+size: 18,
+),
+const SizedBox(width: 6),
+Text(
+dispActual > 0
+? 'Disponible para venta: ${dispActual.toStringAsFixed(0)} piezas'
+: 'SIN EXISTENCIAS EN PRODUCTO TERMINADO (0 pzas)',
+style: TextStyle(
+fontSize: 12,
+fontWeight: FontWeight.bold,
+color: dispActual > 0
+? Colors.green.shade900
+: Colors.red.shade900,
+),
+),
+],
+),
+),
+],
+TextField(
+controller: descManualCtrl,
+decoration: const InputDecoration(
+labelText: 'Concepto / Producto a Vender'),
+),
+Row(
+children: [
+Expanded(
+child: TextField(
+controller: cantCtrl,
+keyboardType: TextInputType.number,
+decoration:
+const InputDecoration(labelText: 'Cantidad'),
+onChanged: () => setStateSheet(() {}),
+),
+),
+const SizedBox(width: 8),
+Expanded(
+child: TextField(
+controller: precioUnitCtrl,
+keyboardType: const TextInputType.numberWithOptions(
+decimal: true),
+decoration: const InputDecoration(
+labelText: 'Precio Unit. ($)'),
+onChanged: () => setStateSheet(() {}),
+),
+),
+IconButton(
+icon: const Icon(Icons.add_circle,
+color: Color(0xFF1B5E20), size: 36),
+tooltip: 'Agregar partida',
+onPressed: () async {
+final cant = double.tryParse(cantCtrl.text) ?? 0;
+final pUnit =
+double.tryParse(precioUnitCtrl.text) ?? 0;
+if (cant <= 0 || descManualCtrl.text.trim().isEmpty) {
+return;
+}
+if (modeloId != null && modeloId != 0) {
+final resMod = await db.query('modelos',
+where: 'id = ?', whereArgs: [modeloId]);
+if (resMod.isNotEmpty) {
+final disp =
+numVal(resMod.first, 'stock_terminado');
+double yaEnCarrito = 0;
+for (final it in partidas) {
+if (it['modelo_id'] == modeloId) {
+yaEnCarrito += numVal(it, 'cantidad');
+}
+}
+if ((cant + yaEnCarrito) > disp) {
+if (ctx.mounted) {
+ScaffoldMessenger.of(ctx).showSnackBar(
+SnackBar(
+content: Text(
+'VENTA BLOQUEADA: Solo hay ${disp.toStringAsFixed(0)} pzas disponibles en Producto Terminado.'),
+backgroundColor: Colors.red.shade700,
+),
+);
+}
+return;
+}
+}
+}
+setStateSheet(() {
+partidas.add({
+'modelo_id': modeloId,
+'descripcion': descManualCtrl.text.trim(),
+'cantidad': cant,
+'precio_unitario': pUnit,
+'subtotal': cant * pUnit,
+});
+});
+},
+),
+],
+),
+...partidas.asMap().entries.map((entry) {
+final idx = entry.key;
+final p = entry.value;
+return ListTile(
+dense: true,
+contentPadding: EdgeInsets.zero,
+title: Text(
+'${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}'),
+trailing: Row(
+mainAxisSize: MainAxisSize.min,
+children: [
+Text(
+'$${numVal(p, 'subtotal').toStringAsFixed(2)}'),
+IconButton(
+icon: const Icon(Icons.delete,
+color: Colors.red, size: 18),
+onPressed: () =>
+setStateSheet(() => partidas.removeAt(idx)),
+),
+],
+),
+);
+}),
+const Divider(),
+Text('Subtotal: $${imp['subtotal']!.toStringAsFixed(2)}'),
+Text('IVA (16%): $${imp['iva']!.toStringAsFixed(2)}'),
+Text('TOTAL: $${imp['total']!.toStringAsFixed(2)}',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 16)),
+const SizedBox(height: 10),
+SizedBox(
+width: double.infinity,
+child: ElevatedButton(
+style: ElevatedButton.styleFrom(
+backgroundColor: const Color(0xFF1B5E20),
+foregroundColor: Colors.white,
+),
+onPressed: () async {
+if (partidas.isEmpty) {
+final cantAuto = double.tryParse(cantCtrl.text) ?? 0;
+final pUnitAuto =
+double.tryParse(precioUnitCtrl.text) ?? 0;
+if (cantAuto > 0 &&
+descManualCtrl.text.trim().isNotEmpty) {
+partidas.add({
+'modelo_id': modeloId,
+'descripcion': descManualCtrl.text.trim(),
+'cantidad': cantAuto,
+'precio_unitario': pUnitAuto,
+'subtotal': cantAuto * pUnitAuto,
+});
+} else {
+ScaffoldMessenger.of(ctx).showSnackBar(
+const SnackBar(
+content: Text(
+'Escribe una cantidad mayor a 0 y una descripción.'),
+backgroundColor: Colors.orange,
+),
+);
+return;
+}
+}
+// Validación estricta de inventario antes de cerrar venta
+for (final p in partidas) {
+final mId = p['modelo_id'];
+if (mId != null && mId != 0) {
+final resMod = await db.query('modelos',
+where: 'id = ?', whereArgs: [mId]);
+if (resMod.isNotEmpty) {
+final disp =
+numVal(resMod.first, 'stock_terminado');
+final req = numVal(p, 'cantidad');
+if (req > disp) {
+if (ctx.mounted) {
+ScaffoldMessenger.of(ctx).showSnackBar(
+SnackBar(
+content: Text(
+'NO SE PUEDE VENDER: Faltan ${(req - disp).toStringAsFixed(0)} pzas de ${txt(resMod.first, 'nombre')} en stock.'),
+backgroundColor: Colors.red.shade700,
+),
+);
+}
+return;
+}
+}
+}
+}
+try {
+await _asegurarTablasVentas();
+double subFinal = 0;
+for (final p in partidas) {
+subFinal += numVal(p, 'subtotal');
+}
+final impFinal =
+CalculosMadera.calcularImpuestos(subFinal);
+final folio =
+'V-${DateFormat('yyMMddHHmm').format(DateTime.now())}';
+final fecha =
+DateFormat('yyyy-MM-dd').format(DateTime.now());
+final nomCli = clienteCtrl.text.trim().isEmpty
+? 'VENTA MOSTRADOR / GENERAL'
+: clienteCtrl.text.trim();
+final ventaId = await _insertarSeguro('ventas', {
+'folio': folio,
+'cliente_id': clienteSelId ?? 0,
+'cliente_nombre': nomCli,
+'cliente_rfc': rfcCtrl.text.trim().toUpperCase(),
+'cliente_cp': cpCtrl.text.trim(),
+'direccion_entrega': dirCtrl.text.trim(),
+'regimen_receptor': regimenReceptor,
+'uso_cfdi': usoCfdiSel,
+'forma_pago': formaPagoSel,
+'metodo_pago': metodoPagoSel,
+'uuid_sat': '',
+'fecha': fecha,
+'estatus': 'PENDIENTE PAGO',
+'subtotal': impFinal['subtotal'],
+'iva': impFinal['iva'],
+'total': impFinal['total'],
+});
+final List lineasMsg = [];
+for (final p in partidas) {
+await _insertarSeguro('venta_items', {
+'venta_id': ventaId,
+'modelo_id': p['modelo_id'],
+'descripcion': p['descripcion'],
+'cantidad': p['cantidad'],
+'precio_unitario': p['precio_unitario'],
+'subtotal': p['subtotal'],
+});
+if (p['modelo_id'] != null) {
+await db.rawUpdate(
+'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
+[p['cantidad'], p['modelo_id']],
+);
+}
+lineasMsg.add(
+'• ${numVal(p, 'cantidad').toStringAsFixed(0)}x ${txt(p, 'descripcion')}');
+}
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+await _cargarVentas();
+if (mounted) {
+await WhatsAppHelper.enviarReporte(
+context,
+'💰 NUEVA VENTA REGISTRADA\n'
+'Folio: #$folio\n'
+'Cliente: $nomCli\n'
+'Total: $${impFinal['total']!.toStringAsFixed(2)}\n\n'
+'Detalle:\n${lineasMsg.join('\n')}',
+);
+}
+} catch (e) {
+if (ctx.mounted) {
+ScaffoldMessenger.of(ctx).showSnackBar(
+SnackBar(content: Text('Error al guardar: $e')),
+);
+}
+}
+},
+child: const Text('Cerrar Venta y Descontar Inventario'),
+),
+),
+],
+),
+),
+);
+},
+),
+);
+}
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+appBar: AppBar(
+title: const Text('Ventas y Facturación'),
+actions: [
+IconButton(
+icon: const Icon(Icons.receipt_long),
+tooltip: 'Gastos Indirectos',
+onPressed: () => Navigator.push(
+context,
+MaterialPageRoute(builder: () => const GastosPage()),
+),
+),
+IconButton(
+icon: const Icon(Icons.bar_chart),
+tooltip: 'Estadísticas Compras vs Ventas y Utilidad Neta',
+onPressed: () => Navigator.push(
+context,
+MaterialPageRoute(builder: () => const EstadisticasPage()),
+),
+),
+IconButton(
+icon: const Icon(Icons.contacts),
+tooltip: 'Catálogo Clientes y Proveedores',
+onPressed: () => Navigator.push(
+context,
+MaterialPageRoute(
+builder: (_) => const CatalogosPage(tabInicial: 0),
+),
+),
+),
+IconButton(
+icon: const Icon(Icons.cloud_upload),
+tooltip: 'Respaldo de Datos',
+onPressed: () => RespaldoHelper.mostrarMenuRespaldo(context),
+),
+],
+),
+floatingActionButton: FloatingActionButton.extended(
+onPressed: _nuevaVenta,
+icon: const Icon(Icons.point_of_sale),
+label: const Text('Nueva Venta'),
+),
+body: _cargando
+? const Center(child: CircularProgressIndicator())
+: _ventas.isEmpty
+? const Center(child: Text('No hay ventas registradas.'))
+: ListView.builder(
+padding: const EdgeInsets.only(bottom: 80),
+itemCount: _ventas.length,
+itemBuilder: (ctx, i) {
+final v = _ventas[i];
+final pendiente = txt(v, 'estatus') != 'PAGADA';
+final totalTxt = numVal(v, 'total').toStringAsFixed(2);
+final uuidTxt = txt(v, 'uuid_sat');
+return Card(
+margin: const EdgeInsets.symmetric(
+horizontal: 12, vertical: 6),
+child: Padding(
+padding: const EdgeInsets.all(10),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Text(
+'Venta #${txt(v, 'folio')} - ${txt(v, 'cliente_nombre')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 15),
+),
+Text(
+'Fecha: ${txt(v, 'fecha')} | Total: $$totalTxt | ${txt(v, 'estatus')}'
+'${uuidTxt.isNotEmpty ? '\n✔ CFDI Timbrado: $uuidTxt' : '\n⏳ Pendiente de Facturar en SAT / Siigo'}',
+style: TextStyle(
+fontSize: 12.5,
+color: uuidTxt.isNotEmpty
+? const Color(0xFF1B5E20)
+: Colors.black87,
+),
+),
+const SizedBox(height: 8),
+Row(
+children: [
+if (pendiente) ...[
+Expanded(
+child: OutlinedButton(
+onPressed: () => _marcarPagada(v),
+child: const Text('Cobrar',
+style: TextStyle(fontSize: 11)),
+),
+),
+const SizedBox(width: 4),
+],
+Expanded(
+child: OutlinedButton(
+onPressed: () => _abrirAsistenteCfdiSat(v),
+child: const Text('CFDI SAT',
+style: TextStyle(
+fontSize: 11,
+fontWeight: FontWeight.bold)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: OutlinedButton(
+onPressed: () => _procesarPdfVenta(v,
+compartirDirecto: false),
+child: const Text('Ver PDF',
+style: TextStyle(fontSize: 11)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: ElevatedButton(
+onPressed: () => _procesarPdfVenta(v,
+compartirDirecto: true),
+child: const Text('Enviar PDF',
+style: TextStyle(fontSize: 11)),
+),
+),
+],
+),
+],
+),
+),
+);
+},
+),
+);
+}
 }
