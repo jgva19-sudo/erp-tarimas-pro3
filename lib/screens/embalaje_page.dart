@@ -918,3 +918,336 @@ child: const Text('Guardar Orden / Nota de Entrega'),
 ),
 );
 }
+  Future<void> _convertirNotaAFacturaVenta(Map<String, dynamic> nota) async {
+    final db = await DBHelper.database;
+    final rawItems = txt(nota, 'items_json');
+    final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
+        ? (jsonDecode(rawItems) as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList()
+        : [];
+
+    if (partidas.isEmpty) return;
+
+    final cliRes = await db.query(
+      'clientes',
+      where: 'nombre = ?',
+      whereArgs: [txt(nota, 'receptor_nombre')],
+    );
+    final cli = cliRes.isNotEmpty ? cliRes.first : <String, dynamic>{};
+
+    final preciosCtrls = List.generate(
+      partidas.length,
+      (_) => TextEditingController(text: '0.00'),
+    );
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Facturar Embalaje #${txt(nota, 'folio')}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Cliente: ${txt(nota, 'receptor_nombre')}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Captura el precio unitario SIN IVA para pasar esta entrega a Ventas / Siigo:',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 10),
+              ...List.generate(partidas.length, (i) {
+                final pItem = partidas[i];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    controller: preciosCtrls[i],
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText:
+                          'P. Unit s/IVA: ${numVal(pItem, 'cantidad').toStringAsFixed(0)} ${txt(pItem, 'unidad')} - ${txt(pItem, 'descripcion')}',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              double subtotal = 0;
+              final List<Map<String, dynamic>> itemsVenta = [];
+
+              for (int i = 0; i < partidas.length; i++) {
+                final pItem = partidas[i];
+                final cant = numVal(pItem, 'cantidad');
+                final pUnit = double.tryParse(preciosCtrls[i].text) ?? 0.0;
+                final sub = cant * pUnit;
+                subtotal += sub;
+                itemsVenta.add({
+                  'descripcion':
+                      'SERVICIO EMBALAJE (${txt(pItem, 'codigo')}): ${txt(pItem, 'descripcion')} [Entrega #${txt(nota, 'folio')}]',
+                  'cantidad': cant,
+                  'precio_unitario': pUnit,
+                  'subtotal': sub,
+                });
+              }
+
+              if (subtotal <= 0) return;
+              final iva = subtotal * 0.16;
+              final total = subtotal + iva;
+              final folioVenta = await DBHelper.generarFolioDiario('ventas');
+              final fechaHoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+              final ventaId = await db.insert('ventas', {
+                'folio': folioVenta,
+                'cliente_nombre': txt(nota, 'receptor_nombre'),
+                'cliente_rfc': txt(cli, 'rfc'),
+                'cliente_cp': txt(cli, 'cp'),
+                'direccion_entrega': txt(nota, 'receptor_direccion'),
+                'regimen_receptor': txt(cli, 'regimen_fiscal',
+                    def: '601 - General de Ley Personas Morales'),
+                'uso_cfdi':
+                    txt(cli, 'uso_cfdi', def: 'G03 - Gastos en general'),
+                'forma_pago': '03 - Transferencia electrónica de fondos',
+                'metodo_pago': 'PUE - Pago en una sola exhibición',
+                'uuid_sat': '',
+                'fecha': fechaHoy,
+                'estatus': 'PENDIENTE PAGO',
+                'subtotal': subtotal,
+                'iva': iva,
+                'total': total,
+              });
+
+              for (final iv in itemsVenta) {
+                await db.insert('venta_items', {
+                  'venta_id': ventaId,
+                  'modelo_id': null,
+                  'descripcion': iv['descripcion'],
+                  'cantidad': iv['cantidad'],
+                  'precio_unitario': iv['precio_unitario'],
+                  'subtotal': iv['subtotal'],
+                });
+              }
+
+              await NubeSync.sincronizarAhora();
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Listo: Creada Venta #$folioVenta por \$${total.toStringAsFixed(2)}. Abre Ventas -> CFDI SAT.',
+                    ),
+                    backgroundColor: const Color(0xFF1B5E20),
+                  ),
+                );
+              }
+            },
+            child: const Text('Enviar a Ventas / Siigo'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _procesarPdfNotaEntrega(
+    Map<String, dynamic> nota, {
+    required bool compartirDirecto,
+  }) async {
+    final db = await DBHelper.database;
+    final modo = txt(nota, 'modo_encabezado', def: 'PROPIO');
+    Map<String, dynamic>? clienteEmisor;
+
+    if (modo == 'CLIENTE') {
+      final emisorIdInt =
+          int.tryParse(nota['emisor_id']?.toString() ?? '') ?? 0;
+      if (emisorIdInt > 0) {
+        final res = await db.query(
+          'clientes',
+          where: 'id = ?',
+          whereArgs: [emisorIdInt],
+        );
+        if (res.isNotEmpty) clienteEmisor = res.first;
+      }
+      if (clienteEmisor == null && txt(nota, 'emisor_nombre').isNotEmpty) {
+        final resNom = await db.query(
+          'clientes',
+          where: 'nombre = ?',
+          whereArgs: [txt(nota, 'emisor_nombre')],
+        );
+        if (resNom.isNotEmpty) clienteEmisor = resNom.first;
+      }
+    }
+
+    final notaConEmisor = Map<String, dynamic>.from(nota);
+    if (clienteEmisor != null) {
+      notaConEmisor['emisor_nombre'] = txt(clienteEmisor, 'nombre');
+      notaConEmisor['emisor_rfc'] = txt(clienteEmisor, 'rfc');
+      notaConEmisor['emisor_direccion'] = txt(clienteEmisor, 'direccion_fiscal',
+          def: txt(clienteEmisor, 'direccion_entrega'));
+    }
+
+    final rawItems = txt(nota, 'items_json');
+    final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
+        ? (jsonDecode(rawItems) as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList()
+        : [];
+
+    final certRuta = txt(nota, 'cert_ruta');
+    final certNombre = txt(nota, 'cert_nombre');
+    final certFolio = txt(nota, 'cert_folio');
+    final descCert = certNombre.isNotEmpty
+        ? '$certNombre ${certFolio.isNotEmpty ? '(Folio: $certFolio)' : ''}'
+        : '';
+
+    await GeneradorPdf.imprimirNotaEmbalaje(
+      nota: notaConEmisor,
+      partidas: partidas,
+      clienteEmisor: clienteEmisor,
+      rutaCertificadoPdf: certRuta,
+      nombreCertificado: descCert,
+      compartirDirecto: compartirDirecto,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Embalaje y Entregas'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.category),
+            tooltip: 'Catálogo Códigos Embalaje (EMB-0001)',
+            onPressed: _abrirCatalogoEmbalaje,
+          ),
+          IconButton(
+            icon: const Icon(Icons.verified_user),
+            tooltip: 'Certificados de Tratamiento (Subir PDF)',
+            onPressed: _abrirGestorCertificados,
+          ),
+          IconButton(
+            icon: const Icon(Icons.contacts),
+            tooltip: 'Agenda de Clientes y Direcciones',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CatalogosPage(tabInicial: 0),
+              ),
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _nuevaNotaEntrega,
+        icon: const Icon(Icons.note_add),
+        label: const Text('Nota Entrega'),
+      ),
+      body: _cargando
+          ? const Center(child: CircularProgressIndicator())
+          : _notasEntrega.isEmpty
+              ? const Center(
+                  child: Text('No hay notas de entrega registradas.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 80),
+                  itemCount: _notasEntrega.length,
+                  itemBuilder: (ctx, i) {
+                    final n = _notasEntrega[i];
+                    final esCliente =
+                        txt(n, 'modo_encabezado') == 'CLIENTE';
+                    final certNom = txt(n, 'cert_nombre');
+                    final hSal = txt(n, 'hora_salida');
+                    final hArr = txt(n, 'hora_arribo');
+
+                    return Card(
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Entrega #${txt(n, 'folio')} - ${txt(n, 'receptor_nombre', def: 'Cliente')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 15),
+),
+Text(
+'Fecha: ${txt(n, 'fecha')} | Formato: ${esCliente ? 'Encabezado Cliente' : 'Soluciones Integrales'}\n'
+'Destino: ${txt(n, 'receptor_direccion')}'
+'${(hSal.isNotEmpty || hArr.isNotEmpty) ? '\nSalida: $hSal | Arribo: $hArr' : ''}',
+style: const TextStyle(fontSize: 13),
+),
+if (certNom.isNotEmpty)
+Padding(
+padding: const EdgeInsets.only(top: 4),
+child: Text(
+'✔ Certificado Adjunto: $certNom',
+style: const TextStyle(
+fontSize: 12,
+fontWeight: FontWeight.bold,
+color: Color(0xFF1B5E20)),
+),
+),
+const SizedBox(height: 8),
+Row(
+children: [
+Expanded(
+child: OutlinedButton(
+onPressed: () =>
+_seleccionarYAdjuntarCertificado(n),
+child: const Text('Adjuntar',
+style: TextStyle(fontSize: 11)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: OutlinedButton(
+onPressed: () =>
+_convertirNotaAFacturaVenta(n),
+child: const Text('Facturar',
+style: TextStyle(
+fontSize: 11,
+fontWeight: FontWeight.bold)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: OutlinedButton(
+onPressed: () => _procesarPdfNotaEntrega(n,
+compartirDirecto: false),
+child: const Text('Ver PDF',
+style: TextStyle(fontSize: 11)),
+),
+),
+const SizedBox(width: 4),
+Expanded(
+child: ElevatedButton(
+onPressed: () => _procesarPdfNotaEntrega(n,
+compartirDirecto: true),
+child: const Text('Enviar',
+style: TextStyle(fontSize: 11)),
+),
+),
+],
+),
+],
+),
+),
+);
+},
+),
+);
+}
+}
