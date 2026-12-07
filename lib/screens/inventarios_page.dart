@@ -500,7 +500,7 @@ class _InventariosPageState extends State<InventariosPage>
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
                           decoration: const InputDecoration(
-labelText: 'Costo Unitario ($)',
+labelText: 'Costo Unitario (\$)',
 border: OutlineInputBorder(),
 ),
 ),
