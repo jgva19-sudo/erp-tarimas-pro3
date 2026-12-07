@@ -613,7 +613,7 @@ controller: cantCtrl,
 keyboardType: TextInputType.number,
 decoration:
 const InputDecoration(labelText: 'Cantidad'),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 8),
@@ -624,7 +624,7 @@ keyboardType: const TextInputType.numberWithOptions(
 decimal: true),
 decoration: const InputDecoration(
 labelText: 'Precio Unit. ($)'),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 IconButton(
@@ -925,7 +925,7 @@ children: [
 const Text('Por Cobrar (Calle)',
 style: TextStyle(fontSize: 11.5)),
 Text(
-'$${totalPorCobrar.toStringAsFixed(2)}',
+'\$${totalPorCobrar.toStringAsFixed(2)}',
 style: TextStyle(
 fontSize: 16,
 fontWeight: FontWeight.bold,
@@ -938,7 +938,7 @@ children: [
 const Text('Cobrado Total',
 style: TextStyle(fontSize: 11.5)),
 Text(
-'$${totalCobrado.toStringAsFixed(2)}',
+'\$${totalCobrado.toStringAsFixed(2)}',
 style: const TextStyle(
 fontSize: 16,
 fontWeight: FontWeight.bold,
@@ -992,7 +992,7 @@ fontWeight: FontWeight.bold,
 fontSize: 15),
 ),
 Text(
-'Fecha: ${txt(v, 'fecha')} | Total: $$totalTxt | ${txt(v, 'estatus')}'
+'Fecha: ${txt(v, 'fecha')} | Total: \$$totalTxt | ${txt(v, 'estatus')}'
 '${uuidTxt.isNotEmpty ? '\n✔ CFDI Siigo/SAT: $uuidTxt' : '\n⏳ Pendiente Facturar en Siigo'}',
 style: TextStyle(
 fontSize: 12.5,
