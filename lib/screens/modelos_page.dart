@@ -5,6 +5,8 @@ import '../utils/calculos_madera.dart';
 import '../utils/generador_pdf.dart';
 import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
+import '../utils/etiquetas_qr_pdf.dart';
+import '../utils/ingenieria_tarimas.dart';
 
 class ModelosPage extends StatefulWidget {
   const ModelosPage({super.key});
