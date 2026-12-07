@@ -132,16 +132,16 @@ class _CotizadorPageState extends State<CotizadorPage> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('¡Aprobada! Modelo creado como $nuevoCodigo'),
+          content: Text('Modelo creado como $nuevoCodigo'),
           backgroundColor: const Color(0xFF1B5E20),
         ),
       );
       await WhatsAppHelper.enviarReporte(
         context,
-        '✅ *COTIZACIÓN APROBADA PARA PRODUCCIÓN*\n'
-        'Cotización: *#${txt(cot, 'folio')}*\n'
+        'COTIZACIÓN APROBADA PARA PRODUCCIÓN\n'
+        'Cotización: #${txt(cot, 'folio')}\n'
         'Cliente: ${txt(cot, 'cliente_nombre')}\n'
-        'Nuevo Modelo: *$nuevoCodigo* (${txt(cot, 'nombre_proyecto')})\n'
+        'Nuevo Modelo: $nuevoCodigo (${txt(cot, 'nombre_proyecto')})\n'
         'Precio Unit. s/IVA: \$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)}',
       );
     }
@@ -327,6 +327,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final tipoLimpio = decoded['tipo']?.toString() ?? txt(cot, 'tipo_producto');
     final tablasSup = (decoded['tablas_sup'] as num?)?.toInt() ?? 7;
     final tablasInf = (decoded['tablas_inf'] as num?)?.toInt() ?? 3;
+    final cantSoportes = (decoded['cant_soportes'] as num?)?.toInt() ?? 9;
+    final tablasSoporte = (decoded['tablas_soporte'] as num?)?.toInt() ?? 3;
     final captureKey = GlobalKey();
 
     if (!mounted) return;
@@ -369,12 +371,15 @@ class _CotizadorPageState extends State<CotizadorPage> {
               altoIn: numVal(cot, 'alto_in'),
               tablasSup: tablasSup,
               tablasInf: tablasInf,
+              cantSoportes: cantSoportes,
+              tablasSoporte: tablasSoporte,
             ),
           ),
         );
       },
     );
   }
+
   Future<void> _abrirFormularioCotizacion({
     Map<String, dynamic>? cotExistente,
   }) async {
@@ -422,6 +427,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
     int tablasSup3D = (datosInternos['tablas_sup'] as num?)?.toInt() ?? 7;
     int tablasInf3D = (datosInternos['tablas_inf'] as num?)?.toInt() ?? 3;
+    int cantSoportes3D = (datosInternos['cant_soportes'] as num?)?.toInt() ?? 9;
+    int tablasSoporte3D =
+        (datosInternos['tablas_soporte'] as num?)?.toInt() ?? 3;
 
     final condicionesPagoCtrl = TextEditingController(
         text: datosInternos['condiciones_pago']?.toString() ??
@@ -557,20 +565,23 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     altoIn: alto3D,
                     tablasSup: tablasSup3D,
                     tablasInf: tablasInf3D,
+                    cantSoportes: cantSoportes3D,
+                    tablasSoporte: tablasSoporte3D,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
                       Expanded(
                         child: Row(
                           children: [
                             const Text('Tablas Sup:',
-                                style: TextStyle(fontSize: 12)),
+                                style: TextStyle(fontSize: 11.5)),
                             IconButton(
                               icon: const Icon(Icons.remove_circle_outline,
                                   size: 18),
+                              visualDensity: VisualDensity.compact,
                               onPressed: () => setStateSheet(() {
-                                if (tablasSup3D > 2) tablasSup3D--;
+                                if (tablasSup3D > 1) tablasSup3D--;
                               }),
                             ),
                             Text('$tablasSup3D',
@@ -579,8 +590,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             IconButton(
                               icon: const Icon(Icons.add_circle_outline,
                                   size: 18),
+                              visualDensity: VisualDensity.compact,
                               onPressed: () => setStateSheet(() {
-                                if (tablasSup3D < 16) tablasSup3D++;
+                                if (tablasSup3D < 20) tablasSup3D++;
                               }),
                             ),
                           ],
@@ -590,12 +602,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         child: Row(
                           children: [
                             const Text('Tablas Inf:',
-                                style: TextStyle(fontSize: 12)),
+                                style: TextStyle(fontSize: 11.5)),
                             IconButton(
                               icon: const Icon(Icons.remove_circle_outline,
                                   size: 18),
+                              visualDensity: VisualDensity.compact,
                               onPressed: () => setStateSheet(() {
-                                if (tablasInf3D > 2) tablasInf3D--;
+                                if (tablasInf3D > 0) tablasInf3D--;
                               }),
                             ),
                             Text('$tablasInf3D',
@@ -604,8 +617,70 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             IconButton(
                               icon: const Icon(Icons.add_circle_outline,
                                   size: 18),
+                              visualDensity: VisualDensity.compact,
                               onPressed: () => setStateSheet(() {
-                                if (tablasInf3D < 8) tablasInf3D++;
+                                if (tablasInf3D < 10) tablasInf3D++;
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Text(
+                                tipoProducto.toLowerCase().contains('tac')
+                                    ? 'Tacones:'
+                                    : 'Barrotes:',
+                                style: const TextStyle(fontSize: 11.5)),
+                            IconButton(
+                              icon: const Icon(Icons.remove_circle_outline,
+                                  size: 18),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setStateSheet(() {
+                                if (cantSoportes3D > 2) cantSoportes3D--;
+                              }),
+                            ),
+                            Text('$cantSoportes3D',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                            IconButton(
+                              icon: const Icon(Icons.add_circle_outline,
+                                  size: 18),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setStateSheet(() {
+                                if (cantSoportes3D < 16) cantSoportes3D++;
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Text('Soporte:',
+                                style: TextStyle(fontSize: 11.5)),
+                            IconButton(
+                              icon: const Icon(Icons.remove_circle_outline,
+                                  size: 18),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setStateSheet(() {
+                                if (tablasSoporte3D > 0) tablasSoporte3D--;
+                              }),
+                            ),
+                            Text('$tablasSoporte3D',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                            IconButton(
+                              icon: const Icon(Icons.add_circle_outline,
+                                  size: 18),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => setStateSheet(() {
+                                if (tablasSoporte3D < 6) tablasSoporte3D++;
                               }),
                             ),
                           ],
@@ -637,8 +712,16 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     items: nombresTipos
                         .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                         .toList(),
-                    onChanged: (v) =>
-                        setStateSheet(() => tipoProducto = v ?? tipoProducto),
+                    onChanged: (v) => setStateSheet(() {
+                      tipoProducto = v ?? tipoProducto;
+                      if (tipoProducto.toLowerCase().contains('tac')) {
+                        cantSoportes3D = 9;
+                        tablasSoporte3D = 3;
+                      } else {
+                        cantSoportes3D = 3;
+                        tablasSoporte3D = 0;
+                      }
+                    }),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -723,7 +806,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         .map((m) => DropdownMenuItem<int>(
                               value: m['id'] as int,
                               child: Text(
-                                '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_unitario').toStringAsFixed(2)})',
+                                '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (\$${numVal(m, 'costo_unitario').toStringAsFixed(4)})',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ))
@@ -745,51 +828,51 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             ),
                           ),
                         ),
-const SizedBox(width: 8),
-],
-Expanded(
-flex: 2,
-child: TextField(
-controller: cantCtrl,
-onChanged: (_) => setStateSheet(() {}),
-decoration: const InputDecoration(
-labelText: 'Cant. Piezas',
-border: OutlineInputBorder(),
-),
-),
-),
-const SizedBox(width: 8),
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-padding: const EdgeInsets.symmetric(
-horizontal: 12, vertical: 15),
-),
-icon: const Icon(Icons.add),
-label: const Text('Agregar'),
-onPressed: () {
-if (cantPiezas <= 0) return;
-final sub = cUnitPreview * cantPiezas;
-setStateSheet(() {
-materialesCot.add({
-'materia_prima_id': mpId,
-'mp_codigo': txt(mpActual, 'codigo'),
-'mp_nombre': txt(mpActual, 'nombre'),
-'cantidad': cantPiezas,
-'detalle_corte': esMaderaActual && largoCorteIn > 0
-? 'Corte ${largoCorteCtrl.text.trim()}" (${ptPreview.toStringAsFixed(3)} PT)'
-: 'Pieza directa',
-'subtotal': sub,
-});
-largoCorteCtrl.clear();
-cantCtrl.text = '1';
-});
-},
-),
-],
-),
-                                    if (materialesCot.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: cantCtrl,
+                          onChanged: (_) => setStateSheet(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Cant. Piezas',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1B5E20),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 15),
+                        ),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Agregar'),
+                        onPressed: () {
+                          if (cantPiezas <= 0) return;
+                          final sub = cUnitPreview * cantPiezas;
+                          setStateSheet(() {
+                            materialesCot.add({
+                              'materia_prima_id': mpId,
+                              'mp_codigo': txt(mpActual, 'codigo'),
+                              'mp_nombre': txt(mpActual, 'nombre'),
+                              'cantidad': cantPiezas,
+                              'detalle_corte': esMaderaActual && largoCorteIn > 0
+                                  ? 'Corte ${largoCorteCtrl.text.trim()}" (${ptPreview.toStringAsFixed(3)} PT)'
+                                  : 'Pieza directa',
+                              'subtotal': sub,
+                            });
+                            largoCorteCtrl.clear();
+                            cantCtrl.text = '1';
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  if (materialesCot.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     ...materialesCot.asMap().entries.map((entry) {
                       final idx = entry.key;
@@ -983,31 +1066,31 @@ cantCtrl.text = '1';
                         ),
                         Text(
                           'TOTAL CON IVA (16%): \$${totalConIvaFinal.toStringAsFixed(2)}',
-style: const TextStyle(
-fontSize: 15,
-fontWeight: FontWeight.bold,
-color: Color(0xFF1B5E20)),
-),
-],
-),
-),
-const SizedBox(height: 12),
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-padding: const EdgeInsets.symmetric(vertical: 14),
-),
-icon: const Icon(Icons.picture_as_pdf),
-label: Text(
-esEdicion
-? 'GUARDAR CAMBIOS Y GENERAR PDF 3D'
-: 'GUARDAR COTIZACIÓN Y PDF 3D',
-style: const TextStyle(fontWeight: FontWeight.bold),
-),
-onPressed: () async {
-if (clienteCtrl.text.trim().isEmpty ||
-proyectoCtrl.text.trim().isEmpty) {
+                          style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1B5E20)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B5E20),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf),
+                    label: Text(
+                      esEdicion
+                          ? 'GUARDAR CAMBIOS Y GENERAR PDF 3D'
+                          : 'GUARDAR COTIZACIÓN Y PDF 3D',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () async {
+                      if (clienteCtrl.text.trim().isEmpty ||
+                          proyectoCtrl.text.trim().isEmpty) {
 ScaffoldMessenger.of(context).showSnackBar(
 const SnackBar(
 content: Text(
@@ -1034,6 +1117,8 @@ final jsonInterno = jsonEncode({
 'precio_manual': precioManualActivo,
 'tablas_sup': tablasSup3D,
 'tablas_inf': tablasInf3D,
+'cant_soportes': cantSoportes3D,
+'tablas_soporte': tablasSoporte3D,
 'items': materialesCot,
 'aprobada': datosInternos['aprobada'] == true,
 'modelo_codigo': datosInternos['modelo_codigo'] ?? '',
@@ -1169,7 +1254,7 @@ Text(
 '${txt(cot, 'nombre_proyecto')} ($tipoLimpio | ${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}"${numVal(cot, 'alto_in') > 0 ? ' x ${numVal(cot, 'alto_in')}"' : ''})',
 ),
 Text(
-'P. Unit. s/IVA: \$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
+'P. Unit. s/IVA: $${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: $${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 color: Color(0xFF1B5E20)),
