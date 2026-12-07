@@ -384,7 +384,7 @@ class _ModelosPageState extends State<ModelosPage>
                   }),
                   const Divider(),
                   Text(
-'Costo Material: $${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: $${precioSug.toStringAsFixed(2)}',
+'Costo Material: \$${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: \$${precioSug.toStringAsFixed(2)}',
 style: const TextStyle(fontWeight: FontWeight.bold),
 ),
 const SizedBox(height: 10),
@@ -707,7 +707,7 @@ final opTxt = operadorCtrl.text.trim().isEmpty
 ? 'Sin asignar'
 : operadorCtrl.text.trim();
 final notaTaller =
-'Operador: $opTxt | Turno: $turnoSel | Destajo: $${totalDestajo.toStringAsFixed(2)}'
+'Operador: $opTxt | Turno: $turnoSel | Destajo: \$${totalDestajo.toStringAsFixed(2)}'
 '${notasCtrl.text.trim().isNotEmpty ? ' | ${notasCtrl.text.trim()}' : ''}';
 await txn.insert('ordenes_fabricacion', {
 'folio': folioNuevo,
