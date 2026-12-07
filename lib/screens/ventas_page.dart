@@ -623,7 +623,7 @@ controller: precioUnitCtrl,
 keyboardType: const TextInputType.numberWithOptions(
 decimal: true),
 decoration: const InputDecoration(
-labelText: 'Precio Unit. ($)'),
+labelText: 'Precio Unit. (\$)',
 onChanged: (_) => setStateSheet(() {}),
 ),
 ),
