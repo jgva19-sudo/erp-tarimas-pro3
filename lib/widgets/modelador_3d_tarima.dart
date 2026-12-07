@@ -11,6 +11,8 @@ class Modelador3DTarima extends StatefulWidget {
   final double altoIn;
   final int tablasSup;
   final int tablasInf;
+  final int cantSoportes;
+  final int tablasSoporte;
   final GlobalKey? boundaryKey;
 
   const Modelador3DTarima({
@@ -21,6 +23,8 @@ class Modelador3DTarima extends StatefulWidget {
     this.altoIn = 0,
     this.tablasSup = 7,
     this.tablasInf = 3,
+    this.cantSoportes = 9,
+    this.tablasSoporte = 3,
     this.boundaryKey,
   });
 
@@ -92,7 +96,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                             color: Color(0xFF1B5E20)),
                       ),
                       Text(
-                        '${largo.toStringAsFixed(1)}" x ${ancho.toStringAsFixed(1)}"${esHuacal ? ' x ${alto.toStringAsFixed(1)}"' : ''}  ($largoCm x $anchoCm${esHuacal ? ' x $altoCm' : ''} cm)',
+                        '${largo.toStringAsFixed(1)}" x ${ancho.toStringAsFixed(1)}"${esHuacal ? ' x ${alto.toStringAsFixed(1)}"' : ''} ($largoCm x $anchoCm${esHuacal ? ' x $altoCm' : ''} cm)',
                         style: const TextStyle(
                             fontSize: 10.5, color: Colors.black87),
                       ),
@@ -114,7 +118,6 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
               ],
             ),
           ),
-          // Barra de cámaras CAD y opciones técnicas
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -127,7 +130,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                   });
                 }),
                 const SizedBox(width: 4),
-                _botonCamara('Planta (Arriba)', () {
+                _botonCamara('Planta', () {
                   setState(() {
                     _rotY = 0.0;
                     _rotX = 1.52;
@@ -184,7 +187,8 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                 onPanUpdate: (details) {
                   setState(() {
                     _rotY += details.delta.dx * 0.012;
-                    _rotX = (_rotX + details.delta.dy * 0.012).clamp(-1.55, 1.55);
+                    _rotX =
+                        (_rotX + details.delta.dy * 0.012).clamp(-1.55, 1.55);
                   });
                 },
                 child: CustomPaint(
@@ -193,8 +197,10 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                     largo: largo,
                     ancho: ancho,
                     alto: alto,
-                    tablasSup: widget.tablasSup.clamp(2, 16),
-                    tablasInf: widget.tablasInf.clamp(2, 8),
+                    tablasSup: widget.tablasSup.clamp(1, 20),
+                    tablasInf: widget.tablasInf.clamp(0, 10),
+                    cantSoportes: widget.cantSoportes.clamp(2, 16),
+                    tablasSoporte: widget.tablasSoporte.clamp(0, 6),
                     rotX: _rotX,
                     rotY: _rotY,
                     zoom: _zoom,
@@ -212,9 +218,9 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _leyendaColor(const Color(0xFFD7A86E), 'Cama Sup.'),
-                _leyendaColor(const Color(0xFFA66E38), 'Polín/Tacón'),
+                _leyendaColor(const Color(0xFFA66E38), 'Soporte/Tacón'),
                 _leyendaColor(const Color(0xFF7A4922), 'Cama Inf.'),
-                const Text('Gira 360° con el dedo',
+                const Text('Gira 360°',
                     style: TextStyle(fontSize: 10.5, color: Colors.black54)),
               ],
             ),
@@ -262,7 +268,6 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
     );
   }
 }
-
 class _Caja3D {
   final double x1, y1, z1, x2, y2, z2;
   final Color colorBase;
@@ -288,6 +293,8 @@ class _Tarima3DPainter extends CustomPainter {
   final double alto;
   final int tablasSup;
   final int tablasInf;
+  final int cantSoportes;
+  final int tablasSoporte;
   final double rotX;
   final double rotY;
   final double zoom;
@@ -302,6 +309,8 @@ class _Tarima3DPainter extends CustomPainter {
     required this.alto,
     required this.tablasSup,
     required this.tablasInf,
+    required this.cantSoportes,
+    required this.tablasSoporte,
     required this.rotX,
     required this.rotY,
     required this.zoom,
@@ -330,7 +339,7 @@ class _Tarima3DPainter extends CustomPainter {
 
     final halfL = L / 2;
     final halfW = W / 2;
-    final expOffset = vistaExplosiva ? 16.0 * zoom : 0.0;
+    final expOffset = vistaExplosiva ? 15.0 * zoom : 0.0;
     final baseZ = (esHuacal ? -H / 2 : -H * 0.75) - expOffset;
 
     final grosorTabla = math.max(2.6, 0.75 * escala);
@@ -342,42 +351,60 @@ class _Tarima3DPainter extends CustomPainter {
         esReciclada ? const Color(0xFFA87E52) : const Color(0xFFD2A164);
     final colSop =
         esReciclada ? const Color(0xFF8C6239) : const Color(0xFFA66E38);
+    final colSoporteIntermedio =
+        esReciclada ? const Color(0xFF9E7043) : const Color(0xFFC68B53);
     final colInf =
         esReciclada ? const Color(0xFF6B4423) : const Color(0xFF7A4922);
     final colHuacal = const Color(0xFFCCA068);
 
-    // 1. Cama inferior
-    final anchoTablaInf = (W * 0.65) / tablasInf;
-    for (int i = 0; i < tablasInf; i++) {
-      final yPos = -halfW +
-          (tablasInf == 1
-              ? (W - anchoTablaInf) / 2
-              : i * (W - anchoTablaInf) / (tablasInf - 1));
-      cajas.add(_Caja3D(
-        -halfL,
-        yPos,
-        baseZ,
-        halfL,
-        yPos + anchoTablaInf,
-        baseZ + grosorTabla,
-        colInf,
-      ));
+    // 1. Cama inferior (si tablasInf > 0)
+    if (tablasInf > 0) {
+      final anchoTablaInf = (W * 0.65) / tablasInf;
+      for (int i = 0; i < tablasInf; i++) {
+        final yPos = -halfW +
+            (tablasInf == 1
+                ? (W - anchoTablaInf) / 2
+                : i * (W - anchoTablaInf) / (tablasInf - 1));
+        cajas.add(_Caja3D(
+          -halfL,
+          yPos,
+          baseZ,
+          halfL,
+          yPos + anchoTablaInf,
+          baseZ + grosorTabla,
+          colInf,
+        ));
+      }
     }
 
-    final zSoporteInf = baseZ + grosorTabla + expOffset;
+    final zSoporteInf =
+        (tablasInf > 0 ? baseZ + grosorTabla : baseZ) + expOffset;
     final zSoporteSup = zSoporteInf + altoSoporte;
 
-    // 2. Estructura central (Tacón o Barrote)
+    // 2. Estructura central: Tacones configurables (ej. 6, 9, 12) o Barrotes (2, 3, 4)
     if (esTacon) {
       final taconL = L * 0.13;
       final taconW = W * 0.13;
-      final xs = [-halfL, -taconL / 2, halfL - taconL];
-      final ys = [-halfW, -taconW / 2, halfW - taconW];
+      final colsX = cantSoportes <= 6 ? 2 : (cantSoportes <= 9 ? 3 : 4);
+      final filasY = (cantSoportes / colsX).ceil().clamp(2, 4);
+
+      final xs = List.generate(
+        colsX,
+        (ix) => -halfL + ix * (L - taconL) / (colsX - 1),
+      );
+      final ys = List.generate(
+        filasY,
+        (iy) => -halfW + iy * (W - taconW) / (filasY - 1),
+      );
+
+      int colocados = 0;
       for (int ix = 0; ix < xs.length; ix++) {
         for (int iy = 0; iy < ys.length; iy++) {
+          if (colocados >= cantSoportes) break;
+          colocados++;
           final x = xs[ix];
           final y = ys[iy];
-          final ponerSello = mostrarSelloHT && ix == 1 && iy == 0;
+          final ponerSello = mostrarSelloHT && ix == 0 && iy == 0;
           cajas.add(_Caja3D(
             x,
             y,
@@ -390,20 +417,14 @@ class _Tarima3DPainter extends CustomPainter {
           ));
         }
       }
-      for (final y in ys) {
-        cajas.add(_Caja3D(
-          -halfL,
-          y,
-          zSoporteSup + (expOffset * 0.4),
-          halfL,
-          y + taconW,
-          zSoporteSup + (expOffset * 0.4) + grosorTabla * 0.85,
-          colSop,
-        ));
-      }
     } else {
+      final numBarrotes = cantSoportes.clamp(2, 6);
       final barroteW = math.max(4.5, 1.75 * escala);
-      final ys = [-halfW, -barroteW / 2, halfW - barroteW];
+      final ys = List.generate(
+        numBarrotes,
+        (iy) => -halfW + iy * (W - barroteW) / (numBarrotes - 1),
+      );
+
       for (int iy = 0; iy < ys.length; iy++) {
         final y = ys[iy];
         if (esResaque) {
@@ -439,10 +460,32 @@ class _Tarima3DPainter extends CustomPainter {
       }
     }
 
-    final zCamaSup =
-        (esTacon ? zSoporteSup + grosorTabla * 0.85 : zSoporteSup) + expOffset;
+    // 2B. Tablas de Soporte / Largueros intermedios (entre soportes y cama superior)
+    double zActual = zSoporteSup;
+    if (tablasSoporte > 0) {
+      final zSoporteInter = zActual + (expOffset * 0.55);
+      final anchoSop = math.max(4.5, 2.2 * escala);
+      for (int i = 0; i < tablasSoporte; i++) {
+        final yPos = -halfW +
+            (tablasSoporte == 1
+                ? (W - anchoSop) / 2
+                : i * (W - anchoSop) / (tablasSoporte - 1));
+        cajas.add(_Caja3D(
+          -halfL,
+          yPos,
+          zSoporteInter,
+          halfL,
+          yPos + anchoSop,
+          zSoporteInter + grosorTabla * 0.9,
+          colSoporteIntermedio,
+        ));
+      }
+      zActual = zSoporteInter + grosorTabla * 0.9;
+    }
 
-    // 3. Cama superior
+    final zCamaSup = zActual + expOffset;
+
+    // 3. Cama superior (tablasSup)
     final anchoTablaSup = (W * 0.78) / tablasSup;
     for (int i = 0; i < tablasSup; i++) {
       final yPos = -halfW +
@@ -495,20 +538,303 @@ class _Tarima3DPainter extends CustomPainter {
       if (conTapaHuacal) {
         final zTapa = zTopeHuacal + (expOffset * 0.8);
         for (int i = 0; i < 5; i++) {
-final yPos = -halfW + i * (W - anchoTablaSup) / 4;
-cajas.add(_Caja3D(
--halfL,
-yPos,
-zTapa,
-halfL,
-yPos + anchoTablaSup,
-zTapa + grosorTabla,
-colSup,
-));
+          final yPos = -halfW + i * (W - anchoTablaSup) / 4;
+          cajas.add(_Caja3D(
+            -halfL,
+            yPos,
+            zTapa,
+            halfL,
+            yPos + anchoTablaSup,
+            zTapa + grosorTabla,
+            colSup,
+          ));
+        }
+      }
+    }
+class _Caja3D {
+  final double x1, y1, z1, x2, y2, z2;
+  final Color colorBase;
+  final bool conVetas;
+  final bool esSelloHT;
+  _Caja3D(
+    this.x1,
+    this.y1,
+    this.z1,
+    this.x2,
+    this.y2,
+    this.z2,
+    this.colorBase, {
+    this.conVetas = true,
+    this.esSelloHT = false,
+  });
 }
-}
-}
-        Offset proyectar(double x, double y, double z) {
+
+class _Tarima3DPainter extends CustomPainter {
+  final String tipoProducto;
+  final double largo;
+  final double ancho;
+  final double alto;
+  final int tablasSup;
+  final int tablasInf;
+  final int cantSoportes;
+  final int tablasSoporte;
+  final double rotX;
+  final double rotY;
+  final double zoom;
+  final bool vistaExplosiva;
+  final bool conTapaHuacal;
+  final bool mostrarSelloHT;
+
+  _Tarima3DPainter({
+    required this.tipoProducto,
+    required this.largo,
+    required this.ancho,
+    required this.alto,
+    required this.tablasSup,
+    required this.tablasInf,
+    required this.cantSoportes,
+    required this.tablasSoporte,
+    required this.rotX,
+    required this.rotY,
+    required this.zoom,
+    required this.vistaExplosiva,
+    required this.conTapaHuacal,
+    required this.mostrarSelloHT,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cajas = <_Caja3D>[];
+    final tipo = tipoProducto.toLowerCase();
+    final esHuacal = tipo.contains('huacal') || tipo.contains('embalaje');
+    final esTacon = tipo.contains('tacón') || tipo.contains('tacon');
+    final esResaque = tipo.contains('resaque');
+    final esReciclada = tipo.contains('reciclada');
+
+    final maxDim = math.max(largo, math.max(ancho, esHuacal ? alto : 11.0));
+    final factorExplosivo = vistaExplosiva ? 0.78 : 1.0;
+    final escala =
+        (math.min(size.width, size.height) * 0.58 / maxDim) * zoom * factorExplosivo;
+
+    final L = largo * escala;
+    final W = ancho * escala;
+    final H = (esHuacal ? alto : 5.5) * escala;
+
+    final halfL = L / 2;
+    final halfW = W / 2;
+    final expOffset = vistaExplosiva ? 15.0 * zoom : 0.0;
+    final baseZ = (esHuacal ? -H / 2 : -H * 0.75) - expOffset;
+
+    final grosorTabla = math.max(2.6, 0.75 * escala);
+    final altoSoporte = math.max(6.5, 3.75 * escala);
+
+    final colSup =
+        esReciclada ? const Color(0xFFC19A6B) : const Color(0xFFDEB178);
+    final colSupAlt =
+        esReciclada ? const Color(0xFFA87E52) : const Color(0xFFD2A164);
+    final colSop =
+        esReciclada ? const Color(0xFF8C6239) : const Color(0xFFA66E38);
+    final colSoporteIntermedio =
+        esReciclada ? const Color(0xFF9E7043) : const Color(0xFFC68B53);
+    final colInf =
+        esReciclada ? const Color(0xFF6B4423) : const Color(0xFF7A4922);
+    final colHuacal = const Color(0xFFCCA068);
+
+    // 1. Cama inferior (si tablasInf > 0)
+    if (tablasInf > 0) {
+      final anchoTablaInf = (W * 0.65) / tablasInf;
+      for (int i = 0; i < tablasInf; i++) {
+        final yPos = -halfW +
+            (tablasInf == 1
+                ? (W - anchoTablaInf) / 2
+                : i * (W - anchoTablaInf) / (tablasInf - 1));
+        cajas.add(_Caja3D(
+          -halfL,
+          yPos,
+          baseZ,
+          halfL,
+          yPos + anchoTablaInf,
+          baseZ + grosorTabla,
+          colInf,
+        ));
+      }
+    }
+
+    final zSoporteInf =
+        (tablasInf > 0 ? baseZ + grosorTabla : baseZ) + expOffset;
+    final zSoporteSup = zSoporteInf + altoSoporte;
+
+    // 2. Estructura central: Tacones configurables (ej. 6, 9, 12) o Barrotes (2, 3, 4)
+    if (esTacon) {
+      final taconL = L * 0.13;
+      final taconW = W * 0.13;
+      final colsX = cantSoportes <= 6 ? 2 : (cantSoportes <= 9 ? 3 : 4);
+      final filasY = (cantSoportes / colsX).ceil().clamp(2, 4);
+
+      final xs = List.generate(
+        colsX,
+        (ix) => -halfL + ix * (L - taconL) / (colsX - 1),
+      );
+      final ys = List.generate(
+        filasY,
+        (iy) => -halfW + iy * (W - taconW) / (filasY - 1),
+      );
+
+      int colocados = 0;
+      for (int ix = 0; ix < xs.length; ix++) {
+        for (int iy = 0; iy < ys.length; iy++) {
+          if (colocados >= cantSoportes) break;
+          colocados++;
+          final x = xs[ix];
+          final y = ys[iy];
+          final ponerSello = mostrarSelloHT && ix == 0 && iy == 0;
+          cajas.add(_Caja3D(
+            x,
+            y,
+            zSoporteInf,
+            x + taconL,
+            y + taconW,
+            zSoporteSup,
+            colSop,
+            esSelloHT: ponerSello,
+          ));
+        }
+      }
+    } else {
+      final numBarrotes = cantSoportes.clamp(2, 6);
+      final barroteW = math.max(4.5, 1.75 * escala);
+      final ys = List.generate(
+        numBarrotes,
+        (iy) => -halfW + iy * (W - barroteW) / (numBarrotes - 1),
+      );
+
+      for (int iy = 0; iy < ys.length; iy++) {
+        final y = ys[iy];
+        if (esResaque) {
+          final seg = L * 0.24;
+          cajas.add(_Caja3D(-halfL, y, zSoporteInf, -halfL + seg, y + barroteW,
+              zSoporteSup, colSop));
+          cajas.add(_Caja3D(
+            -seg / 2,
+            y,
+            zSoporteInf,
+            seg / 2,
+            y + barroteW,
+            zSoporteSup,
+            colSop,
+            esSelloHT: mostrarSelloHT && iy == 0,
+          ));
+          cajas.add(_Caja3D(halfL - seg, y, zSoporteInf, halfL, y + barroteW,
+              zSoporteSup, colSop));
+          cajas.add(_Caja3D(-halfL, y, zSoporteSup - grosorTabla * 0.9, halfL,
+              y + barroteW, zSoporteSup, colSop));
+        } else {
+          cajas.add(_Caja3D(
+            -halfL,
+            y,
+            zSoporteInf,
+            halfL,
+            y + barroteW,
+            zSoporteSup,
+            colSop,
+            esSelloHT: mostrarSelloHT && iy == 0,
+          ));
+        }
+      }
+    }
+
+    // 2B. Tablas de Soporte / Largueros intermedios (entre soportes y cama superior)
+    double zActual = zSoporteSup;
+    if (tablasSoporte > 0) {
+      final zSoporteInter = zActual + (expOffset * 0.55);
+      final anchoSop = math.max(4.5, 2.2 * escala);
+      for (int i = 0; i < tablasSoporte; i++) {
+        final yPos = -halfW +
+            (tablasSoporte == 1
+                ? (W - anchoSop) / 2
+                : i * (W - anchoSop) / (tablasSoporte - 1));
+        cajas.add(_Caja3D(
+          -halfL,
+          yPos,
+          zSoporteInter,
+          halfL,
+          yPos + anchoSop,
+          zSoporteInter + grosorTabla * 0.9,
+          colSoporteIntermedio,
+        ));
+      }
+      zActual = zSoporteInter + grosorTabla * 0.9;
+    }
+
+    final zCamaSup = zActual + expOffset;
+
+    // 3. Cama superior (tablasSup)
+    final anchoTablaSup = (W * 0.78) / tablasSup;
+    for (int i = 0; i < tablasSup; i++) {
+      final yPos = -halfW +
+          (tablasSup == 1
+              ? (W - anchoTablaSup) / 2
+              : i * (W - anchoTablaSup) / (tablasSup - 1));
+      cajas.add(_Caja3D(
+        -halfL,
+        yPos,
+        zCamaSup,
+        halfL,
+        yPos + anchoTablaSup,
+        zCamaSup + grosorTabla,
+        i % 2 == 0 ? colSup : colSupAlt,
+      ));
+    }
+
+    // 4. Paredes y tapa si es Huacal
+    if (esHuacal) {
+      final zBaseHuacal = zCamaSup + grosorTabla + (expOffset * 0.6);
+      final zTopeHuacal = zBaseHuacal + (H - (5.5 * escala));
+      final poste = math.max(4.5, 2.0 * escala);
+
+      final esquinas = [
+        [-halfL, -halfW],
+        [halfL - poste, -halfW],
+        [-halfL, halfW - poste],
+        [halfL - poste, halfW - poste],
+      ];
+      for (final eq in esquinas) {
+        cajas.add(_Caja3D(eq[0], eq[1], zBaseHuacal, eq[0] + poste,
+            eq[1] + poste, zTopeHuacal, colSop));
+      }
+
+      const niveles = 4;
+      final altoDuela = (zTopeHuacal - zBaseHuacal) / (niveles * 1.55);
+      for (int n = 0; n < niveles; n++) {
+        final zD = zBaseHuacal +
+            n * ((zTopeHuacal - zBaseHuacal - altoDuela) / (niveles - 1));
+        cajas.add(_Caja3D(-halfL, -halfW, zD, halfL, -halfW + grosorTabla,
+            zD + altoDuela, colHuacal));
+        cajas.add(_Caja3D(-halfL, halfW - grosorTabla, zD, halfL, halfW,
+            zD + altoDuela, colHuacal));
+        cajas.add(_Caja3D(-halfL, -halfW, zD, -halfL + grosorTabla, halfW,
+            zD + altoDuela, colHuacal));
+        cajas.add(_Caja3D(halfL - grosorTabla, -halfW, zD, halfL, halfW,
+            zD + altoDuela, colHuacal));
+      }
+
+      if (conTapaHuacal) {
+        final zTapa = zTopeHuacal + (expOffset * 0.8);
+        for (int i = 0; i < 5; i++) {
+          final yPos = -halfW + i * (W - anchoTablaSup) / 4;
+          cajas.add(_Caja3D(
+            -halfL,
+            yPos,
+            zTapa,
+            halfL,
+            yPos + anchoTablaSup,
+            zTapa + grosorTabla,
+            colSup,
+          ));
+        }
+      }
+    }
+    Offset proyectar(double x, double y, double z) {
       final cosY = math.cos(rotY);
       final sinY = math.sin(rotY);
       final x1 = x * cosY - y * sinY;
@@ -617,7 +943,6 @@ colSup,
         canvas.drawLine(m1, m2, paintVeta);
         canvas.drawLine(m3, m4, paintVeta);
 
-        // Puntos de clavado en extremos
         canvas.drawCircle(Offset.lerp(m1, m2, 0.08)!, 1.1, paintClavo);
         canvas.drawCircle(Offset.lerp(m3, m4, 0.08)!, 1.1, paintClavo);
         canvas.drawCircle(Offset.lerp(m1, m2, 0.92)!, 1.1, paintClavo);
@@ -649,7 +974,6 @@ colSup,
       }
     }
 
-    // Líneas de cota CAD en la base
     final pL1 = proyectar(-halfL, halfW + 10, baseZ);
     final pL2 = proyectar(halfL, halfW + 10, baseZ);
     final paintCota = Paint()
