@@ -602,12 +602,7 @@ class _InventariosPageState extends State<InventariosPage>
               },
               child: const Text('Aplicar'),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-  @override
+            @override
   Widget build(BuildContext context) {
     double totalPiezasTerminadas = 0;
     double valorTotalTerminado = 0;
@@ -807,7 +802,7 @@ class _InventariosPageState extends State<InventariosPage>
                         children: [
                           Column(
                             children: [
-                              const Text('Total Tarimas Listas',
+const Text('Total Tarimas Listas',
 style: TextStyle(fontSize: 12)),
 Text(totalPiezasTerminadas.toStringAsFixed(0),
 style: const TextStyle(
@@ -950,3 +945,4 @@ color: esEntrada
 );
 }
 }
+    
