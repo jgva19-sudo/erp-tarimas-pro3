@@ -1254,7 +1254,7 @@ Text(
 '${txt(cot, 'nombre_proyecto')} ($tipoLimpio | ${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}"${numVal(cot, 'alto_in') > 0 ? ' x ${numVal(cot, 'alto_in')}"' : ''})',
 ),
 Text(
-'P. Unit. s/IVA: $${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: $${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
+'P. Unit. s/IVA: \$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: \$${numVal(cot, 'total_con_iva').toStringAsFixed(2)}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 color: Color(0xFF1B5E20)),
