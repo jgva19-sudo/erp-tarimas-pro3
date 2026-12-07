@@ -255,7 +255,7 @@ class _InventariosPageState extends State<InventariosPage>
       }
     } catch (_) {}
   }
-                  ] else ...[
+             ] else ...[
                     const SizedBox(height: 12),
                     Row(
                       children: [
