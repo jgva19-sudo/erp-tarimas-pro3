@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
+import '../utils/etiquetas_qr_pdf.dart';
 import '../utils/generador_pdf.dart';
+import '../utils/ingenieria_tarimas.dart';
 import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
-import '../utils/etiquetas_qr_pdf.dart';
-import '../utils/ingenieria_tarimas.dart';
 
 class ModelosPage extends StatefulWidget {
   const ModelosPage({super.key});
@@ -384,7 +384,7 @@ class _ModelosPageState extends State<ModelosPage>
                   }),
                   const Divider(),
                   Text(
-'Costo Material: \$${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: \$${precioSug.toStringAsFixed(2)}',
+'Costo Material: $${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: $${precioSug.toStringAsFixed(2)}',
 style: const TextStyle(fontWeight: FontWeight.bold),
 ),
 const SizedBox(height: 10),
@@ -635,14 +635,6 @@ child: const Text('Guardar Modelo'),
                     ),
                   ),
                   const Divider(height: 18, thickness: 1.5),
-                  Text(
-                    '3. DESGLOSE POR MATERIA PRIMA (${cantLote.toStringAsFixed(0)} PZAS):',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: Color(0xFF1B5E20)),
-                  ),
-                  const SizedBox(height: 6),
                   ...consumosAgrupados.map((itemAg) {
                     final tablasReq = numVal(itemAg, 'tablas_requeridas');
                     final disp = numVal(itemAg, 'stock');
@@ -664,13 +656,13 @@ child: const Text('Guardar Modelo'),
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13),
                             ),
-...detalles.map((det) => Text(
-'• $det',
-style: const TextStyle(fontSize: 11.5),
-)),
-const Divider(height: 8),
-Text(
-alcanza
+                            ...detalles.map((det) => Text(
+                                  '• $det',
+                                  style: const TextStyle(fontSize: 11.5),
+                                )),
+                            const Divider(height: 8),
+                            Text(
+                              alcanza
 ? '✔ Disponible: ${disp.toStringAsFixed(2)} | Descontar: ${tablasReq.toStringAsFixed(2)}'
 : '✖ Disponible: ${disp.toStringAsFixed(2)} — FALTAN ${faltante.toStringAsFixed(2)}',
 style: TextStyle(
@@ -715,7 +707,7 @@ final opTxt = operadorCtrl.text.trim().isEmpty
 ? 'Sin asignar'
 : operadorCtrl.text.trim();
 final notaTaller =
-'Operador: $opTxt | Turno: $turnoSel | Destajo: \$${totalDestajo.toStringAsFixed(2)}'
+'Operador: $opTxt | Turno: $turnoSel | Destajo: $${totalDestajo.toStringAsFixed(2)}'
 '${notasCtrl.text.trim().isNotEmpty ? ' | ${notasCtrl.text.trim()}' : ''}';
 await txn.insert('ordenes_fabricacion', {
 'folio': folioNuevo,
@@ -741,7 +733,92 @@ _cargarTodo();
 ),
 );
 }
-    Future<void> _terminarOrden(Map<String, dynamic> orden) async {
+    Future<void> _abrirOptimizadorCortes() async {
+    final tablaMadreCtrl = TextEditingController(text: '96');
+    final cortePrinCtrl = TextEditingController(text: '40');
+    final corteSecCtrl = TextEditingController(text: '4');
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setStateDlg) {
+          final res = IngenieriaTarimas.optimizarCorte(
+            largoTablaMadreIn:
+                CalculosMadera.parsearFraccion(tablaMadreCtrl.text),
+            largoCortePrincipalIn:
+                CalculosMadera.parsearFraccion(cortePrinCtrl.text),
+            largoCorteSecundarioIn:
+                CalculosMadera.parsearFraccion(corteSecCtrl.text),
+          );
+          return AlertDialog(
+            title: const Text('Optimizador de Cortes (Cero Merma)'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: tablaMadreCtrl,
+                    onChanged: (_) => setStateDlg(() {}),
+                    decoration: const InputDecoration(
+                        labelText: 'Largo Tabla Almacén (ej. 96 o 108 in)'),
+                  ),
+                  TextField(
+                    controller: cortePrinCtrl,
+                    onChanged: (_) => setStateDlg(() {}),
+                    decoration: const InputDecoration(
+                        labelText: 'Corte Principal (ej. 40 o 48 in)'),
+                  ),
+                  TextField(
+                    controller: corteSecCtrl,
+                    onChanged: (_) => setStateDlg(() {}),
+                    decoration: const InputDecoration(
+                        labelText: 'Aprovechar sobrante en (ej. 4 in tacón)'),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.green.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            '• Cortes principales: ${res['piezas_principales']} pzas'),
+                        Text(
+                            '• Sobrante inicial: ${(res['sobrante_in'] as double).toStringAsFixed(2)}"'),
+                        Text(
+                            '• Piezas extra rescatadas: ${res['piezas_secundarias']} pzas'),
+                        Text(
+                            '• Merma final: ${(res['desperdicio_final_in'] as double).toStringAsFixed(2)}"'),
+                        Text(
+                          'Aprovechamiento: ${(res['aprovechamiento_pct'] as double).toStringAsFixed(1)}%',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1B5E20)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cerrar')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _terminarOrden(Map<String, dynamic> orden) async {
     final db = await DBHelper.database;
     final cant = numVal(orden, 'cantidad');
     await db.update(
@@ -796,6 +873,13 @@ _cargarTodo();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Modelos y Producción'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.content_cut),
+            tooltip: 'Optimizador de Cortes de Madera',
+            onPressed: _abrirOptimizadorCortes,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabCtrl,
           labelColor: Colors.white,
@@ -877,77 +961,85 @@ _cargarTodo();
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       OutlinedButton.icon(
-                                        icon: const Icon(Icons.copy, size: 16),
-                                        label: const Text('Duplicar'),
-                                        onPressed: () => _duplicarModelo(m),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      ElevatedButton.icon(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor:
-                                              const Color(0xFF1B5E20),
-                                          foregroundColor: Colors.white,
-                                        ),
-                                        icon: const Icon(Icons.play_arrow,
-                                            size: 18),
-                                        label: const Text('Producir'),
-                                        onPressed: () =>
-                                            _abrirFormularioOrdenFabricacion(
-                                                modeloInicial: m),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                _ordenes.isEmpty
-                    ? const Center(
-                        child: Text('No hay órdenes de fabricación.'))
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(bottom: 80),
-                        itemCount: _ordenes.length,
-                        itemBuilder: (ctx, i) {
-                          final o = _ordenes[i];
-                          final enProceso = txt(o, 'estatus') == 'EN PROCESO';
-                          final cantTxt =
-                              numVal(o, 'cantidad').toStringAsFixed(0);
-                          final notasTxt = txt(o, 'notas');
-                          return Card(
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            child: ListTile(
-                              title: Text(
-                                  '${txt(o, 'folio')} - ${txt(o, 'mod_nombre')}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold)),
-                              subtitle: Text(
-                                'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'
-                                '${notasTxt.isNotEmpty ? '\n$notasTxt' : ''}',
-                              ),
-                              isThreeLine: notasTxt.isNotEmpty,
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (enProceso)
-                                    IconButton(
-                                      icon: const Icon(Icons.check_circle,
-                                          color: Colors.green),
-                                      tooltip: 'Terminar Orden',
-                                      onPressed: () => _terminarOrden(o),
-                                    ),
-                                  IconButton(
-                                    icon: const Icon(Icons.picture_as_pdf,
-                                        color: Colors.red),
-                                    tooltip: 'Imprimir Orden PDF',
-                                    onPressed: () => _verPdfOrden(o),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
+icon: const Icon(Icons.copy, size: 16),
+label: const Text('Duplicar'),
+onPressed: () => _duplicarModelo(m),
+),
+const SizedBox(width: 8),
+ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor:
+const Color(0xFF1B5E20),
+foregroundColor: Colors.white,
+),
+icon: const Icon(Icons.play_arrow,
+size: 18),
+label: const Text('Producir'),
+onPressed: () =>
+_abrirFormularioOrdenFabricacion(
+modeloInicial: m),
+),
+],
+),
+],
+),
+),
+);
+},
+),
+_ordenes.isEmpty
+? const Center(
+child: Text('No hay órdenes de fabricación.'))
+: ListView.builder(
+padding: const EdgeInsets.only(bottom: 80),
+itemCount: _ordenes.length,
+itemBuilder: (ctx, i) {
+final o = _ordenes[i];
+final enProceso = txt(o, 'estatus') == 'EN PROCESO';
+final cantTxt =
+numVal(o, 'cantidad').toStringAsFixed(0);
+final notasTxt = txt(o, 'notas');
+return Card(
+margin: const EdgeInsets.symmetric(
+horizontal: 12, vertical: 6),
+child: ListTile(
+title: Text(
+'${txt(o, 'folio')} - ${txt(o, 'mod_nombre')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold)),
+subtitle: Text(
+'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'
+'${notasTxt.isNotEmpty ? '\n$notasTxt' : ''}',
+),
+isThreeLine: notasTxt.isNotEmpty,
+trailing: Row(
+mainAxisSize: MainAxisSize.min,
+children: [
+if (enProceso)
+IconButton(
+icon: const Icon(Icons.check_circle,
+color: Colors.green),
+tooltip: 'Terminar Orden',
+onPressed: () => _terminarOrden(o),
+),
+IconButton(
+icon: const Icon(Icons.qr_code_2,
+color: Color(0xFF1B5E20)),
+tooltip: 'Etiqueta QR Lote / NIMF-15',
+onPressed: () =>
+EtiquetasQrPdf.imprimirEtiquetaLote(
+orden: o),
+),
+IconButton(
+icon: const Icon(Icons.picture_as_pdf,
+color: Colors.red),
+tooltip: 'Imprimir Orden PDF',
+onPressed: () => _verPdfOrden(o),
+),
+],
+),
+),
+);
 },
 ),
 ],
