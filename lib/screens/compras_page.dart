@@ -488,7 +488,7 @@ await WhatsAppHelper.enviarReporte(
 context,
 '🛒 ORDEN DE COMPRA #$folio\n'
 'Proveedor: ${txt(provSel, 'nombre')}\n'
-'Total c/IVA: $${imp['total']!.toStringAsFixed(2)}\n\n'
+'Total c/IVA: \$${imp['total']!.toStringAsFixed(2)}\n\n'
 'Materiales solicitados:\n${lineas.join('\n')}',
 );
 }
