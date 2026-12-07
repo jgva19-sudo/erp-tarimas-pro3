@@ -617,16 +617,16 @@ onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 8),
-Expanded(
-child: TextField(
-controller: precioUnitCtrl,
-keyboardType: const TextInputType.numberWithOptions(
-decimal: true),
-decoration: const InputDecoration(
-labelText: 'Precio Unit. (\$)',
-onChanged: (_) => setStateSheet(() {}),
-),
-),
+                      Expanded(
+                        child: TextField(
+                          controller: precioUnitCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Precio Unit. (\$)'),
+                          onChanged: (_) => setStateSheet(() {}),
+                        ),
+                      ),
 IconButton(
 icon: const Icon(Icons.add_circle,
 color: Color(0xFF1B5E20), size: 36),
