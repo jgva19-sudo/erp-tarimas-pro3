@@ -1076,7 +1076,7 @@ Column(
 children: [
 const Text('Valor Inventario',
 style: TextStyle(fontSize: 12)),
-Text('$${valorTotalTerminado.toStringAsFixed(2)}',
+Text('\$${valorTotalTerminado.toStringAsFixed(2)}',
 style: const TextStyle(
 fontSize: 18,
 fontWeight: FontWeight.bold,
@@ -1128,7 +1128,7 @@ title: Text(
 style: const TextStyle(
 fontWeight: FontWeight.bold)),
 subtitle: Text(
-'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: $${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
+'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: \$${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
 trailing: IconButton(
 icon: const Icon(Icons.edit_note,
 color: Color(0xFF1B5E20)),
