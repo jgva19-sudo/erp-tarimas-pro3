@@ -60,22 +60,38 @@ class _CotizadorPageState extends State<CotizadorPage> {
   }
 
   Future<void> _cargarCotizaciones() async {
+    if (!mounted) return;
     setState(() => _cargando = true);
-    final db = await DBHelper.database;
-    final res = await db.query('cotizaciones', orderBy: 'id DESC');
-    if (mounted) {
-      setState(() {
-        _cotizaciones = res;
-        _cargando = false;
-      });
+    try {
+      final db = await DBHelper.database;
+      final res = await db.query('cotizaciones', orderBy: 'id DESC');
+      if (mounted) {
+        setState(() {
+          _cotizaciones = res;
+          _cargando = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _cotizaciones = [];
+          _cargando = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Aviso al cargar cotizaciones: $e')),
+        );
+      }
     }
   }
 
   Map<String, dynamic> _decodificarInterno(Map<String, dynamic> c) {
-    final raw = txt(c, 'tipo_producto');
+    final raw = txt(c, 'tipo_producto').trim();
     if (raw.startsWith('{')) {
       try {
-        return jsonDecode(raw) as Map<String, dynamic>;
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
+        }
       } catch (_) {}
     }
     return {
@@ -97,7 +113,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
       'items': <Map<String, dynamic>>[],
     };
   }
-
   Future<Uint8List?> _capturarImagen3DOffscreen({
     required String tipoProducto,
     required double largoIn,
