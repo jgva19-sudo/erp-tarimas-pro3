@@ -95,8 +95,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
       'tablas_inf': 3,
       'tacones_frontales': 3,
       'filas_hacia_atras': 3,
-      'tablas_enlace': 3,
-      'entrelazar_tacones': true,
+      'tablas_enlace_sup': 3,
+      'tablas_enlace_inf': 2,
+      'entrelazar_sup': true,
+      'entrelazar_inf': true,
       'condiciones_pago': '50% anticipo, 50% contra entrega',
       'transporte': 0.0,
       'certificacion': 0.0,
@@ -116,8 +118,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
     required int tablasInf,
     required int taconesFrontales,
     required int filasHaciaAtras,
-    required int tablasEnlace,
-    required bool entrelazarTacones,
+    required int tablasEnlaceSup,
+    required int tablasEnlaceInf,
+    required bool entrelazarSup,
+    required bool entrelazarInf,
   }) async {
     try {
       final repaintBoundary = RenderRepaintBoundary();
@@ -157,8 +161,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   tablasInf: tablasInf,
                   taconesFrontales: taconesFrontales,
                   filasHaciaAtras: filasHaciaAtras,
-                  tablasEnlace: tablasEnlace,
-                  entrelazarTacones: entrelazarTacones,
+                  tablasEnlaceSup: tablasEnlaceSup,
+                  tablasEnlaceInf: tablasEnlaceInf,
+                  entrelazarSup: entrelazarSup,
+                  entrelazarInf: entrelazarInf,
                   rotY: 0.65,
                   rotX: 0.42,
                 ),
@@ -192,6 +198,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final ancho = numVal(cot, 'ancho_in', def: 40);
     final alto = numVal(cot, 'alto_in', def: 0);
 
+    final enlaceSup = intVal(interno, 'tablas_enlace_sup',
+        def: intVal(interno, 'tablas_enlace', def: 3));
+    final enlaceInf = intVal(interno, 'tablas_enlace_inf', def: 2);
+    final entSup = interno['entrelazar_sup'] ??
+        (interno['entrelazar_tacones'] != false);
+    final entInf = interno['entrelazar_inf'] != false;
+
     final imgBytes = await _capturarImagen3DOffscreen(
       tipoProducto: tipoLimpio,
       largoIn: largo,
@@ -201,8 +214,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
       tablasInf: intVal(interno, 'tablas_inf', def: 3),
       taconesFrontales: intVal(interno, 'tacones_frontales', def: 3),
       filasHaciaAtras: intVal(interno, 'filas_hacia_atras', def: 3),
-      tablasEnlace: intVal(interno, 'tablas_enlace', def: 3),
-      entrelazarTacones: interno['entrelazar_tacones'] != false,
+      tablasEnlaceSup: enlaceSup,
+      tablasEnlaceInf: enlaceInf,
+      entrelazarSup: entSup == true,
+      entrelazarInf: entInf == true,
     );
 
     final cotParaPdf = Map<String, dynamic>.from(cot);
@@ -495,8 +510,12 @@ class _CotizadorPageState extends State<CotizadorPage> {
           intVal(datosInternos, 'tacones_frontales', def: 3);
       int filasHaciaAtras3D =
           intVal(datosInternos, 'filas_hacia_atras', def: 3);
-      int tablasEnlace3D = intVal(datosInternos, 'tablas_enlace', def: 3);
-      bool entrelazarTacones3D = datosInternos['entrelazar_tacones'] != false;
+      int tablasEnlaceSup3D = intVal(datosInternos, 'tablas_enlace_sup',
+          def: intVal(datosInternos, 'tablas_enlace', def: 3));
+      int tablasEnlaceInf3D = intVal(datosInternos, 'tablas_enlace_inf', def: 2);
+      bool entrelazarSup3D = datosInternos['entrelazar_sup'] ??
+          (datosInternos['entrelazar_tacones'] != false);
+      bool entrelazarInf3D = datosInternos['entrelazar_inf'] != false;
 
       final transporteCtrl = TextEditingController(
         text: numVal(datosInternos, 'transporte', def: 0).toStringAsFixed(2),
@@ -789,29 +808,72 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                     dense: true,
                                     activeColor: AppTheme.verdeBosque,
                                     title: const Text(
-                                      'Entrelazar tacones (amarre)',
+                                      'Entrelazar tacones superior',
                                       style: TextStyle(fontSize: 12),
                                     ),
-                                    value: entrelazarTacones3D,
+                                    value: entrelazarSup3D,
                                     onChanged: (v) {
                                       HapticFeedback.selectionClick();
-                                      setStateSheet(() =>
-                                          entrelazarTacones3D = v ?? true);
+                                      setStateSheet(
+                                          () => entrelazarSup3D = v ?? true);
                                     },
                                   ),
                                 ),
-                                if (entrelazarTacones3D)
+                                if (entrelazarSup3D)
                                   SizedBox(
                                     width: 135,
                                     child: _controlContador(
-                                      titulo: 'Tablas Amarre',
-                                      valor: tablasEnlace3D,
+                                      titulo: 'Amarre Sup.',
+                                      valor: tablasEnlaceSup3D,
                                       onMenos: () => setStateSheet(() =>
-                                          tablasEnlace3D =
-                                              (tablasEnlace3D - 1).clamp(2, 6)),
+                                          tablasEnlaceSup3D =
+                                              (tablasEnlaceSup3D - 1)
+                                                  .clamp(2, 6)),
                                       onMas: () => setStateSheet(() =>
-                                          tablasEnlace3D =
-                                              (tablasEnlace3D + 1).clamp(2, 6)),
+                                          tablasEnlaceSup3D =
+                                              (tablasEnlaceSup3D + 1)
+                                                  .clamp(2, 6)),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: CheckboxListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    activeColor: AppTheme.verdeBosque,
+                                    title: Text(
+                                      tablasEnlaceInf3D == 2
+                                          ? 'Entrelazar inf. (2 laterales)'
+                                          : 'Entrelazar tacones inferior',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    value: entrelazarInf3D,
+                                    onChanged: (v) {
+                                      HapticFeedback.selectionClick();
+                                      setStateSheet(
+                                          () => entrelazarInf3D = v ?? true);
+                                    },
+                                  ),
+                                ),
+                                if (entrelazarInf3D)
+                                  SizedBox(
+                                    width: 135,
+                                    child: _controlContador(
+                                      titulo: tablasEnlaceInf3D == 2
+                                          ? 'Laterales Inf.'
+                                          : 'Amarre Inf.',
+                                      valor: tablasEnlaceInf3D,
+                                      onMenos: () => setStateSheet(() =>
+                                          tablasEnlaceInf3D =
+                                              (tablasEnlaceInf3D - 1)
+                                                  .clamp(2, 6)),
+                                      onMas: () => setStateSheet(() =>
+                                          tablasEnlaceInf3D =
+                                              (tablasEnlaceInf3D + 1)
+                                                  .clamp(2, 6)),
                                     ),
                                   ),
                               ],
@@ -831,8 +893,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       tablasInf: tablasInf3D,
                       taconesFrontales: taconesFrontales3D,
                       filasHaciaAtras: filasHaciaAtras3D,
-                      tablasEnlace: tablasEnlace3D,
-                      entrelazarTacones: entrelazarTacones3D,
+                      tablasEnlaceSup: tablasEnlaceSup3D,
+                      tablasEnlaceInf: tablasEnlaceInf3D,
+                      entrelazarSup: entrelazarSup3D,
+                      entrelazarInf: entrelazarInf3D,
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -896,54 +960,53 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        if (esMaderaActual) ...[
-                          Expanded(
-                            child: TextField(
-                              controller: largoCorteCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Largo corte (")',
-                              ),
-                              onChanged: (_) => setStateSheet(() {}),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: TextField(
-                            controller: cantCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Cantidad',
-                            ),
-                            onChanged: (_) => setStateSheet(() {}),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.maderaAmbar,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                          ),
-                          onPressed: () {
-                            if (cantPiezas <= 0) return;
-                            HapticFeedback.lightImpact();
-                            final sub = cUnitPreview * cantPiezas;
-                            final det = esMaderaActual && largoCorteIn > 0
-                                ? 'Corte ${largoCorteIn.toStringAsFixed(2)}" (${ptPreview.toStringAsFixed(2)} PT/pz)'
-                                : txt(mpActual, 'unidad', def: 'Pieza');
-
-                            setStateSheet(() {
-                              materialesCot.add({
-                                'materia_prima_id': mpActual['id'],
-                                'mp_codigo': txt(mpActual, 'codigo'),
-                                'mp_nombre': txt(mpActual, 'nombre'),
-                                'cantidad': cantPiezas,
-                                'detalle_corte': det,
-                                'costo_unitario': cUnitPreview,
-                                'subtotal': sub,
-                              });
-                              largoCorteCtrl.clear();
+if (esMaderaActual) ...[
+Expanded(
+child: TextField(
+controller: largoCorteCtrl,
+decoration: const InputDecoration(
+labelText: 'Largo corte (")',
+),
+onChanged: () => setStateSheet(() {}),
+),
+),
+const SizedBox(width: 6),
+],
+Expanded(
+child: TextField(
+controller: cantCtrl,
+keyboardType: TextInputType.number,
+decoration: const InputDecoration(
+labelText: 'Cantidad',
+),
+onChanged: () => setStateSheet(() {}),
+),
+),
+const SizedBox(width: 6),
+ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: AppTheme.maderaAmbar,
+padding: const EdgeInsets.symmetric(
+horizontal: 14, vertical: 14),
+),
+onPressed: () {
+if (cantPiezas <= 0) return;
+HapticFeedback.lightImpact();
+final sub = cUnitPreview * cantPiezas;
+final det = esMaderaActual && largoCorteIn > 0
+? 'Corte ${largoCorteIn.toStringAsFixed(2)}" (${ptPreview.toStringAsFixed(2)} PT/pz)'
+: txt(mpActual, 'unidad', def: 'Pieza');
+setStateSheet(() {
+materialesCot.add({
+'materia_prima_id': mpActual['id'],
+'mp_codigo': txt(mpActual, 'codigo'),
+'mp_nombre': txt(mpActual, 'nombre'),
+'cantidad': cantPiezas,
+'detalle_corte': det,
+'costo_unitario': cUnitPreview,
+'subtotal': sub,
+});
+largoCorteCtrl.clear();
 cantCtrl.text = '1';
 });
 },
@@ -952,7 +1015,7 @@ label: const Text('Agregar'),
 ),
 ],
 ),
-                     if (materialesCot.isNotEmpty) ...[
+                      if (materialesCot.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       ...materialesCot.asMap().entries.map((entry) {
                         final idx = entry.key;
@@ -1109,8 +1172,10 @@ label: const Text('Agregar'),
                               'tablas_inf': tablasInf3D,
                               'tacones_frontales': taconesFrontales3D,
                               'filas_hacia_atras': filasHaciaAtras3D,
-                              'tablas_enlace': tablasEnlace3D,
-                              'entrelazar_tacones': entrelazarTacones3D,
+                              'tablas_enlace_sup': tablasEnlaceSup3D,
+                              'tablas_enlace_inf': tablasEnlaceInf3D,
+                              'entrelazar_sup': entrelazarSup3D,
+                              'entrelazar_inf': entrelazarInf3D,
                               'condiciones_pago':
                                   condicionesPagoCtrl.text.trim(),
                               'transporte': transporte,
@@ -1152,9 +1217,8 @@ label: const Text('Agregar'),
                                   .format(DateTime.now());
                               await db.insert('cotizaciones', registro);
                             }
-
-                            await NubeSync.sincronizarAhora();
-                            if (ctx.mounted) Navigator.pop(ctx);
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
 await _cargarCotizaciones();
 } catch (e) {
 if (ctx.mounted) {
@@ -1335,7 +1399,7 @@ const SizedBox(width: 8),
 _kpiCard(
 icono: Icons.payments_outlined,
 titulo: 'Volumen c/IVA',
-valor: '\$${kpiVolumen}k',
+valor: '$${kpiVolumen}k',
 ),
 ],
 ),
@@ -1394,7 +1458,7 @@ borderRadius:
 BorderRadius.circular(20),
 ),
 child: Text(
-'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
+'Folio #txt(c, 'folio') • {txt(c, 'fecha')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 12,
@@ -1453,7 +1517,7 @@ color: AppTheme.textoOscuro,
 ),
 const SizedBox(height: 2),
 Text(
-'$tipoLimpio: ${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}")',
+'tipoLimpio: {txt(c, 'nombre_proyecto')} (\({numVal(c, 'largo_in')}" x \){numVal(c, 'ancho_in')}")',
 style:
 TextStyle(color: Colors.grey.shade700),
 ),
@@ -1469,11 +1533,11 @@ mainAxisAlignment:
 MainAxisAlignment.spaceBetween,
 children: [
 Text(
-'Unit. s/IVA: \$$pSinIvaTxt',
+'Unit. s/IVA: $$pSinIvaTxt',
 style: const TextStyle(fontSize: 13),
 ),
 Text(
-'Total: \$$totIvaTxt',
+'Total: $$totIvaTxt',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 15,
