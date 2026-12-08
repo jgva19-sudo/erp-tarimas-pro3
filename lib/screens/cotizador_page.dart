@@ -1005,7 +1005,7 @@ entrelazarTacones: entrelazarTacones3D,
 style: const TextStyle(fontSize: 12),
 ),
 Text(
-'Total c/IVA: $${totalConIvaFinal.toStringAsFixed(2)}',
+'Total c/IVA: \$${totalConIvaFinal.toStringAsFixed(2)}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 color: AppTheme.verdeBosque,
@@ -1249,7 +1249,7 @@ const SizedBox(width: 8),
 _kpiCard(
 icono: Icons.payments_outlined,
 titulo: 'Volumen c/IVA',
-valor: '$${(totalCotizado / 1000).toStringAsFixed(1)}k',
+valor: '\$${(totalCotizado / 1000).toStringAsFixed(1)}k',
 ),
 ],
 ),
@@ -1379,11 +1379,11 @@ mainAxisAlignment:
 MainAxisAlignment.spaceBetween,
 children: [
 Text(
-'Unit. s/IVA: $${numVal(c, 'precio_sin_iva').toStringAsFixed(2)}',
+'Unit. s/IVA: \$${numVal(c, 'precio_sin_iva').toStringAsFixed(2)}',
 style: const TextStyle(fontSize: 13),
 ),
 Text(
-'Total: $${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
+'Total: \$${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 15,
