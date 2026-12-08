@@ -1,15 +1,13 @@
-import 'package:flutter/services.dart';
-import '../theme/app_theme.dart';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
-import '../utils/calculos_madera.dart';
+import '../theme/app_theme.dart';
 import '../utils/generador_pdf.dart';
-import '../utils/ingenieria_tarimas.dart';
 import '../utils/nube_sync.dart';
-import '../utils/whatsapp_helper.dart';
 import '../widgets/modelador_3d_tarima.dart';
 
 class CotizadorPage extends StatefulWidget {
@@ -23,446 +21,437 @@ class _CotizadorPageState extends State<CotizadorPage> {
   List<Map<String, dynamic>> _cotizaciones = [];
   bool _cargando = true;
 
-  static const List<Map<String, String>> _tiposProducto = [
-    {'nombre': 'Tarima Tacón', 'prefijo': 'TT'},
-    {'nombre': 'Tarima Barrote Liso', 'prefijo': 'TBARLI'},
-    {'nombre': 'Tarima Barrote Resaque', 'prefijo': 'TBARRE'},
-    {'nombre': 'Huacal', 'prefijo': 'THUA'},
-    {'nombre': 'Tarima Reciclada', 'prefijo': 'TREC'},
-    {'nombre': 'Embalaje Especial', 'prefijo': 'TEMB'},
-  ];
-
   @override
   void initState() {
     super.initState();
     _cargarCotizaciones();
   }
 
+  String txt(Map<String, dynamic> m, String k, {String def = ''}) =>
+      m[k]?.toString() ?? def;
+
+  double numVal(Map<String, dynamic> m, String k, {double def = 0}) =>
+      double.tryParse(m[k]?.toString() ?? '') ?? def;
+
+  int intVal(Map<String, dynamic> m, String k, {int def = 0}) =>
+      int.tryParse(m[k]?.toString() ?? '') ?? def;
+
+  double parsearFraccion(String texto) {
+    final s = texto.trim().replaceAll('"', '');
+    if (s.isEmpty) return 0.0;
+    if (s.contains('/')) {
+      final partes = s.split(RegExp(r'\s+'));
+      double total = 0.0;
+      for (final p in partes) {
+        if (p.contains('/')) {
+          final frac = p.split('/');
+          if (frac.length == 2) {
+            final num = double.tryParse(frac[0]) ?? 0.0;
+            final den = double.tryParse(frac[1]) ?? 1.0;
+            if (den != 0) total += num / den;
+          }
+        } else {
+          total += double.tryParse(p) ?? 0.0;
+        }
+      }
+      return total;
+    }
+    return double.tryParse(s) ?? 0.0;
+  }
+
   Future<void> _cargarCotizaciones() async {
+    setState(() => _cargando = true);
     final db = await DBHelper.database;
-    final data = await db.query('cotizaciones', orderBy: 'id DESC');
+    final res = await db.query('cotizaciones', orderBy: 'id DESC');
     if (mounted) {
       setState(() {
-        _cotizaciones = data;
+        _cotizaciones = res;
         _cargando = false;
       });
     }
   }
 
-  Map<String, dynamic> _decodificarInterno(Map<String, dynamic> cot) {
-    final raw = txt(cot, 'tipo_producto');
+  Map<String, dynamic> _decodificarInterno(Map<String, dynamic> c) {
+    final raw = txt(c, 'tipo_producto');
     if (raw.startsWith('{')) {
       try {
         return jsonDecode(raw) as Map<String, dynamic>;
       } catch (_) {}
     }
-    return {'tipo': raw};
+    return {
+      'tipo': raw.isEmpty ? 'Tarima de Tacón' : raw,
+      'dirigido_a': '',
+      'tablas_sup': 6,
+      'tablas_inf': 3,
+      'tacones_frontales': 3,
+      'filas_hacia_atras': 3,
+      'tablas_enlace': 3,
+      'entrelazar_tacones': true,
+      'condiciones_pago': '50% anticipo, 50% contra entrega',
+      'transporte': 0.0,
+      'certificacion': 0.0,
+      'utilidad_pct': 25.0,
+      'precio_manual': false,
+      'aprobada': false,
+      'modelo_codigo': '',
+      'items': <Map<String, dynamic>>[],
+    };
   }
 
-  Future<void> _aprobarYCrearModelo(Map<String, dynamic> cot) async {
-    final decoded = _decodificarInterno(cot);
-    final tipoNombre = decoded['tipo']?.toString() ?? 'Tarima Tacón';
-    final infoTipo = _tiposProducto.firstWhere(
-      (e) => e['nombre'] == tipoNombre,
-      orElse: () => _tiposProducto.first,
-    );
-
-    final nuevoCodigo = await DBHelper.generarCodigoAscendente(
-      tabla: 'modelos',
-      prefijo: infoTipo['prefijo']!,
-      inicio: 1000001,
-    );
-
-    final listaItems = (decoded['items'] as List<dynamic>? ?? [])
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
-
-    double costoMatTotal = 0.0;
-    for (final it in listaItems) {
-      costoMatTotal += numVal(it, 'subtotal');
-    }
-
-    final db = await DBHelper.database;
-    final modeloId = await db.insert('modelos', {
-      'codigo': nuevoCodigo,
-      'nombre': txt(cot, 'nombre_proyecto'),
-      'tipo': tipoNombre,
-      'largo_in': numVal(cot, 'largo_in'),
-      'ancho_in': numVal(cot, 'ancho_in'),
-      'alto_in': numVal(cot, 'alto_in'),
-      'costo_total': costoMatTotal,
-      'precio_sugerido': numVal(cot, 'precio_sin_iva'),
-      'stock_terminado': 0.0,
-    });
-
-    for (final it in listaItems) {
-      int mpId = (it['materia_prima_id'] as num?)?.toInt() ?? 0;
-      if (mpId == 0 && txt(it, 'mp_codigo').isNotEmpty) {
-        final buscarMp = await db.query(
-          'materia_prima',
-          where: 'codigo = ?',
-          whereArgs: [txt(it, 'mp_codigo')],
-        );
-        if (buscarMp.isNotEmpty) {
-          mpId = (buscarMp.first['id'] as num).toInt();
-        }
-      }
-
-      await db.insert('modelo_items', {
-        'modelo_id': modeloId,
-        'materia_prima_id': mpId,
-        'descripcion_pieza':
-            txt(it, 'mp_nombre', def: txt(it, 'descripcion_pieza')),
-        'cantidad': numVal(it, 'cantidad'),
-        'detalle_corte': txt(it, 'detalle_corte'),
-        'subtotal': numVal(it, 'subtotal'),
-      });
-    }
-
-    decoded['aprobada'] = true;
-    decoded['modelo_codigo'] = nuevoCodigo;
-    await db.update(
-      'cotizaciones',
-      {'tipo_producto': jsonEncode(decoded)},
-      where: 'id = ?',
-      whereArgs: [cot['id']],
-    );
-
-    await NubeSync.sincronizarAhora();
-    _cargarCotizaciones();
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Modelo creado como $nuevoCodigo'),
-          backgroundColor: const Color(0xFF1B5E20),
+  Future<Uint8List?> _capturarImagen3DOffscreen({
+    required String tipoProducto,
+    required double largoIn,
+    required double anchoIn,
+    required double altoIn,
+    required int tablasSup,
+    required int tablasInf,
+    required int taconesFrontales,
+    required int filasHaciaAtras,
+    required int tablasEnlace,
+    required bool entrelazarTacones,
+  }) async {
+    try {
+      final repaintBoundary = RenderRepaintBoundary();
+      final renderView = RenderView(
+        view: WidgetsBinding.instance.platformDispatcher.views.first,
+        child: RenderPositionedBox(
+          alignment: Alignment.center,
+          child: repaintBoundary,
+        ),
+        configuration: const ViewConfiguration(
+          logicalConstraints: BoxConstraints.tightFor(width: 480, height: 320),
+          devicePixelRatio: 2.0,
         ),
       );
-      await WhatsAppHelper.enviarReporte(
-        context,
-        'COTIZACIÓN APROBADA PARA PRODUCCIÓN\n'
-        'Cotización: #${txt(cot, 'folio')}\n'
-        'Cliente: ${txt(cot, 'cliente_nombre')}\n'
-        'Nuevo Modelo: $nuevoCodigo (${txt(cot, 'nombre_proyecto')})\n'
-        'Precio Unit. s/IVA: \$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)}',
-      );
-    }
-  }
-  Future<void> _duplicarCotizacion(Map<String, dynamic> cot) async {
-    final db = await DBHelper.database;
-    final nuevoFolio = await DBHelper.generarFolioDiario('cotizaciones');
-    final fechaHoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final interno = _decodificarInterno(cot);
-    interno['aprobada'] = false;
-    interno['modelo_codigo'] = '';
 
-    await db.insert('cotizaciones', {
-      'folio': nuevoFolio,
-      'cliente_nombre': txt(cot, 'cliente_nombre'),
-      'modelo_id': 0,
-      'nombre_proyecto': '${txt(cot, 'nombre_proyecto')} (Copia)',
-      'tipo_producto': jsonEncode(interno),
-      'largo_in': numVal(cot, 'largo_in'),
-      'ancho_in': numVal(cot, 'ancho_in'),
-      'alto_in': numVal(cot, 'alto_in'),
-      'fecha': fechaHoy,
-      'precio_sin_iva': numVal(cot, 'precio_sin_iva'),
-      'iva': numVal(cot, 'iva'),
-      'total_con_iva': numVal(cot, 'total_con_iva'),
-    });
+      final pipelineOwner = PipelineOwner();
+      final buildOwner = BuildOwner(focusManager: FocusManager());
+      pipelineOwner.rootNode = renderView;
+      renderView.prepareInitialFrame();
 
-    await NubeSync.sincronizarAhora();
-    await _cargarCotizaciones();
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Cotización duplicada como #$nuevoFolio'),
-          backgroundColor: const Color(0xFF1B5E20),
-        ),
-      );
-    }
-  }
-
-  Future<void> _convertirCotizacionAVenta(Map<String, dynamic> cot) async {
-    final cantCtrl = TextEditingController(text: '10');
-    final db = await DBHelper.database;
-    final interno = _decodificarInterno(cot);
-    final codModelo = interno['modelo_codigo']?.toString() ?? '';
-
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Pasar Cotización #${txt(cot, 'folio')} a Venta'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Cliente: ${txt(cot, 'cliente_nombre')}',
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('Modelo: ${txt(cot, 'nombre_proyecto')}'),
-            Text(
-                'Precio Unit. s/IVA: \$${numVal(cot, 'precio_sin_iva').toStringAsFixed(2)}'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: cantCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Cantidad de piezas a vender',
-                border: OutlineInputBorder(),
+      final rootElement = RenderObjectToWidgetAdapter<RenderBox>(
+        container: repaintBoundary,
+        child: Directionality(
+          textDirection: ui.TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(size: Size(480, 320)),
+            child: SizedBox(
+              width: 480,
+              height: 320,
+              child: CustomPaint(
+                painter: Tarima3DPainter(
+                  tipoProducto: tipoProducto,
+                  largoIn: largoIn > 0 ? largoIn : 48,
+                  anchoIn: anchoIn > 0 ? anchoIn : 40,
+                  altoIn: altoIn,
+                  tablasSup: tablasSup,
+                  tablasInf: tablasInf,
+                  taconesFrontales: taconesFrontales,
+                  filasHaciaAtras: filasHaciaAtras,
+                  tablasEnlace: tablasEnlace,
+                  entrelazarTacones: entrelazarTacones,
+                  rotY: 0.65,
+                  rotX: 0.42,
+                ),
               ),
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1B5E20),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final cant = double.tryParse(cantCtrl.text) ?? 0;
-              if (cant <= 0) return;
-
-              int? modeloId;
-              if (codModelo.isNotEmpty) {
-                final resMod = await db.query('modelos',
-                    where: 'codigo = ?', whereArgs: [codModelo]);
-                if (resMod.isNotEmpty) {
-                  final disp = numVal(resMod.first, 'stock_terminado');
-                  if (cant > disp) {
-                    if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'VENTA BLOQUEADA: Solo hay ${disp.toStringAsFixed(0)} pzas terminadas de $codModelo.'),
-                          backgroundColor: Colors.red.shade700,
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  modeloId = resMod.first['id'] as int;
-                }
-              }
-
-              final cliRes = await db.query('clientes',
-                  where: 'nombre = ?',
-                  whereArgs: [txt(cot, 'cliente_nombre')]);
-              final cli =
-                  cliRes.isNotEmpty ? cliRes.first : <String, dynamic>{};
-
-              final pUnit = numVal(cot, 'precio_sin_iva');
-              final sub = cant * pUnit;
-              final iva = sub * 0.16;
-              final total = sub + iva;
-              final folioVenta =
-                  'V-${DateFormat('yyMMddHHmm').format(DateTime.now())}';
-              final fechaHoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
-
-              final ventaId = await db.insert('ventas', {
-                'folio': folioVenta,
-                'cliente_id': cli['id'] ?? 0,
-                'cliente_nombre': txt(cot, 'cliente_nombre'),
-                'cliente_rfc': txt(cli, 'rfc'),
-                'cliente_cp': txt(cli, 'cp'),
-                'direccion_entrega': txt(cli, 'direccion_entrega'),
-                'regimen_receptor': txt(cli, 'regimen_fiscal',
-                    def: '601 - General de Ley Personas Morales'),
-                'uso_cfdi': txt(cli, 'uso_cfdi',
-                    def: 'G01 - Adquisición de mercancías'),
-                'forma_pago': '03 - Transferencia electrónica de fondos',
-                'metodo_pago': 'PUE - Pago en una sola exhibición',
-                'uuid_sat': '',
-                'fecha': fechaHoy,
-                'estatus': 'PENDIENTE PAGO',
-                'subtotal': sub,
-                'iva': iva,
-                'total': total,
-              });
-
-              await db.insert('venta_items', {
-                'venta_id': ventaId,
-                'modelo_id': modeloId,
-                'descripcion':
-                    '${codModelo.isNotEmpty ? '$codModelo - ' : ''}${txt(cot, 'nombre_proyecto')}',
-                'cantidad': cant,
-                'precio_unitario': pUnit,
-                'subtotal': sub,
-              });
-
-              if (modeloId != null) {
-                await db.rawUpdate(
-                  'UPDATE modelos SET stock_terminado = MAX(0, COALESCE(stock_terminado, 0) - ?) WHERE id = ?',
-                  [cant, modeloId],
-                );
-              }
-
-              await NubeSync.sincronizarAhora();
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                        'Venta #$folioVenta creada por \$${total.toStringAsFixed(2)}. Lista en Ventas / Siigo.'),
-                    backgroundColor: const Color(0xFF1B5E20),
-                  ),
-                );
-              }
-            },
-            child: const Text('Generar Venta'),
           ),
-        ],
-      ),
-    );
+        ),
+      ).attachToRenderTree(buildOwner);
+
+      buildOwner.buildScope(rootElement);
+      buildOwner.finalizeTree();
+      pipelineOwner.flushLayout();
+      pipelineOwner.flushCompositingBits();
+      pipelineOwner.flushPaint();
+
+      final image = await repaintBoundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      return byteData?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _exportarPdfCon3D(
     Map<String, dynamic> cot, {
     bool compartirDirecto = false,
   }) async {
-    final decoded = _decodificarInterno(cot);
-    final tipoLimpio = decoded['tipo']?.toString() ?? txt(cot, 'tipo_producto');
-    final tablasSup = (decoded['tablas_sup'] as num?)?.toInt() ?? 7;
-    final tablasInf = (decoded['tablas_inf'] as num?)?.toInt() ?? 3;
-    final taconesFrontales =
-        (decoded['tacones_frontales'] as num?)?.toInt() ?? 3;
-    final filasHaciaAtras =
-        (decoded['filas_hacia_atras'] as num?)?.toInt() ?? 3;
-    final tablasEnlace = (decoded['tablas_enlace'] as num?)?.toInt() ?? 3;
-    final entrelazarTacones = decoded['entrelazar_tacones'] != false;
-    final captureKey = GlobalKey();
+    final interno = _decodificarInterno(cot);
+    final tipoLimpio = interno['tipo']?.toString() ?? 'Tarima de Tacón';
+    final largo = numVal(cot, 'largo_in', def: 48);
+    final ancho = numVal(cot, 'ancho_in', def: 40);
+    final alto = numVal(cot, 'alto_in', def: 0);
 
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        Future.delayed(const Duration(milliseconds: 350), () async {
-          final imgBytes = await Modelador3DTarima.capturarImagen(captureKey);
-          if (ctx.mounted) Navigator.pop(ctx);
+    final imgBytes = await _capturarImagen3DOffscreen(
+      tipoProducto: tipoLimpio,
+      largoIn: largo,
+      anchoIn: ancho,
+      altoIn: alto,
+      tablasSup: intVal(interno, 'tablas_sup', def: 6),
+      tablasInf: intVal(interno, 'tablas_inf', def: 3),
+      taconesFrontales: intVal(interno, 'tacones_frontales', def: 3),
+      filasHaciaAtras: intVal(interno, 'filas_hacia_atras', def: 3),
+      tablasEnlace: intVal(interno, 'tablas_enlace', def: 3),
+      entrelazarTacones: interno['entrelazar_tacones'] != false,
+    );
 
-          final datosPdf = Map<String, dynamic>.from(cot);
-          datosPdf['tipo_limpio'] = tipoLimpio;
-          datosPdf['dirigido_a'] = decoded['dirigido_a']?.toString() ?? '';
-          datosPdf['condiciones_pago'] =
-              decoded['condiciones_pago']?.toString() ??
-                  '50% anticipo al confirmar pedido y 50% contra entrega.';
+    final cotParaPdf = Map<String, dynamic>.from(cot);
+    cotParaPdf['tipo_producto'] = tipoLimpio;
+    cotParaPdf['dirigido_a'] = interno['dirigido_a'] ?? '';
+    cotParaPdf['condiciones_pago'] = interno['condiciones_pago'] ?? '';
+    cotParaPdf['transporte'] = interno['transporte'] ?? 0;
+    cotParaPdf['certificacion'] = interno['certificacion'] ?? 0;
+    cotParaPdf['items'] = interno['items'] ?? [];
+    if (imgBytes != null) {
+      cotParaPdf['imagen_3d_bytes'] = imgBytes;
+    }
 
-          final items = (decoded['items'] as List<dynamic>? ?? [])
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-
-          await GeneradorPdf.imprimirCotizacion(
-            datosPdf,
-            items,
-            compartirDirecto,
-            imgBytes,
-          );
-        });
-
-        return AlertDialog(
-          title: const Text('Generando Plano 3D...'),
-          content: SizedBox(
-            width: 320,
-            child: Modelador3DTarima(
-              boundaryKey: captureKey,
-              tipoProducto: tipoLimpio,
-              largoIn: numVal(cot, 'largo_in', def: 48),
-              anchoIn: numVal(cot, 'ancho_in', def: 40),
-              altoIn: numVal(cot, 'alto_in'),
-              tablasSup: tablasSup,
-              tablasInf: tablasInf,
-              taconesFrontales: taconesFrontales,
-              filasHaciaAtras: filasHaciaAtras,
-              tablasEnlace: tablasEnlace,
-              entrelazarTacones: entrelazarTacones,
-            ),
-          ),
-        );
-      },
+    await GeneradorPdf.generarYCompartirCotizacion(
+      cotParaPdf,
+      compartirDirecto: compartirDirecto,
     );
   }
-  Future<void> _abrirFormularioCotizacion({
+
+  Future<void> _duplicarCotizacion(Map<String, dynamic> original) async {
+    final db = await DBHelper.database;
+    final nuevoFolio = await DBHelper.generarFolioDiario('cotizaciones');
+    final hoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final interno = _decodificarInterno(original);
+    interno['aprobada'] = false;
+    interno['modelo_codigo'] = '';
+
+    await db.insert('cotizaciones', {
+      'folio': nuevoFolio,
+      'fecha': hoy,
+      'cliente_nombre': txt(original, 'cliente_nombre'),
+      'modelo_id': original['modelo_id'] ?? 0,
+      'nombre_proyecto': '${txt(original, 'nombre_proyecto')} (Copia)',
+      'tipo_producto': jsonEncode(interno),
+      'largo_in': numVal(original, 'largo_in'),
+      'ancho_in': numVal(original, 'ancho_in'),
+      'alto_in': numVal(original, 'alto_in'),
+      'precio_sin_iva': numVal(original, 'precio_sin_iva'),
+      'iva': numVal(original, 'iva'),
+      'total_con_iva': numVal(original, 'total_con_iva'),
+    });
+
+    await NubeSync.sincronizarAhora();
+    await _cargarCotizaciones();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cotización duplicada con folio #$nuevoFolio')),
+      );
+    }
+  }
+
+  Future<void> _aprobarYCrearModelo(Map<String, dynamic> cot) async {
+    final db = await DBHelper.database;
+    final interno = _decodificarInterno(cot);
+    if (interno['aprobada'] == true) return;
+
+    final tipoLimpio = interno['tipo']?.toString() ?? 'Tarima';
+    final codigoModelo = 'MOD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+    final nuevoModeloId = await db.insert('modelos', {
+      'codigo': codigoModelo,
+      'nombre': txt(cot, 'nombre_proyecto'),
+      'tipo_producto': tipoLimpio,
+      'largo_in': numVal(cot, 'largo_in'),
+      'ancho_in': numVal(cot, 'ancho_in'),
+      'alto_in': numVal(cot, 'alto_in'),
+      'precio_venta': numVal(cot, 'precio_sin_iva'),
+    });
+
+    final items = (interno['items'] as List?) ?? [];
+    for (final it in items) {
+      if (it is Map) {
+        await db.insert('modelo_materiales', {
+          'modelo_id': nuevoModeloId,
+          'materia_prima_id': it['materia_prima_id'] ?? 0,
+          'cantidad': it['cantidad'] ?? 1,
+          'detalle_corte': it['detalle_corte'] ?? '',
+          'costo_subtotal': it['subtotal'] ?? 0,
+        });
+      }
+    }
+
+    interno['aprobada'] = true;
+    interno['modelo_codigo'] = codigoModelo;
+
+    await db.update(
+      'cotizaciones',
+      {
+        'modelo_id': nuevoModeloId,
+        'tipo_producto': jsonEncode(interno),
+      },
+      where: 'id = ?',
+      whereArgs: [cot['id']],
+    );
+
+    await NubeSync.sincronizarAhora();
+    await _cargarCotizaciones();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Cotización aprobada y guardada en catálogo ($codigoModelo)'),
+          backgroundColor: AppTheme.verdeBosque,
+        ),
+      );
+    }
+  }
+
+Future _convertirCotizacionAVenta(Map<String, dynamic> cot) async {
+final cantCtrl = TextEditingController(text: '100');
+final ocCtrl = TextEditingController();
+final confirmar = await showDialog(
+context: context,
+builder: (ctx) => AlertDialog(
+title: const Text('Convertir Cotización a Venta'),
+content: Column(
+mainAxisSize: MainAxisSize.min,
+children: [
+Text('Cliente: ${txt(cot, 'cliente_nombre')}'),
+Text('Modelo: ${txt(cot, 'nombre_proyecto')}'),
+const SizedBox(height: 10),
+TextField(
+controller: cantCtrl,
+keyboardType: TextInputType.number,
+decoration: const InputDecoration(
+labelText: 'Cantidad de piezas a fabricar/vender',
+),
+),
+const SizedBox(height: 8),
+TextField(
+controller: ocCtrl,
+decoration: const InputDecoration(
+labelText: 'Orden de Compra del Cliente (Opcional)',
+),
+),
+],
+),
+actions: [
+TextButton(
+onPressed: () => Navigator.pop(ctx, false),
+child: const Text('Cancelar'),
+),
+ElevatedButton(
+onPressed: () => Navigator.pop(ctx, true),
+child: const Text('Generar Venta'),
+),
+],
+),
+);
+if (confirmar != true) return;
+final piezas = int.tryParse(cantCtrl.text.trim()) ?? 1;
+final db = await DBHelper.database;
+final folioVenta = await DBHelper.generarFolioDiario('ventas');
+final hoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
+final unitSinIva = numVal(cot, 'precio_sin_iva');
+final subTotal = unitSinIva * piezas;
+final iva = subTotal * 0.16;
+final total = subTotal + iva;
+final ventaId = await db.insert('ventas', {
+'folio': folioVenta,
+'fecha': hoy,
+'cliente_nombre': txt(cot, 'cliente_nombre'),
+'orden_compra': ocCtrl.text.trim(),
+'subtotal': subTotal,
+'iva': iva,
+'total': total,
+'estado': 'Pendiente',
+});
+await db.insert('venta_detalles', {
+'venta_id': ventaId,
+'modelo_id': cot['modelo_id'] ?? 0,
+'descripcion': txt(cot, 'nombre_proyecto'),
+'cantidad': piezas,
+'precio_unitario': unitSinIva,
+'subtotal': subTotal,
+});
+await NubeSync.sincronizarAhora();
+if (mounted) {
+ScaffoldMessenger.of(context).showSnackBar(
+SnackBar(
+content: Text('Venta #$folioVenta generada por $piezas piezas.'),
+backgroundColor: AppTheme.verdeBosque,
+),
+);
+}
+}
+    Future<void> _abrirFormularioCotizacion({
     Map<String, dynamic>? cotExistente,
   }) async {
     final db = await DBHelper.database;
-    final materias = await db.query('materia_prima', orderBy: 'codigo ASC');
-
+    final materias = await db.query('materias_primas', orderBy: 'nombre ASC');
     if (materias.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Primero registra materia prima en Almacén.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Registra primero materias primas en Almacén.'),
+          ),
+        );
+      }
       return;
     }
 
     final esEdicion = cotExistente != null;
-    final datosInternos =
-        esEdicion ? _decodificarInterno(cotExistente) : <String, dynamic>{};
-
-    final nombresTipos = _tiposProducto.map((e) => e['nombre']!).toList();
-    String tipoProducto =
-        datosInternos['tipo']?.toString() ?? nombresTipos.first;
-    if (!nombresTipos.contains(tipoProducto)) {
-      tipoProducto = nombresTipos.first;
-    }
+    final datosInternos = esEdicion
+        ? _decodificarInterno(cotExistente)
+        : <String, dynamic>{};
 
     final clienteCtrl = TextEditingController(
-        text: esEdicion ? txt(cotExistente, 'cliente_nombre') : '');
+      text: esEdicion ? txt(cotExistente, 'cliente_nombre') : '',
+    );
     final dirigidoACtrl = TextEditingController(
-        text: datosInternos['dirigido_a']?.toString() ?? '');
+      text: datosInternos['dirigido_a']?.toString() ?? '',
+    );
     final proyectoCtrl = TextEditingController(
-        text: esEdicion ? txt(cotExistente, 'nombre_proyecto') : '');
+      text: esEdicion ? txt(cotExistente, 'nombre_proyecto') : '',
+    );
     final largoGralCtrl = TextEditingController(
-        text: esEdicion && numVal(cotExistente, 'largo_in') > 0
-            ? numVal(cotExistente, 'largo_in').toString()
-            : '48');
+      text: esEdicion ? txt(cotExistente, 'largo_in') : '48',
+    );
     final anchoGralCtrl = TextEditingController(
-        text: esEdicion && numVal(cotExistente, 'ancho_in') > 0
-            ? numVal(cotExistente, 'ancho_in').toString()
-            : '40');
+      text: esEdicion ? txt(cotExistente, 'ancho_in') : '40',
+    );
     final altoGralCtrl = TextEditingController(
-        text: esEdicion && numVal(cotExistente, 'alto_in') > 0
-            ? numVal(cotExistente, 'alto_in').toString()
-            : '36');
-
-    int tablasSup3D = (datosInternos['tablas_sup'] as num?)?.toInt() ?? 7;
-    int tablasInf3D = (datosInternos['tablas_inf'] as num?)?.toInt() ?? 3;
-    int taconesFrontales3D =
-        (datosInternos['tacones_frontales'] as num?)?.toInt() ?? 3;
-    int filasHaciaAtras3D =
-        (datosInternos['filas_hacia_atras'] as num?)?.toInt() ?? 3;
-    int tablasEnlace3D =
-        (datosInternos['tablas_enlace'] as num?)?.toInt() ?? 3;
-    bool entrelazarTacones3D = datosInternos['entrelazar_tacones'] != false;
-
+      text: esEdicion ? txt(cotExistente, 'alto_in') : '0',
+    );
     final condicionesPagoCtrl = TextEditingController(
-        text: datosInternos['condiciones_pago']?.toString() ??
-            '50% anticipo al confirmar pedido y 50% contra entrega.');
+      text: datosInternos['condiciones_pago']?.toString() ??
+          '50% anticipo, 50% contra entrega',
+    );
 
-    int mpId = materias.first['id'] as int;
-    final largoCorteCtrl = TextEditingController();
-    final cantCtrl = TextEditingController(text: '1');
+    final nombresTipos = [
+      'Tarima de Tacón',
+      'Tarima de Barrote',
+      'Tarima Doble Cara',
+      'Huacal',
+      'Caja Cerrada',
+    ];
 
-    List<Map<String, dynamic>> materialesCot = [];
-    if (datosInternos['items'] is List) {
-      materialesCot = (datosInternos['items'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+    String tipoProducto = datosInternos['tipo']?.toString() ?? 'Tarima de Tacón';
+    if (!nombresTipos.contains(tipoProducto)) {
+      nombresTipos.add(tipoProducto);
     }
 
+    int tablasSup3D = intVal(datosInternos, 'tablas_sup', def: 6);
+    int tablasInf3D = intVal(datosInternos, 'tablas_inf', def: 3);
+    int taconesFrontales3D = intVal(datosInternos, 'tacones_frontales', def: 3);
+    int filasHaciaAtras3D = intVal(datosInternos, 'filas_hacia_atras', def: 3);
+    int tablasEnlace3D = intVal(datosInternos, 'tablas_enlace', def: 3);
+    bool entrelazarTacones3D = datosInternos['entrelazar_tacones'] != false;
+
     final transporteCtrl = TextEditingController(
-        text: (datosInternos['transporte'] ?? 0).toString());
+      text: numVal(datosInternos, 'transporte', def: 0).toStringAsFixed(2),
+    );
     final certificacionCtrl = TextEditingController(
-        text: (datosInternos['certificacion'] ?? 0).toString());
+      text: numVal(datosInternos, 'certificacion', def: 0).toStringAsFixed(2),
+    );
     final utilidadPctCtrl = TextEditingController(
-        text: (datosInternos['utilidad_pct'] ?? 30).toString());
+      text: numVal(datosInternos, 'utilidad_pct', def: 25).toStringAsFixed(1),
+    );
 
     bool precioManualActivo = datosInternos['precio_manual'] == true;
     final precioFinalCtrl = TextEditingController(
@@ -471,73 +460,79 @@ class _CotizadorPageState extends State<CotizadorPage> {
           : '0.00',
     );
 
+    final List<Map<String, dynamic>> materialesCot = [];
+    if (datosInternos['items'] is List) {
+      for (final item in (datosInternos['items'] as List)) {
+        if (item is Map) {
+          materialesCot.add(Map<String, dynamic>.from(item));
+        }
+      }
+    }
+
+    int mpId = materias.first['id'] as int;
+    final largoCorteCtrl = TextEditingController();
+    final cantCtrl = TextEditingController(text: '1');
     final boundary3DKey = GlobalKey();
 
     if (!mounted) return;
+
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      useSafeArea: true,
+      backgroundColor: AppTheme.fondoCalido,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateSheet) {
-          final esHuacal = tipoProducto.toLowerCase().contains('huacal') ||
-              tipoProducto.toLowerCase().contains('embalaje');
+          final mpActual = materias.firstWhere(
+            (m) => m['id'] == mpId,
+            orElse: () => materias.first,
+          );
+          final esMaderaActual =
+              txt(mpActual, 'categoria').toLowerCase() == 'madera';
+          final largoCorteIn = parsearFraccion(largoCorteCtrl.text);
+          final cantPiezas = double.tryParse(cantCtrl.text) ?? 0;
 
-          final largo3D = CalculosMadera.parsearFraccion(largoGralCtrl.text);
-          final ancho3D = CalculosMadera.parsearFraccion(anchoGralCtrl.text);
-          final alto3D =
-              esHuacal ? CalculosMadera.parsearFraccion(altoGralCtrl.text) : 0.0;
-
-          double costoMaterialesConIva = 0;
-          for (final it in materialesCot) {
-            costoMaterialesConIva += numVal(it, 'subtotal');
-          }
-          final desgloseMat =
-              CalculosMadera.desglosarIvaIncluido(costoMaterialesConIva);
-          final costoMateriales = desgloseMat['subtotal']!;
-
-          final mpActual = materias.firstWhere((e) => e['id'] == mpId);
-          final esMaderaActual = txt(mpActual, 'categoria') == 'Madera';
-          final largoCorteIn =
-              CalculosMadera.parsearFraccion(largoCorteCtrl.text);
-          final cantPiezas = CalculosMadera.parsearFraccion(cantCtrl.text);
-
+          double ptPreview = 0;
           double cUnitPreview = numVal(mpActual, 'costo_unitario');
-          double ptPreview = numVal(mpActual, 'pies_tablares_unidad');
 
-          if (esMaderaActual && largoCorteIn > 0) {
-            ptPreview = CalculosMadera.calcularPiesTablares(
-              gruesoIn: numVal(mpActual, 'grueso_in'),
-              anchoIn: numVal(mpActual, 'ancho_in'),
-              largoIn: largoCorteIn,
-            );
-            final cPt = numVal(mpActual, 'costo_pie_tablar');
-            if (cPt > 0) {
-              cUnitPreview = ptPreview * cPt;
-            } else if (numVal(mpActual, 'largo_in') > 0) {
-              cUnitPreview = numVal(mpActual, 'costo_unitario') *
-                  (largoCorteIn / numVal(mpActual, 'largo_in'));
+          if (esMaderaActual) {
+            final g = numVal(mpActual, 'grosor_in');
+            final a = numVal(mpActual, 'ancho_in');
+            final costoPt = numVal(mpActual, 'costo_por_pt');
+            if (g > 0 && a > 0 && largoCorteIn > 0) {
+              ptPreview = (g * a * largoCorteIn) / 144.0;
+              cUnitPreview = ptPreview * costoPt;
             }
           }
 
-          final transporte =
-              CalculosMadera.parsearFraccion(transporteCtrl.text);
-          final certificacion =
-              CalculosMadera.parsearFraccion(certificacionCtrl.text);
-          final costoBaseTotal = costoMateriales + transporte + certificacion;
-          final margenPct =
-              CalculosMadera.parsearFraccion(utilidadPctCtrl.text);
+          double costoMateriales = 0;
+          for (final item in materialesCot) {
+            costoMateriales += numVal(item, 'subtotal');
+          }
 
-          final precioSugeridoSinIva =
+          final transporte = double.tryParse(transporteCtrl.text) ?? 0;
+          final certificacion = double.tryParse(certificacionCtrl.text) ?? 0;
+          final margenPct = double.tryParse(utilidadPctCtrl.text) ?? 0;
+          final costoBaseTotal = costoMateriales + transporte + certificacion;
+          final precioCalculadoSugerido =
               costoBaseTotal * (1 + (margenPct / 100));
+
           if (!precioManualActivo) {
-            precioFinalCtrl.text = precioSugeridoSinIva.toStringAsFixed(2);
+            precioFinalCtrl.text = precioCalculadoSugerido.toStringAsFixed(2);
           }
 
           final precioSinIvaFinal =
-              CalculosMadera.parsearFraccion(precioFinalCtrl.text);
+              double.tryParse(precioFinalCtrl.text) ?? precioCalculadoSugerido;
           final ivaFinal = precioSinIvaFinal * 0.16;
           final totalConIvaFinal = precioSinIvaFinal + ivaFinal;
+
+          final largo3D = parsearFraccion(largoGralCtrl.text);
+          final ancho3D = parsearFraccion(anchoGralCtrl.text);
+          final alto3D = parsearFraccion(altoGralCtrl.text);
+          final esHuacal = tipoProducto.toLowerCase().contains('huacal') ||
+              tipoProducto.toLowerCase().contains('caja');
           final esTacon = tipoProducto.toLowerCase().contains('tacón') ||
               tipoProducto.toLowerCase().contains('tacon');
 
@@ -553,6 +548,17 @@ class _CotizadorPageState extends State<CotizadorPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade400,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -561,11 +567,15 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             ? 'Editar Cotización #${txt(cotExistente, 'folio')}'
                             : 'Nueva Cotización con CAD 3D',
                         style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.bold),
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.verdeBosque,
+                        ),
                       ),
                       IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(ctx)),
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -573,13 +583,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     value: tipoProducto,
                     decoration: const InputDecoration(
                       labelText: 'Tipo de Producto',
-                      border: OutlineInputBorder(),
                     ),
                     items: nombresTipos
                         .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                         .toList(),
                     onChanged: (v) {
                       if (v != null) {
+                        HapticFeedback.selectionClick();
                         setStateSheet(() => tipoProducto = v);
                       }
                     },
@@ -592,7 +602,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                           controller: largoGralCtrl,
                           decoration: const InputDecoration(
                             labelText: 'Fondo / Largo (")',
-                            border: OutlineInputBorder(),
                           ),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
@@ -603,7 +612,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                           controller: anchoGralCtrl,
                           decoration: const InputDecoration(
                             labelText: 'Frente / Ancho (")',
-                            border: OutlineInputBorder(),
                           ),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
@@ -615,7 +623,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                             controller: altoGralCtrl,
                             decoration: const InputDecoration(
                               labelText: 'Alto (")',
-                              border: OutlineInputBorder(),
                             ),
                             onChanged: (_) => setStateSheet(() {}),
                           ),
@@ -623,121 +630,137 @@ class _CotizadorPageState extends State<CotizadorPage> {
                       ],
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
+                    padding: const EdgeInsets.all(10),
+decoration: BoxDecoration(
+color: AppTheme.verdeMentaSuave.withOpacity(0.45),
+borderRadius: BorderRadius.circular(14),
+border: Border.all(
+color: AppTheme.verdeEsmeralda.withOpacity(0.3),
+),
+),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+const Row(
+children: [
+Icon(Icons.view_in_ar,
+size: 16, color: AppTheme.verdeBosque),
+SizedBox(width: 6),
+Text(
+'Estructura y Armado 3D:',
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 12,
+color: AppTheme.verdeBosque,
+),
+),
+],
+),
+const SizedBox(height: 6),
+Row(
+children: [
+Expanded(
+child: _controlContador(
+titulo: 'Tablas Sup.',
+valor: tablasSup3D,
+onMenos: () => setStateSheet(() =>
+tablasSup3D = (tablasSup3D - 1).clamp(2, 16)),
+onMas: () => setStateSheet(() =>
+tablasSup3D = (tablasSup3D + 1).clamp(2, 16)),
+),
+),
+const SizedBox(width: 6),
+Expanded(
+child: _controlContador(
+titulo: 'Tablas Inf.',
+valor: tablasInf3D,
+onMenos: () => setStateSheet(() =>
+tablasInf3D = (tablasInf3D - 1).clamp(0, 8)),
+onMas: () => setStateSheet(() =>
+tablasInf3D = (tablasInf3D + 1).clamp(0, 8)),
+),
+),
+],
+),
+const SizedBox(height: 6),
+Row(
+children: [
+Expanded(
+child: _controlContador(
+titulo: esTacon
+? 'Tacones Frente'
+: 'Barrotes Frente',
+valor: taconesFrontales3D,
+onMenos: () => setStateSheet(() =>
+taconesFrontales3D =
+(taconesFrontales3D - 1).clamp(2, 6)),
+onMas: () => setStateSheet(() =>
+taconesFrontales3D =
+(taconesFrontales3D + 1).clamp(2, 6)),
+),
+),
+const SizedBox(width: 6),
+if (esTacon)
+Expanded(
+child: _controlContador(
+titulo: 'Filas Atrás',
+valor: filasHaciaAtras3D,
+onMenos: () => setStateSheet(() =>
+filasHaciaAtras3D =
+(filasHaciaAtras3D - 1).clamp(2, 6)),
+onMas: () => setStateSheet(() =>
+filasHaciaAtras3D =
+(filasHaciaAtras3D + 1).clamp(2, 6)),
+),
+)
+else
+const Expanded(child: SizedBox()),
+],
+),
+if (esTacon) ...[
+const SizedBox(height: 6),
+Row(
+children: [
+Expanded(
+child: CheckboxListTile(
+contentPadding: EdgeInsets.zero,
+dense: true,
+activeColor: AppTheme.verdeBosque,
+title: const Text(
+'Entrelazar tacones (amarre)',
+style: TextStyle(fontSize: 12),
+),
+value: entrelazarTacones3D,
+onChanged: (v) {
+HapticFeedback.selectionClick();
+setStateSheet(() =>
+entrelazarTacones3D = v ?? true);
+},
+),
+),
+if (entrelazarTacones3D)
+SizedBox(
+width: 135,
+child: _controlContador(
+titulo: 'Tablas Amarre',
+valor: tablasEnlace3D,
+onMenos: () => setStateSheet(() =>
+tablasEnlace3D =
+(tablasEnlace3D - 1).clamp(2, 6)),
+onMas: () => setStateSheet(() =>
+tablasEnlace3D =
+(tablasEnlace3D + 1).clamp(2, 6)),
+),
+),
+],
+),
+],
+],
+),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Estructura y Armado 3D:',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 12),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _controlContador(
-                                titulo: 'Tablas Sup.',
-                                valor: tablasSup3D,
-                                onMenos: () => setStateSheet(() =>
-                                    tablasSup3D = (tablasSup3D - 1).clamp(2, 16)),
-                                onMas: () => setStateSheet(() =>
-                                    tablasSup3D = (tablasSup3D + 1).clamp(2, 16)),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _controlContador(
-                                titulo: 'Tablas Inf.',
-                                valor: tablasInf3D,
-                                onMenos: () => setStateSheet(() =>
-                                    tablasInf3D = (tablasInf3D - 1).clamp(0, 8)),
-                                onMas: () => setStateSheet(() =>
-                                    tablasInf3D = (tablasInf3D + 1).clamp(0, 8)),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _controlContador(
-                                titulo: esTacon
-                                    ? 'Tacones Frente'
-                                    : 'Barrotes Frente',
-                                valor: taconesFrontales3D,
-                                onMenos: () => setStateSheet(() =>
-                                    taconesFrontales3D =
-                                        (taconesFrontales3D - 1).clamp(2, 6)),
-                                onMas: () => setStateSheet(() =>
-                                    taconesFrontales3D =
-                                        (taconesFrontales3D + 1).clamp(2, 6)),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            if (esTacon)
-                              Expanded(
-                                child: _controlContador(
-                                  titulo: 'Filas Atrás',
-                                  valor: filasHaciaAtras3D,
-                                  onMenos: () => setStateSheet(() =>
-                                      filasHaciaAtras3D =
-                                          (filasHaciaAtras3D - 1).clamp(2, 6)),
-                                  onMas: () => setStateSheet(() =>
-                                      filasHaciaAtras3D =
-                                          (filasHaciaAtras3D + 1).clamp(2, 6)),
-                                ),
-                              )
-                            else
-                              const Expanded(child: SizedBox()),
-                          ],
-                        ),
-                        if (esTacon) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  title: const Text(
-                                    'Entrelazar tacones (tablas amarre)',
-                                    style: TextStyle(fontSize: 12),
-                                  ),
-                                  value: entrelazarTacones3D,
-                                  onChanged: (v) => setStateSheet(
-                                      () => entrelazarTacones3D = v ?? true),
-                                ),
-                              ),
-                              if (entrelazarTacones3D)
-                                SizedBox(
-                                  width: 125,
-                                  child: _controlContador(
-                                    titulo: 'Tablas Amarre',
-                                    valor: tablasEnlace3D,
-                                    onMenos: () => setStateSheet(() =>
-                                        tablasEnlace3D =
-                                            (tablasEnlace3D - 1).clamp(2, 6)),
-                                    onMas: () => setStateSheet(() =>
-                                        tablasEnlace3D =
-                                            (tablasEnlace3D + 1).clamp(2, 6)),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                                    const SizedBox(height: 8),
                   Modelador3DTarima(
                     boundaryKey: boundary3DKey,
                     tipoProducto: tipoProducto,
@@ -749,133 +772,133 @@ class _CotizadorPageState extends State<CotizadorPage> {
                     taconesFrontales: taconesFrontales3D,
                     filasHaciaAtras: filasHaciaAtras3D,
                     tablasEnlace: tablasEnlace3D,
-entrelazarTacones: entrelazarTacones3D,
-),
-const SizedBox(height: 8),
-TextField(
-controller: clienteCtrl,
-decoration: const InputDecoration(
-labelText: 'Cliente / Empresa *',
-border: OutlineInputBorder(),
-),
-),
-const SizedBox(height: 8),
-Row(
-children: [
-Expanded(
-child: TextField(
-controller: dirigidoACtrl,
-decoration: const InputDecoration(
-labelText: 'Atención a (Contacto)',
-border: OutlineInputBorder(),
-),
-),
-),
-const SizedBox(width: 8),
-Expanded(
-child: TextField(
-controller: proyectoCtrl,
-decoration: const InputDecoration(
-labelText: 'Nombre Modelo / Proyecto *',
-border: OutlineInputBorder(),
-),
-),
-),
-],
-),
-const Divider(height: 20),
-const Text('Agregar Materia Prima / Cortes',
-style: TextStyle(fontWeight: FontWeight.bold)),
-const SizedBox(height: 6),
-DropdownButtonFormField(
-value: mpId,
-isExpanded: true,
-decoration: const InputDecoration(
-labelText: 'Materia Prima (Almacén)',
-border: OutlineInputBorder(),
-),
-items: materias
-.map((m) => DropdownMenuItem(
-value: m['id'] as int,
-child: Text(
-'${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
-overflow: TextOverflow.ellipsis,
-),
-))
-.toList(),
-onChanged: (v) {
-if (v != null) {
-setStateSheet(() => mpId = v);
-}
-},
-),
-const SizedBox(height: 6),
-Row(
-children: [
-if (esMaderaActual) ...[
-Expanded(
-child: TextField(
-controller: largoCorteCtrl,
-decoration: const InputDecoration(
-labelText: 'Largo corte (")',
-border: OutlineInputBorder(),
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-],
-Expanded(
-child: TextField(
-controller: cantCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Cantidad',
-border: OutlineInputBorder(),
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-padding: const EdgeInsets.symmetric(
-horizontal: 12, vertical: 14),
-),
-onPressed: () {
-if (cantPiezas <= 0) return;
-final sub = cUnitPreview * cantPiezas;
-final det = esMaderaActual && largoCorteIn > 0
-? 'Corte ${largoCorteIn.toStringAsFixed(2)}" (${ptPreview.toStringAsFixed(2)} PT/pz)'
-: txt(mpActual, 'unidad_medida', def: 'Pieza');
-setStateSheet(() {
-materialesCot.add({
-'materia_prima_id': mpActual['id'],
-'mp_codigo': txt(mpActual, 'codigo'),
-'mp_nombre': txt(mpActual, 'nombre'),
-'cantidad': cantPiezas,
-'detalle_corte': det,
-'costo_unitario': cUnitPreview,
-'subtotal': sub,
-});
-largoCorteCtrl.clear();
-cantCtrl.text = '1';
-});
-},
-icon: const Icon(Icons.add),
-label: const Text('Agregar'),
-),
-],
-),
-                                    if (materialesCot.isNotEmpty) ...[
+                    entrelazarTacones: entrelazarTacones3D,
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: clienteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Cliente / Empresa *',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: dirigidoACtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Atención a (Contacto)',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: proyectoCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre Modelo / Proyecto *',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 22),
+                  const Text(
+                    'Agregar Materia Prima / Cortes',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.verdeBosque,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<int>(
+                    value: mpId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Materia Prima (Almacén)',
+                    ),
+                    items: materias
+                        .map((m) => DropdownMenuItem<int>(
+                              value: m['id'] as int,
+                              child: Text(
+                                '${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setStateSheet(() => mpId = v);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (esMaderaActual) ...[
+                        Expanded(
+                          child: TextField(
+                            controller: largoCorteCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Largo corte (")',
+                            ),
+                            onChanged: (_) => setStateSheet(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: TextField(
+                          controller: cantCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Cantidad',
+                          ),
+                          onChanged: (_) => setStateSheet(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.maderaAmbar,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 14),
+                        ),
+                        onPressed: () {
+                          if (cantPiezas <= 0) return;
+                          HapticFeedback.lightImpact();
+                          final sub = cUnitPreview * cantPiezas;
+                          final det = esMaderaActual && largoCorteIn > 0
+                              ? 'Corte ${largoCorteIn.toStringAsFixed(2)}" (${ptPreview.toStringAsFixed(2)} PT/pz)'
+                              : txt(mpActual, 'unidad_medida', def: 'Pieza');
+
+                          setStateSheet(() {
+                            materialesCot.add({
+                              'materia_prima_id': mpActual['id'],
+                              'mp_codigo': txt(mpActual, 'codigo'),
+                              'mp_nombre': txt(mpActual, 'nombre'),
+                              'cantidad': cantPiezas,
+                              'detalle_corte': det,
+                              'costo_unitario': cUnitPreview,
+                              'subtotal': sub,
+                            });
+                            largoCorteCtrl.clear();
+                            cantCtrl.text = '1';
+                          });
+                        },
+                        icon: const Icon(Icons.add),
+                        label: const Text('Agregar'),
+                      ),
+                    ],
+                  ),
+                  if (materialesCot.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     ...materialesCot.asMap().entries.map((entry) {
                       final idx = entry.key;
                       final it = entry.value;
                       return Card(
-                        margin: const EdgeInsets.only(bottom: 4),
+                        margin: const EdgeInsets.only(bottom: 6),
                         child: ListTile(
                           dense: true,
                           title: Text(
@@ -886,16 +909,18 @@ label: const Text('Agregar'),
                             '${txt(it, 'detalle_corte')} | \$${numVal(it, 'subtotal').toStringAsFixed(2)}',
                           ),
                           trailing: IconButton(
-                            icon: const Icon(Icons.delete,
+                            icon: const Icon(Icons.delete_outline,
                                 color: Colors.red, size: 20),
-                            onPressed: () =>
-                                setStateSheet(() => materialesCot.removeAt(idx)),
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              setStateSheet(() => materialesCot.removeAt(idx));
+                            },
                           ),
                         ),
                       );
                     }),
                   ],
-                  const Divider(height: 20),
+                  const Divider(height: 22),
                   Row(
                     children: [
                       Expanded(
@@ -904,7 +929,6 @@ label: const Text('Agregar'),
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'Flete / Transp. (\$)',
-                            border: OutlineInputBorder(),
                           ),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
@@ -916,7 +940,6 @@ label: const Text('Agregar'),
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'Sello HT (\$)',
-                            border: OutlineInputBorder(),
                           ),
                           onChanged: (_) => setStateSheet(() {}),
                         ),
@@ -928,7 +951,6 @@ label: const Text('Agregar'),
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'Margen (%)',
-                            border: OutlineInputBorder(),
                           ),
                           onChanged: (_) {
                             precioManualActivo = false;
@@ -938,182 +960,228 @@ label: const Text('Agregar'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: precioFinalCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Precio Unitario s/IVA (\$)',
-                            border: OutlineInputBorder(),
-                          ),
-                          onChanged: (_) {
-                            precioManualActivo = true;
-                            setStateSheet(() {});
-                          },
-                        ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.verdeMentaSuave.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppTheme.verdeEsmeralda.withOpacity(0.3),
                       ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'Costo Base: \$${costoBaseTotal.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          Text(
-                            'IVA 16%: \$${ivaFinal.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          Text(
-                            'Total c/IVA: \$${totalConIvaFinal.toStringAsFixed(2)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1B5E20),
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: condicionesPagoCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Condiciones Comerciales / Pago',
-                      border: OutlineInputBorder(),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1B5E20),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      onPressed: () async {
-                        if (clienteCtrl.text.trim().isEmpty ||
-                            proyectoCtrl.text.trim().isEmpty) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'Captura el Cliente y el Nombre del Modelo.'),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: precioFinalCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Precio Unitario s/IVA (\$)',
                             ),
-                          );
-                          return;
-                        }
-
-                        final paqueteInterno = {
-                          'tipo': tipoProducto,
-                          'dirigido_a': dirigidoACtrl.text.trim(),
-                          'tablas_sup': tablasSup3D,
-                          'tablas_inf': tablasInf3D,
-                          'tacones_frontales': taconesFrontales3D,
-                          'filas_hacia_atras': filasHaciaAtras3D,
-                          'tablas_enlace': tablasEnlace3D,
-                          'entrelazar_tacones': entrelazarTacones3D,
-                          'condiciones_pago': condicionesPagoCtrl.text.trim(),
-                          'transporte': transporte,
-                          'certificacion': certificacion,
-                          'utilidad_pct': margenPct,
-                          'precio_manual': precioManualActivo,
-                          'aprobada': datosInternos['aprobada'] == true,
-                          'modelo_codigo':
-                              datosInternos['modelo_codigo']?.toString() ?? '',
-                          'items': materialesCot,
-                        };
-
-                        final registro = {
-                          'cliente_nombre': clienteCtrl.text.trim(),
-                          'modelo_id': 0,
-                          'nombre_proyecto': proyectoCtrl.text.trim(),
-                          'tipo_producto': jsonEncode(paqueteInterno),
-                          'largo_in': largo3D > 0 ? largo3D : 48.0,
-                          'ancho_in': ancho3D > 0 ? ancho3D : 40.0,
-                          'alto_in': alto3D,
-                          'precio_sin_iva': precioSinIvaFinal,
-                          'iva': ivaFinal,
-                          'total_con_iva': totalConIvaFinal,
-                        };
-
-                        if (esEdicion) {
-                          await db.update(
-                            'cotizaciones',
-                            registro,
-                            where: 'id = ?',
-                            whereArgs: [cotExistente['id']],
-                          );
-                        } else {
-                          registro['folio'] =
-                              await DBHelper.generarFolioDiario('cotizaciones');
-                          registro['fecha'] =
-                              DateFormat('yyyy-MM-dd').format(DateTime.now());
-                          await db.insert('cotizaciones', registro);
-                        }
-
-                        await NubeSync.sincronizarAhora();
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        await _cargarCotizaciones();
-                      },
-                      icon: const Icon(Icons.save),
-                      label: Text(esEdicion
-                          ? 'Actualizar Cotización'
-                          : 'Guardar Cotización'),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _controlContador({
-    required String titulo,
-    required int valor,
-    required VoidCallback onMenos,
-    required VoidCallback onMas,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              '$titulo: $valor',
-style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                            onChanged: (_) {
+                              precioManualActivo = true;
+setStateSheet(() {});
+},
+),
+),
+const SizedBox(width: 12),
+Column(
+crossAxisAlignment: CrossAxisAlignment.end,
+children: [
+Text(
+'Costo Base: $${costoBaseTotal.toStringAsFixed(2)}',
+style: const TextStyle(fontSize: 12),
+),
+Text(
+'IVA 16%: $${ivaFinal.toStringAsFixed(2)}',
+style: const TextStyle(fontSize: 12),
+),
+Text(
+'Total c/IVA: $${totalConIvaFinal.toStringAsFixed(2)}',
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+color: AppTheme.verdeBosque,
+fontSize: 15,
+),
+),
+],
+),
+],
+),
+),
+const SizedBox(height: 10),
+TextField(
+controller: condicionesPagoCtrl,
+decoration: const InputDecoration(
+labelText: 'Condiciones Comerciales / Pago',
+),
+),
+const SizedBox(height: 14),
+SizedBox(
+width: double.infinity,
+child: ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+padding: const EdgeInsets.symmetric(vertical: 15),
+),
+onPressed: () async {
+if (clienteCtrl.text.trim().isEmpty ||
+proyectoCtrl.text.trim().isEmpty) {
+ScaffoldMessenger.of(ctx).showSnackBar(
+const SnackBar(
+content: Text(
+'Captura el Cliente y el Nombre del Modelo.'),
+),
+);
+return;
+}
+HapticFeedback.mediumImpact();
+final paqueteInterno = {
+'tipo': tipoProducto,
+'dirigido_a': dirigidoACtrl.text.trim(),
+'tablas_sup': tablasSup3D,
+'tablas_inf': tablasInf3D,
+'tacones_frontales': taconesFrontales3D,
+'filas_hacia_atras': filasHaciaAtras3D,
+'tablas_enlace': tablasEnlace3D,
+'entrelazar_tacones': entrelazarTacones3D,
+'condiciones_pago': condicionesPagoCtrl.text.trim(),
+'transporte': transporte,
+'certificacion': certificacion,
+'utilidad_pct': margenPct,
+'precio_manual': precioManualActivo,
+'aprobada': datosInternos['aprobada'] == true,
+'modelo_codigo':
+datosInternos['modelo_codigo']?.toString() ?? '',
+'items': materialesCot,
+};
+final registro = {
+'cliente_nombre': clienteCtrl.text.trim(),
+'modelo_id': 0,
+'nombre_proyecto': proyectoCtrl.text.trim(),
+'tipo_producto': jsonEncode(paqueteInterno),
+'largo_in': largo3D > 0 ? largo3D : 48.0,
+'ancho_in': ancho3D > 0 ? ancho3D : 40.0,
+'alto_in': alto3D,
+'precio_sin_iva': precioSinIvaFinal,
+'iva': ivaFinal,
+'total_con_iva': totalConIvaFinal,
+};
+if (esEdicion) {
+await db.update(
+'cotizaciones',
+registro,
+where: 'id = ?',
+whereArgs: [cotExistente['id']],
+);
+} else {
+registro['folio'] =
+await DBHelper.generarFolioDiario('cotizaciones');
+registro['fecha'] =
+DateFormat('yyyy-MM-dd').format(DateTime.now());
+await db.insert('cotizaciones', registro);
+}
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+await _cargarCotizaciones();
+},
+icon: const Icon(Icons.save_rounded),
+label: Text(esEdicion
+? 'Actualizar Cotización'
+: 'Guardar Cotización'),
+),
+),
+const SizedBox(height: 18),
+],
+),
+),
+);
+},
+),
+);
+}
+Widget _controlContador({
+required String titulo,
+required int valor,
+required VoidCallback onMenos,
+required VoidCallback onMas,
+}) {
+return AnimatedContainer(
+duration: const Duration(milliseconds: 180),
+padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+decoration: BoxDecoration(
+color: Colors.white,
+borderRadius: BorderRadius.circular(10),
+border: Border.all(color: AppTheme.verdeEsmeralda.withOpacity(0.35)),
+boxShadow: [
+BoxShadow(
+color: Colors.black.withOpacity(0.03),
+blurRadius: 4,
+offset: const Offset(0, 2),
+),
+],
+),
+child: Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Flexible(
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Text(
+titulo,
+style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
 overflow: TextOverflow.ellipsis,
+),
+AnimatedSwitcher(
+duration: const Duration(milliseconds: 150),
+child: Text(
+'$valor pzs',
+key: ValueKey(valor),
+style: const TextStyle(
+fontSize: 13,
+fontWeight: FontWeight.bold,
+color: AppTheme.verdeBosque,
+),
+),
+),
+],
 ),
 ),
 Row(
 mainAxisSize: MainAxisSize.min,
 children: [
 InkWell(
-onTap: onMenos,
-child: const Padding(
-padding: EdgeInsets.all(4),
-child: Icon(Icons.remove_circle_outline, size: 18),
+borderRadius: BorderRadius.circular(8),
+onTap: () {
+HapticFeedback.lightImpact();
+onMenos();
+},
+child: Container(
+padding: const EdgeInsets.all(4),
+decoration: BoxDecoration(
+color: Colors.grey.shade100,
+borderRadius: BorderRadius.circular(8),
+),
+child: const Icon(Icons.remove,
+size: 16, color: AppTheme.textoOscuro),
 ),
 ),
+const SizedBox(width: 4),
 InkWell(
-onTap: onMas,
-child: const Padding(
-padding: EdgeInsets.all(4),
-child: Icon(Icons.add_circle_outline, size: 18),
+borderRadius: BorderRadius.circular(8),
+onTap: () {
+HapticFeedback.lightImpact();
+onMas();
+},
+child: Container(
+padding: const EdgeInsets.all(4),
+decoration: BoxDecoration(
+color: AppTheme.verdeMentaSuave,
+borderRadius: BorderRadius.circular(8),
+),
+child: const Icon(Icons.add,
+size: 16, color: AppTheme.verdeBosque),
 ),
 ),
 ],
@@ -1124,81 +1192,209 @@ child: Icon(Icons.add_circle_outline, size: 18),
 }
 @override
 Widget build(BuildContext context) {
+final totalCotizado = _cotizaciones.fold(
+0, (sum, item) => sum + numVal(item, 'total_con_iva'));
+final aprobadasCount = _cotizaciones
+.where((c) => _decodificarInterno(c)['aprobada'] == true)
+.length;
 return Scaffold(
 appBar: AppBar(
 title: const Text('Cotizador e Ingeniería 3D'),
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
+flexibleSpace: Container(
+decoration: const BoxDecoration(gradient: AppTheme.gradientePrincipal),
+),
 ),
 floatingActionButton: FloatingActionButton.extended(
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-onPressed: () => _abrirFormularioCotizacion(),
-icon: const Icon(Icons.add),
-label: const Text('Nueva Cotización'),
+onPressed: () {
+HapticFeedback.mediumImpact();
+_abrirFormularioCotizacion();
+},
+icon: const Icon(Icons.add_box_rounded),
+label: const Text('Nueva Cotización',
+style: TextStyle(fontWeight: FontWeight.bold)),
 ),
-body: _cargando
+body: Column(
+children: [
+Container(
+width: double.infinity,
+padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+decoration: const BoxDecoration(
+gradient: AppTheme.gradientePrincipal,
+borderRadius: BorderRadius.only(
+bottomLeft: Radius.circular(24),
+bottomRight: Radius.circular(24),
+),
+),
+child: Row(
+children: [
+_kpiCard(
+icono: Icons.description_outlined,
+titulo: 'Cotizaciones',
+valor: '${_cotizaciones.length}',
+),
+const SizedBox(width: 8),
+_kpiCard(
+icono: Icons.verified_outlined,
+titulo: 'Aprobadas',
+valor: '$aprobadasCount',
+),
+const SizedBox(width: 8),
+_kpiCard(
+icono: Icons.payments_outlined,
+titulo: 'Volumen c/IVA',
+valor: '$${(totalCotizado / 1000).toStringAsFixed(1)}k',
+),
+],
+),
+),
+Expanded(
+child: _cargando
 ? const Center(child: CircularProgressIndicator())
 : _cotizaciones.isEmpty
-? const Center(child: Text('No hay cotizaciones registradas.'))
+? Center(
+child: Column(
+mainAxisSize: MainAxisSize.min,
+children: [
+Icon(Icons.architecture,
+size: 64, color: Colors.grey.shade400),
+const SizedBox(height: 8),
+Text(
+'Aún no hay cotizaciones.\nToca "Nueva Cotización" para diseñar en 3D.',
+textAlign: TextAlign.center,
+style: TextStyle(color: Colors.grey.shade600),
+),
+],
+),
+)
 : ListView.builder(
-padding: const EdgeInsets.all(10),
+padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
 itemCount: _cotizaciones.length,
 itemBuilder: (ctx, i) {
 final c = _cotizaciones[i];
 final interno = _decodificarInterno(c);
-final tipoLimpio =
-interno['tipo']?.toString() ?? txt(c, 'tipo_producto');
+final tipoLimpio = interno['tipo']?.toString() ??
+txt(c, 'tipo_producto');
 final aprobada = interno['aprobada'] == true;
-final modCod = interno['modelo_codigo']?.toString() ?? '';
+final modCod =
+interno['modelo_codigo']?.toString() ?? '';
 return Card(
-margin: const EdgeInsets.only(bottom: 10),
+margin: const EdgeInsets.only(bottom: 12),
 child: Padding(
-padding: const EdgeInsets.all(12),
+padding: const EdgeInsets.all(14),
 child: Column(
 crossAxisAlignment: CrossAxisAlignment.start,
 children: [
 Row(
-mainAxisAlignment: MainAxisAlignment.spaceBetween,
+mainAxisAlignment:
+MainAxisAlignment.spaceBetween,
 children: [
-Text(
+Container(
+padding: const EdgeInsets.symmetric(
+horizontal: 10, vertical: 4),
+decoration: BoxDecoration(
+color: AppTheme.verdeMentaSuave,
+borderRadius:
+BorderRadius.circular(20),
+),
+child: Text(
 'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
-color: Color(0xFF1B5E20)),
+fontSize: 12,
+color: AppTheme.verdeBosque,
 ),
-if (aprobada)
-Chip(
-label: Text('Aprobada ($modCod)',
-style: const TextStyle(
-color: Colors.white, fontSize: 11)),
-backgroundColor: const Color(0xFF1B5E20),
-padding: EdgeInsets.zero,
+),
+),
+Container(
+padding: const EdgeInsets.symmetric(
+horizontal: 10, vertical: 4),
+decoration: BoxDecoration(
+color: aprobada
+? AppTheme.verdeBosque
+: AppTheme.maderaCrema,
+borderRadius:
+BorderRadius.circular(20),
+),
+child: Row(
+mainAxisSize: MainAxisSize.min,
+children: [
+Icon(
+aprobada
+? Icons.check_circle
+: Icons.pending_actions,
+size: 14,
+color: aprobada
+? Colors.white
+: AppTheme.maderaAmbar,
+),
+const SizedBox(width: 4),
+Text(
+aprobada
+? 'Aprobada ($modCod)'
+: 'En Revisión',
+style: TextStyle(
+color: aprobada
+? Colors.white
+: AppTheme.maderaAmbar,
+fontWeight: FontWeight.bold,
+fontSize: 11,
+),
 ),
 ],
 ),
+),
+],
+),
+const SizedBox(height: 10),
 Text(
 txt(c, 'cliente_nombre'),
 style: const TextStyle(
-fontSize: 16, fontWeight: FontWeight.bold),
+fontSize: 17,
+fontWeight: FontWeight.bold,
+color: AppTheme.textoOscuro,
 ),
+),
+const SizedBox(height: 2),
 Text(
 '$tipoLimpio: ${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}")',
-),
-const SizedBox(height: 4),
-Text(
-'Unit. s/IVA: $${numVal(c, 'precio_sin_iva').toStringAsFixed(2)} | Total c/IVA: $${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
 style:
-const TextStyle(fontWeight: FontWeight.w600),
+TextStyle(color: Colors.grey.shade700),
 ),
-const Divider(),
+const SizedBox(height: 8),
+Container(
+padding: const EdgeInsets.all(10),
+decoration: BoxDecoration(
+color: AppTheme.fondoCalido,
+borderRadius: BorderRadius.circular(10),
+),
+child: Row(
+mainAxisAlignment:
+MainAxisAlignment.spaceBetween,
+children: [
+Text(
+'Unit. s/IVA: $${numVal(c, 'precio_sin_iva').toStringAsFixed(2)}',
+style: const TextStyle(fontSize: 13),
+),
+Text(
+'Total: $${numVal(c, 'total_con_iva').toStringAsFixed(2)}',
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 15,
+color: AppTheme.verdeBosque,
+),
+),
+],
+),
+),
+const SizedBox(height: 10),
 Wrap(
 spacing: 6,
-runSpacing: 4,
+runSpacing: 6,
 children: [
 OutlinedButton.icon(
 onPressed: () =>
-_abrirFormularioCotizacion(cotExistente: c),
+_abrirFormularioCotizacion(
+cotExistente: c),
 icon: const Icon(Icons.edit, size: 16),
 label: const Text('Editar'),
 ),
@@ -1215,27 +1411,26 @@ icon: const Icon(Icons.share, size: 16),
 label: const Text('Compartir'),
 ),
 OutlinedButton.icon(
-onPressed: () => _duplicarCotizacion(c),
+onPressed: () =>
+_duplicarCotizacion(c),
 icon: const Icon(Icons.copy, size: 16),
 label: const Text('Duplicar'),
 ),
 if (!aprobada)
 ElevatedButton.icon(
 style: ElevatedButton.styleFrom(
-backgroundColor: Colors.orange.shade800,
-foregroundColor: Colors.white,
+backgroundColor:
+AppTheme.maderaAmbar,
 ),
-onPressed: () => _aprobarYCrearModelo(c),
+onPressed: () =>
+_aprobarYCrearModelo(c),
 icon: const Icon(Icons.check_circle,
 size: 16),
-label: const Text('Aprobar Modelo'),
+label: const Text('Aprobar'),
 ),
 ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-),
-onPressed: () => _convertirCotizacionAVenta(c),
+onPressed: () =>
+_convertirCotizacionAVenta(c),
 icon: const Icon(Icons.point_of_sale,
 size: 16),
 label: const Text('Pasar a Venta'),
@@ -1247,6 +1442,47 @@ label: const Text('Pasar a Venta'),
 ),
 );
 },
+),
+),
+],
+),
+);
+}
+Widget _kpiCard({
+required IconData icono,
+required String titulo,
+required String valor,
+}) {
+return Expanded(
+child: Container(
+padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+decoration: BoxDecoration(
+color: Colors.white.withOpacity(0.14),
+borderRadius: BorderRadius.circular(14),
+border: Border.all(color: Colors.white.withOpacity(0.2)),
+),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Icon(icono, color: AppTheme.maderaCrema, size: 18),
+const SizedBox(height: 4),
+Text(
+valor,
+style: const TextStyle(
+color: Colors.white,
+fontSize: 17,
+fontWeight: FontWeight.bold,
+),
+),
+Text(
+titulo,
+style: TextStyle(
+color: Colors.white.withOpacity(0.85),
+fontSize: 11,
+),
+),
+],
+),
 ),
 );
 }
