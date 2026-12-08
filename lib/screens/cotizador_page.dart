@@ -172,7 +172,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
       return null;
     }
   }
-
   Future<void> _exportarPdfCon3D(
     Map<String, dynamic> cot, {
     bool compartirDirecto = false,
@@ -202,14 +201,17 @@ class _CotizadorPageState extends State<CotizadorPage> {
     cotParaPdf['condiciones_pago'] = interno['condiciones_pago'] ?? '';
     cotParaPdf['transporte'] = interno['transporte'] ?? 0;
     cotParaPdf['certificacion'] = interno['certificacion'] ?? 0;
-    cotParaPdf['items'] = interno['items'] ?? [];
-    if (imgBytes != null) {
-      cotParaPdf['imagen_3d_bytes'] = imgBytes;
-    }
 
-    await GeneradorPdf.generarYCompartirCotizacion(
+    final listaItems = (interno['items'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    await GeneradorPdf.imprimirCotizacion(
       cotParaPdf,
-      compartirDirecto: compartirDirecto,
+      listaItems,
+      compartirDirecto,
+      imgBytes,
     );
   }
 
@@ -251,7 +253,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
     if (interno['aprobada'] == true) return;
 
     final tipoLimpio = interno['tipo']?.toString() ?? 'Tarima';
-    final codigoModelo = 'MOD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    final codigoModelo =
+        'MOD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
 
     final nuevoModeloId = await db.insert('modelos', {
       'codigo': codigoModelo,
@@ -294,92 +297,97 @@ class _CotizadorPageState extends State<CotizadorPage> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Cotización aprobada y guardada en catálogo ($codigoModelo)'),
+          content: Text(
+              'Cotización aprobada y guardada en catálogo ($codigoModelo)'),
           backgroundColor: AppTheme.verdeBosque,
         ),
       );
     }
   }
 
-Future _convertirCotizacionAVenta(Map<String, dynamic> cot) async {
-final cantCtrl = TextEditingController(text: '100');
-final ocCtrl = TextEditingController();
-final confirmar = await showDialog(
-context: context,
-builder: (ctx) => AlertDialog(
-title: const Text('Convertir Cotización a Venta'),
-content: Column(
-mainAxisSize: MainAxisSize.min,
-children: [
-Text('Cliente: ${txt(cot, 'cliente_nombre')}'),
-Text('Modelo: ${txt(cot, 'nombre_proyecto')}'),
-const SizedBox(height: 10),
-TextField(
-controller: cantCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Cantidad de piezas a fabricar/vender',
-),
-),
-const SizedBox(height: 8),
-TextField(
-controller: ocCtrl,
-decoration: const InputDecoration(
-labelText: 'Orden de Compra del Cliente (Opcional)',
-),
-),
-],
-),
-actions: [
-TextButton(
-onPressed: () => Navigator.pop(ctx, false),
-child: const Text('Cancelar'),
-),
-ElevatedButton(
-onPressed: () => Navigator.pop(ctx, true),
-child: const Text('Generar Venta'),
-),
-],
-),
-);
-if (confirmar != true) return;
-final piezas = int.tryParse(cantCtrl.text.trim()) ?? 1;
-final db = await DBHelper.database;
-final folioVenta = await DBHelper.generarFolioDiario('ventas');
-final hoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
-final unitSinIva = numVal(cot, 'precio_sin_iva');
-final subTotal = unitSinIva * piezas;
-final iva = subTotal * 0.16;
-final total = subTotal + iva;
-final ventaId = await db.insert('ventas', {
-'folio': folioVenta,
-'fecha': hoy,
-'cliente_nombre': txt(cot, 'cliente_nombre'),
-'orden_compra': ocCtrl.text.trim(),
-'subtotal': subTotal,
-'iva': iva,
-'total': total,
-'estado': 'Pendiente',
-});
-await db.insert('venta_detalles', {
-'venta_id': ventaId,
-'modelo_id': cot['modelo_id'] ?? 0,
-'descripcion': txt(cot, 'nombre_proyecto'),
-'cantidad': piezas,
-'precio_unitario': unitSinIva,
-'subtotal': subTotal,
-});
-await NubeSync.sincronizarAhora();
-if (mounted) {
-ScaffoldMessenger.of(context).showSnackBar(
-SnackBar(
-content: Text('Venta #$folioVenta generada por $piezas piezas.'),
-backgroundColor: AppTheme.verdeBosque,
-),
-);
-}
-}
-    Future<void> _abrirFormularioCotizacion({
+  Future<void> _convertirCotizacionAVenta(Map<String, dynamic> cot) async {
+    final cantCtrl = TextEditingController(text: '100');
+    final ocCtrl = TextEditingController();
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Convertir Cotización a Venta'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Cliente: ${txt(cot, 'cliente_nombre')}'),
+            Text('Modelo: ${txt(cot, 'nombre_proyecto')}'),
+            const SizedBox(height: 10),
+            TextField(
+              controller: cantCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Cantidad de piezas a fabricar/vender',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ocCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Orden de Compra del Cliente (Opcional)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Generar Venta'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmar != true) return;
+    final piezas = int.tryParse(cantCtrl.text.trim()) ?? 1;
+    final db = await DBHelper.database;
+    final folioVenta = await DBHelper.generarFolioDiario('ventas');
+    final hoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final unitSinIva = numVal(cot, 'precio_sin_iva');
+    final subTotal = unitSinIva * piezas;
+    final iva = subTotal * 0.16;
+    final total = subTotal + iva;
+
+    final ventaId = await db.insert('ventas', {
+      'folio': folioVenta,
+      'fecha': hoy,
+      'cliente_nombre': txt(cot, 'cliente_nombre'),
+      'orden_compra': ocCtrl.text.trim(),
+      'subtotal': subTotal,
+      'iva': iva,
+      'total': total,
+      'estado': 'Pendiente',
+    });
+
+    await db.insert('venta_detalles', {
+      'venta_id': ventaId,
+      'modelo_id': cot['modelo_id'] ?? 0,
+      'descripcion': txt(cot, 'nombre_proyecto'),
+      'cantidad': piezas,
+      'precio_unitario': unitSinIva,
+      'subtotal': subTotal,
+    });
+
+    await NubeSync.sincronizarAhora();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Venta #$folioVenta generada por $piezas piezas.'),
+          backgroundColor: AppTheme.verdeBosque,
+        ),
+      );
+    }
+  }
+  Future<void> _abrirFormularioCotizacion({
     Map<String, dynamic>? cotExistente,
   }) async {
     final db = await DBHelper.database;
@@ -535,7 +543,6 @@ backgroundColor: AppTheme.verdeBosque,
               tipoProducto.toLowerCase().contains('caja');
           final esTacon = tipoProducto.toLowerCase().contains('tacón') ||
               tipoProducto.toLowerCase().contains('tacon');
-
           return Padding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(ctx).viewInsets.bottom,
@@ -633,122 +640,122 @@ backgroundColor: AppTheme.verdeBosque,
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(10),
-decoration: BoxDecoration(
-color: AppTheme.verdeMentaSuave.withOpacity(0.45),
-borderRadius: BorderRadius.circular(14),
-border: Border.all(
-color: AppTheme.verdeEsmeralda.withOpacity(0.3),
-),
-),
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-const Row(
-children: [
-Icon(Icons.view_in_ar,
-size: 16, color: AppTheme.verdeBosque),
-SizedBox(width: 6),
-Text(
-'Estructura y Armado 3D:',
-style: TextStyle(
-fontWeight: FontWeight.bold,
-fontSize: 12,
-color: AppTheme.verdeBosque,
-),
-),
-],
-),
-const SizedBox(height: 6),
-Row(
-children: [
-Expanded(
-child: _controlContador(
-titulo: 'Tablas Sup.',
-valor: tablasSup3D,
-onMenos: () => setStateSheet(() =>
-tablasSup3D = (tablasSup3D - 1).clamp(2, 16)),
-onMas: () => setStateSheet(() =>
-tablasSup3D = (tablasSup3D + 1).clamp(2, 16)),
-),
-),
-const SizedBox(width: 6),
-Expanded(
-child: _controlContador(
-titulo: 'Tablas Inf.',
-valor: tablasInf3D,
-onMenos: () => setStateSheet(() =>
-tablasInf3D = (tablasInf3D - 1).clamp(0, 8)),
-onMas: () => setStateSheet(() =>
-tablasInf3D = (tablasInf3D + 1).clamp(0, 8)),
-),
-),
-],
-),
-const SizedBox(height: 6),
-Row(
-children: [
-Expanded(
-child: _controlContador(
-titulo: esTacon
-? 'Tacones Frente'
-: 'Barrotes Frente',
-valor: taconesFrontales3D,
-onMenos: () => setStateSheet(() =>
-taconesFrontales3D =
-(taconesFrontales3D - 1).clamp(2, 6)),
-onMas: () => setStateSheet(() =>
-taconesFrontales3D =
-(taconesFrontales3D + 1).clamp(2, 6)),
-),
-),
-const SizedBox(width: 6),
-if (esTacon)
-Expanded(
-child: _controlContador(
-titulo: 'Filas Atrás',
-valor: filasHaciaAtras3D,
-onMenos: () => setStateSheet(() =>
-filasHaciaAtras3D =
-(filasHaciaAtras3D - 1).clamp(2, 6)),
-onMas: () => setStateSheet(() =>
-filasHaciaAtras3D =
-(filasHaciaAtras3D + 1).clamp(2, 6)),
-),
-)
-else
-const Expanded(child: SizedBox()),
-],
-),
-if (esTacon) ...[
-const SizedBox(height: 6),
-Row(
-children: [
-Expanded(
-child: CheckboxListTile(
-contentPadding: EdgeInsets.zero,
-dense: true,
-activeColor: AppTheme.verdeBosque,
-title: const Text(
-'Entrelazar tacones (amarre)',
-style: TextStyle(fontSize: 12),
-),
-value: entrelazarTacones3D,
-onChanged: (v) {
-HapticFeedback.selectionClick();
-setStateSheet(() =>
-entrelazarTacones3D = v ?? true);
-},
-),
-),
-if (entrelazarTacones3D)
-SizedBox(
-width: 135,
-child: _controlContador(
-titulo: 'Tablas Amarre',
-valor: tablasEnlace3D,
-onMenos: () => setStateSheet(() =>
-tablasEnlace3D =
-(tablasEnlace3D - 1).clamp(2, 6)),
+                    decoration: BoxDecoration(
+                      color: AppTheme.verdeMentaSuave.withOpacity(0.45),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppTheme.verdeEsmeralda.withOpacity(0.3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.view_in_ar,
+                                size: 16, color: AppTheme.verdeBosque),
+                            SizedBox(width: 6),
+                            Text(
+                              'Estructura y Armado 3D:',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: AppTheme.verdeBosque,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _controlContador(
+                                titulo: 'Tablas Sup.',
+                                valor: tablasSup3D,
+                                onMenos: () => setStateSheet(() =>
+                                    tablasSup3D = (tablasSup3D - 1).clamp(2, 16)),
+                                onMas: () => setStateSheet(() =>
+                                    tablasSup3D = (tablasSup3D + 1).clamp(2, 16)),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _controlContador(
+                                titulo: 'Tablas Inf.',
+                                valor: tablasInf3D,
+                                onMenos: () => setStateSheet(() =>
+                                    tablasInf3D = (tablasInf3D - 1).clamp(0, 8)),
+                                onMas: () => setStateSheet(() =>
+                                    tablasInf3D = (tablasInf3D + 1).clamp(0, 8)),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _controlContador(
+                                titulo: esTacon
+                                    ? 'Tacones Frente'
+                                    : 'Barrotes Frente',
+                                valor: taconesFrontales3D,
+                                onMenos: () => setStateSheet(() =>
+                                    taconesFrontales3D =
+                                        (taconesFrontales3D - 1).clamp(2, 6)),
+                                onMas: () => setStateSheet(() =>
+                                    taconesFrontales3D =
+                                        (taconesFrontales3D + 1).clamp(2, 6)),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            if (esTacon)
+                              Expanded(
+                                child: _controlContador(
+                                  titulo: 'Filas Atrás',
+                                  valor: filasHaciaAtras3D,
+                                  onMenos: () => setStateSheet(() =>
+                                      filasHaciaAtras3D =
+                                          (filasHaciaAtras3D - 1).clamp(2, 6)),
+                                  onMas: () => setStateSheet(() =>
+                                      filasHaciaAtras3D =
+                                          (filasHaciaAtras3D + 1).clamp(2, 6)),
+                                ),
+                              )
+                            else
+                              const Expanded(child: SizedBox()),
+                          ],
+                        ),
+                        if (esTacon) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  activeColor: AppTheme.verdeBosque,
+                                  title: const Text(
+                                    'Entrelazar tacones (amarre)',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                  value: entrelazarTacones3D,
+                                  onChanged: (v) {
+                                    HapticFeedback.selectionClick();
+                                    setStateSheet(() =>
+                                        entrelazarTacones3D = v ?? true);
+                                  },
+                                ),
+                              ),
+                              if (entrelazarTacones3D)
+                                SizedBox(
+                                  width: 135,
+                                  child: _controlContador(
+                                    titulo: 'Tablas Amarre',
+                                    valor: tablasEnlace3D,
+                                    onMenos: () => setStateSheet(() =>
+                                        tablasEnlace3D =
+                                            (tablasEnlace3D - 1).clamp(2, 6)),
 onMas: () => setStateSheet(() =>
 tablasEnlace3D =
 (tablasEnlace3D + 1).clamp(2, 6)),
@@ -759,21 +766,24 @@ tablasEnlace3D =
 ],
 ],
 ),
-                    ),
-                                    const SizedBox(height: 8),
-                  Modelador3DTarima(
-                    boundaryKey: boundary3DKey,
-                    tipoProducto: tipoProducto,
-                    largoIn: largo3D > 0 ? largo3D : 48,
-                    anchoIn: ancho3D > 0 ? ancho3D : 40,
-                    altoIn: alto3D,
-                    tablasSup: tablasSup3D,
-                    tablasInf: tablasInf3D,
-                    taconesFrontales: taconesFrontales3D,
-                    filasHaciaAtras: filasHaciaAtras3D,
-                    tablasEnlace: tablasEnlace3D,
-                    entrelazarTacones: entrelazarTacones3D,
-                  ),
+),
+const SizedBox(height: 8),
+Modelador3DTarima(
+boundaryKey: boundary3DKey,
+tipoProducto: tipoProducto,
+largoIn: largo3D > 0 ? largo3D : 48,
+anchoIn: ancho3D > 0 ? ancho3D : 40,
+altoIn: alto3D,
+tablasSup: tablasSup3D,
+tablasInf: tablasInf3D,
+taconesFrontales: taconesFrontales3D,
+filasHaciaAtras: filasHaciaAtras3D,
+tablasEnlace: tablasEnlace3D,
+entrelazarTacones: entrelazarTacones3D,
+),
+
+### Bloque 5 de 5 (Líneas 761 - fin)
+```dart
                   const SizedBox(height: 10),
                   TextField(
                     controller: clienteCtrl,
@@ -981,20 +991,20 @@ tablasEnlace3D =
                             ),
                             onChanged: (_) {
                               precioManualActivo = true;
-setStateSheet(() {});
-},
-),
-),
-const SizedBox(width: 12),
-Column(
-crossAxisAlignment: CrossAxisAlignment.end,
-children: [
-Text(
-'Costo Base: $${costoBaseTotal.toStringAsFixed(2)}',
-style: const TextStyle(fontSize: 12),
-),
-Text(
-'IVA 16%: $${ivaFinal.toStringAsFixed(2)}',
+                              setStateSheet(() {});
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              'Costo Base: \$${costoBaseTotal.toStringAsFixed(2)}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              'IVA 16%: \$${ivaFinal.toStringAsFixed(2)}',
 style: const TextStyle(fontSize: 12),
 ),
 Text(
@@ -1192,7 +1202,7 @@ size: 16, color: AppTheme.verdeBosque),
 }
 @override
 Widget build(BuildContext context) {
-final totalCotizado = _cotizaciones.fold<double>(
+final totalCotizado = _cotizaciones.fold(
 0.0, (sum, item) => sum + numVal(item, 'total_con_iva'));
 final aprobadasCount = _cotizaciones
 .where((c) => _decodificarInterno(c)['aprobada'] == true)
@@ -1297,7 +1307,7 @@ borderRadius:
 BorderRadius.circular(20),
 ),
 child: Text(
-'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
+'Folio #txt(c, 'folio') • {txt(c, 'fecha')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 12,
@@ -1356,7 +1366,7 @@ color: AppTheme.textoOscuro,
 ),
 const SizedBox(height: 2),
 Text(
-'$tipoLimpio: ${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}")',
+'tipoLimpio: {txt(c, 'nombre_proyecto')} (\({numVal(c, 'largo_in')}" x \){numVal(c, 'ancho_in')}")',
 style:
 TextStyle(color: Colors.grey.shade700),
 ),
