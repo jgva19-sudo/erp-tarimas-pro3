@@ -1,7 +1,8 @@
-import 'theme/app_theme.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'theme/app_theme.dart';
 import 'screens/cotizador_page.dart';
 import 'screens/inventarios_page.dart';
 import 'screens/modelos_page.dart';
@@ -17,7 +18,6 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   }
   runApp(const ErpTarimasApp());
-  // Inicia la sincronización en la nube en segundo plano sin trabar el arranque
   NubeSync.iniciar();
 }
 
@@ -29,17 +29,7 @@ class ErpTarimasApp extends StatelessWidget {
     return MaterialApp(
       title: 'ERP Tarimas Pro',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1B5E20),
-          primary: const Color(0xFF1B5E20),
-        ),
-        useMaterial3: true,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1B5E20),
-          foregroundColor: Colors.white,
-        ),
-      ),
+      theme: AppTheme.lightTheme,
       home: const MenuPrincipal(),
     );
   }
@@ -67,26 +57,51 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _pantallas[_indice],
+      body: IndexedStack(
+        index: _indice,
+        children: _pantallas,
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _indice,
+        backgroundColor: Colors.white,
+        indicatorColor: AppTheme.verdeMentaSuave,
+        elevation: 8,
         onDestinationSelected: (i) {
-          NubeSync.sincronizarAhora();
+          HapticFeedback.selectionClick();
           setState(() => _indice = i);
+          NubeSync.sincronizarAhora();
         },
         destinations: const [
           NavigationDestination(
-              icon: Icon(Icons.request_quote), label: 'Cotizar'),
+            icon: Icon(Icons.request_quote_outlined),
+            selectedIcon: Icon(Icons.request_quote, color: AppTheme.verdeBosque),
+            label: 'Cotizar',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.inventory_2), label: 'Almacén'),
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2, color: AppTheme.verdeBosque),
+            label: 'Almacén',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.carpenter), label: 'Modelos'),
+            icon: Icon(Icons.carpenter_outlined),
+            selectedIcon: Icon(Icons.carpenter, color: AppTheme.verdeBosque),
+            label: 'Modelos',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.shopping_cart), label: 'Compras'),
+            icon: Icon(Icons.shopping_cart_outlined),
+            selectedIcon: Icon(Icons.shopping_cart, color: AppTheme.verdeBosque),
+            label: 'Compras',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.local_shipping), label: 'Embalaje'),
+            icon: Icon(Icons.local_shipping_outlined),
+            selectedIcon: Icon(Icons.local_shipping, color: AppTheme.verdeBosque),
+            label: 'Embalaje',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.point_of_sale), label: 'Ventas'),
+            icon: Icon(Icons.point_of_sale_outlined),
+            selectedIcon: Icon(Icons.point_of_sale, color: AppTheme.verdeBosque),
+            label: 'Ventas',
+          ),
         ],
       ),
     );
