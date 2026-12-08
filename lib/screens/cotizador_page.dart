@@ -1458,7 +1458,7 @@ borderRadius:
 BorderRadius.circular(20),
 ),
 child: Text(
-'Folio #txt(c, 'folio') • {txt(c, 'fecha')}',
+'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 12,
@@ -1517,7 +1517,7 @@ color: AppTheme.textoOscuro,
 ),
 const SizedBox(height: 2),
 Text(
-'tipoLimpio: {txt(c, 'nombre_proyecto')} (\({numVal(c, 'largo_in')}" x \){numVal(c, 'ancho_in')}")',
+'$tipoLimpio: ${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}")',
 style:
 TextStyle(color: Colors.grey.shade700),
 ),
