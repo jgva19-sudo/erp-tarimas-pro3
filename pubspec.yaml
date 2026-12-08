@@ -1,7 +1,7 @@
 name: erp_tarimas_pro
-description: Sistema ERP de Fabricacion y Venta de Tarimas de Madera
+description: Sistema ERP y Cotizador 3D para fabricacion de tarimas, huacales y embalaje industrial.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -9,24 +9,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  sqflite: any
-  sqflite_common_ffi: any
-  path: any
-  intl: any
-  pdf: any
-  printing: any
-  share_plus: any
-  path_provider: any
-  url_launcher: any
-  file_picker: ^9.0.2
-  supabase_flutter: any
-  image_picker: any
-  google_mlkit_text_recognition: any
+  cupertino_icons: ^1.0.8
+  sqflite: ^2.3.3+1
+  sqflite_common_ffi: ^2.3.3
+  path: ^1.9.0
+  intl: ^0.19.0
+  pdf: ^3.11.1
+  printing: ^5.13.2
+  share_plus: ^10.1.2
+  http: ^1.2.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: any
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
