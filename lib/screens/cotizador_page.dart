@@ -781,8 +781,6 @@ filasHaciaAtras: filasHaciaAtras3D,
 tablasEnlace: tablasEnlace3D,
 entrelazarTacones: entrelazarTacones3D,
 ),
-
-### Bloque 5 de 5 (Líneas 761 - fin)
                   const SizedBox(height: 10),
                   TextField(
                     controller: clienteCtrl,
