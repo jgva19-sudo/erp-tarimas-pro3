@@ -1192,8 +1192,8 @@ size: 16, color: AppTheme.verdeBosque),
 }
 @override
 Widget build(BuildContext context) {
-final totalCotizado = _cotizaciones.fold(
-0, (sum, item) => sum + numVal(item, 'total_con_iva'));
+final totalCotizado = _cotizaciones.fold<double>(
+0.0, (sum, item) => sum + numVal(item, 'total_con_iva'));
 final aprobadasCount = _cotizaciones
 .where((c) => _decodificarInterno(c)['aprobada'] == true)
 .length;
