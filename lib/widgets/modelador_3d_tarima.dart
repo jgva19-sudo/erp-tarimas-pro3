@@ -11,8 +11,10 @@ class Modelador3DTarima extends StatefulWidget {
   final int tablasInf;
   final int taconesFrontales;
   final int filasHaciaAtras;
-  final int tablasEnlace;
-  final bool entrelazarTacones;
+  final int tablasEnlaceSup;
+  final int tablasEnlaceInf;
+  final bool entrelazarSup;
+  final bool entrelazarInf;
 
   const Modelador3DTarima({
     super.key,
@@ -25,8 +27,10 @@ class Modelador3DTarima extends StatefulWidget {
     this.tablasInf = 3,
     this.taconesFrontales = 3,
     this.filasHaciaAtras = 3,
-    this.tablasEnlace = 3,
-    this.entrelazarTacones = true,
+    this.tablasEnlaceSup = 3,
+    this.tablasEnlaceInf = 2,
+    this.entrelazarSup = true,
+    this.entrelazarInf = true,
   });
 
   @override
@@ -75,8 +79,10 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                     tablasInf: widget.tablasInf,
                     taconesFrontales: widget.taconesFrontales,
                     filasHaciaAtras: widget.filasHaciaAtras,
-                    tablasEnlace: widget.tablasEnlace,
-                    entrelazarTacones: widget.entrelazarTacones,
+                    tablasEnlaceSup: widget.tablasEnlaceSup,
+                    tablasEnlaceInf: widget.tablasEnlaceInf,
+                    entrelazarSup: widget.entrelazarSup,
+                    entrelazarInf: widget.entrelazarInf,
                     rotY: _rotY,
                     rotX: _rotX,
                   ),
@@ -141,8 +147,10 @@ class Tarima3DPainter extends CustomPainter {
   final int tablasInf;
   final int taconesFrontales;
   final int filasHaciaAtras;
-  final int tablasEnlace;
-  final bool entrelazarTacones;
+  final int tablasEnlaceSup;
+  final int tablasEnlaceInf;
+  final bool entrelazarSup;
+  final bool entrelazarInf;
   final double rotY;
   final double rotX;
 
@@ -155,14 +163,17 @@ class Tarima3DPainter extends CustomPainter {
     required this.tablasInf,
     required this.taconesFrontales,
     required this.filasHaciaAtras,
-    required this.tablasEnlace,
-    required this.entrelazarTacones,
+    required this.tablasEnlaceSup,
+    required this.tablasEnlaceInf,
+    required this.entrelazarSup,
+    required this.entrelazarInf,
     required this.rotY,
     required this.rotX,
   });
   @override
   void paint(Canvas canvas, Size size) {
-    final maxDim = math.max(largoIn, math.max(anchoIn, altoIn > 0 ? altoIn : 10));
+    final maxDim =
+        math.max(largoIn, math.max(anchoIn, altoIn > 0 ? altoIn : 10));
     final escala = (math.min(size.width, size.height) * 0.56) / maxDim;
 
     final W = anchoIn * escala;
@@ -178,8 +189,10 @@ class Tarima3DPainter extends CustomPainter {
 
     if (esHuacal) {
       final H = (altoIn > 0 ? altoIn : 30.0) * escala;
-      piezas.add(_Caja3D(-W / 2, 0, -L / 2, W, tTabla, L, const Color(0xFFD4A373)));
-      piezas.add(_Caja3D(-W / 2, H - tTabla, -L / 2, W, tTabla, L, const Color(0xFFE6CCB2)));
+      piezas.add(
+          _Caja3D(-W / 2, 0, -L / 2, W, tTabla, L, const Color(0xFFD4A373)));
+      piezas.add(_Caja3D(
+          -W / 2, H - tTabla, -L / 2, W, tTabla, L, const Color(0xFFE6CCB2)));
       final postes = [
         [-W / 2, -L / 2],
         [W / 2 - tTabla * 2, -L / 2],
@@ -187,31 +200,53 @@ class Tarima3DPainter extends CustomPainter {
         [W / 2 - tTabla * 2, L / 2 - tTabla * 2],
       ];
       for (final p in postes) {
-        piezas.add(_Caja3D(p[0], tTabla, p[1], tTabla * 2, H - tTabla * 2, tTabla * 2, const Color(0xFFB08968)));
+        piezas.add(_Caja3D(p[0], tTabla, p[1], tTabla * 2, H - tTabla * 2,
+            tTabla * 2, const Color(0xFFB08968)));
       }
-      final niveles = 4;
+      const niveles = 4;
       for (int i = 1; i < niveles; i++) {
         final yNiv = (H / niveles) * i;
-        piezas.add(_Caja3D(-W / 2, yNiv, -L / 2, W, tTabla, tTabla, const Color(0xFFEDE0D4)));
-        piezas.add(_Caja3D(-W / 2, yNiv, L / 2 - tTabla, W, tTabla, tTabla, const Color(0xFFEDE0D4)));
-        piezas.add(_Caja3D(-W / 2, yNiv, -L / 2, tTabla, tTabla, L, const Color(0xFFDDB892)));
-        piezas.add(_Caja3D(W / 2 - tTabla, yNiv, -L / 2, tTabla, tTabla, L, const Color(0xFFDDB892)));
+        piezas.add(_Caja3D(
+            -W / 2, yNiv, -L / 2, W, tTabla, tTabla, const Color(0xFFEDE0D4)));
+        piezas.add(_Caja3D(-W / 2, yNiv, L / 2 - tTabla, W, tTabla, tTabla,
+            const Color(0xFFEDE0D4)));
+        piezas.add(_Caja3D(
+            -W / 2, yNiv, -L / 2, tTabla, tTabla, L, const Color(0xFFDDB892)));
+        piezas.add(_Caja3D(W / 2 - tTabla, yNiv, -L / 2, tTabla, tTabla, L,
+            const Color(0xFFDDB892)));
       }
     } else {
       double yActual = 0.0;
 
-      // 1. Tablas Inferiores (cama inferior)
+      // 1. Tablas Inferiores (cama inferior transversal)
       if (tablasInf > 0) {
-        final anchoTablaInf = (L / (tablasInf * 1.45)).clamp(tTabla * 1.5, L / tablasInf);
-        final pasoInf = tablasInf > 1 ? (L - anchoTablaInf) / (tablasInf - 1) : 0.0;
+        final anchoTablaInf =
+            (L / (tablasInf * 1.45)).clamp(tTabla * 1.5, L / tablasInf);
+        final pasoInf =
+            tablasInf > 1 ? (L - anchoTablaInf) / (tablasInf - 1) : 0.0;
         for (int i = 0; i < tablasInf; i++) {
-          final zPos = tablasInf == 1 ? -anchoTablaInf / 2 : -L / 2 + i * pasoInf;
-          piezas.add(_Caja3D(-W / 2, yActual, zPos, W, tTabla, anchoTablaInf, const Color(0xFFC89B6E)));
+          final zPos =
+              tablasInf == 1 ? -anchoTablaInf / 2 : -L / 2 + i * pasoInf;
+          piezas.add(_Caja3D(-W / 2, yActual, zPos, W, tTabla, anchoTablaInf,
+              const Color(0xFFC89B6E)));
         }
         yActual += tTabla;
       }
 
-      // 2. Tacones o Barrotes
+      // 2. Entrelazado Inferior (con 2 tablas = laterales izquierdo y derecho debajo de tacones)
+      if (esTacon && entrelazarInf) {
+        final nEnlaceInf = tablasEnlaceInf.clamp(2, 6);
+        final wEnlaceInf = 3.8 * escala;
+        final pasoEnlaceInf = (W - wEnlaceInf) / (nEnlaceInf - 1);
+        for (int e = 0; e < nEnlaceInf; e++) {
+          final xPos = -W / 2 + e * pasoEnlaceInf;
+          piezas.add(_Caja3D(xPos, yActual, -L / 2, wEnlaceInf, tTabla, L,
+              const Color(0xFFB5835A)));
+        }
+        yActual += tTabla;
+      }
+
+      // 3. Tacones o Barrotes
       final cols = taconesFrontales.clamp(2, 6);
       final filas = esTacon ? filasHaciaAtras.clamp(2, 6) : 1;
       final wSoporte = (esTacon ? 4.0 : 1.75) * escala;
@@ -224,36 +259,40 @@ class Tarima3DPainter extends CustomPainter {
           final xPos = -W / 2 + c * pasoX;
           for (int f = 0; f < filas; f++) {
             final zPos = -L / 2 + f * pasoZ;
-            piezas.add(_Caja3D(xPos, yActual, zPos, wSoporte, hTacon, dTacon, const Color(0xFFA47148)));
+            piezas.add(_Caja3D(xPos, yActual, zPos, wSoporte, hTacon, dTacon,
+                const Color(0xFFA47148)));
           }
         }
       } else {
         for (int c = 0; c < cols; c++) {
           final xPos = -W / 2 + c * pasoX;
-          piezas.add(_Caja3D(xPos, yActual, -L / 2, wSoporte, hTacon, L, const Color(0xFFA47148)));
+          piezas.add(_Caja3D(xPos, yActual, -L / 2, wSoporte, hTacon, L,
+              const Color(0xFFA47148)));
         }
       }
       yActual += hTacon;
 
-      // 3. Tablas de Enlace / Amarre (para entrelazar tacones)
-      if (esTacon && entrelazarTacones) {
-        final nEnlace = tablasEnlace.clamp(2, 6);
-        final wEnlace = 3.5 * escala;
-        final pasoEnlace = nEnlace > 1 ? (W - wEnlace) / (nEnlace - 1) : 0.0;
-        for (int e = 0; e < nEnlace; e++) {
-          final xPos = -W / 2 + e * pasoEnlace;
-          piezas.add(_Caja3D(xPos, yActual, -L / 2, wEnlace, tTabla, L, const Color(0xFFD4A373)));
+      // 4. Entrelazado Superior (largueros de enlace encima de tacones)
+      if (esTacon && entrelazarSup) {
+        final nEnlaceSup = tablasEnlaceSup.clamp(2, 6);
+        final wEnlaceSup = 3.8 * escala;
+        final pasoEnlaceSup = (W - wEnlaceSup) / (nEnlaceSup - 1);
+        for (int e = 0; e < nEnlaceSup; e++) {
+          final xPos = -W / 2 + e * pasoEnlaceSup;
+          piezas.add(_Caja3D(xPos, yActual, -L / 2, wEnlaceSup, tTabla, L,
+              const Color(0xFFD4A373)));
         }
         yActual += tTabla;
       }
 
-      // 4. Tablas Superiores (cama superior cruzada)
+      // 5. Tablas Superiores (cama superior cruzada)
       final nSup = tablasSup.clamp(2, 16);
       final anchoTablaSup = (L / (nSup * 1.32)).clamp(tTabla * 1.2, L / nSup);
       final pasoSup = nSup > 1 ? (L - anchoTablaSup) / (nSup - 1) : 0.0;
       for (int i = 0; i < nSup; i++) {
         final zPos = -L / 2 + i * pasoSup;
-        piezas.add(_Caja3D(-W / 2, yActual, zPos, W, tTabla, anchoTablaSup, const Color(0xFFE6CCB2)));
+        piezas.add(_Caja3D(-W / 2, yActual, zPos, W, tTabla, anchoTablaSup,
+            const Color(0xFFE6CCB2)));
       }
     }
 
