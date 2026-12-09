@@ -27,7 +27,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Asegurar estructura base de Android sin tocar lib
+      - name: Asegurar estructura base de Android y reglas ProGuard MLKit
         run: |
           if [ -f android/app/src/main/AndroidManifest.xml ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
@@ -35,6 +35,20 @@ jobs:
           flutter create --platforms=android .
           if [ -f /tmp/AndroidManifest.xml ]; then
             cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
+
+          cat << 'EOF' > android/app/proguard-rules.pro
+          -dontwarn com.google.mlkit.vision.text.chinese.**
+          -dontwarn com.google.mlkit.vision.text.devanagari.**
+          -dontwarn com.google.mlkit.vision.text.japanese.**
+          -dontwarn com.google.mlkit.vision.text.korean.**
+          EOF
+
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/isMinifyEnabled = true/isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")/g' android/app/build.gradle.kts
+            if ! grep -q "proguard-rules.pro" android/app/build.gradle.kts; then
+              sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug")\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")/g' android/app/build.gradle.kts
+            fi
           fi
 
       - name: Configurar firma fija para permitir actualizaciones directas
