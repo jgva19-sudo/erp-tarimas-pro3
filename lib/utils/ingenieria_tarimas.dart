@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 class IngenieriaTarimas {
   static const Map<String, Map<String, double>> unidadesTransporte = {
     'Camioneta 3.5 Ton (14 ft)': {
@@ -46,7 +48,6 @@ class IngenieriaTarimas {
     final a = anchoPiezaIn > 0 ? anchoPiezaIn : 40.0;
     final h = altoPiezaIn > 0 ? altoPiezaIn : 5.5;
 
-    // Acomodo normal vs rotado 90 grados en planta
     final capNormal = (uLargo / l).floor() * (uAncho / a).floor();
     final capRotado = (uLargo / a).floor() * (uAncho / l).floor();
     final piezasPorCama = capNormal > capRotado ? capNormal : capRotado;
@@ -68,8 +69,8 @@ class IngenieriaTarimas {
   static Map<String, dynamic> optimizarCorte({
     required double largoTablaMadreIn,
     required double largoCortePrincipalIn,
-    double largoCorteSecundarioIn = 4.0, // Ej. tacón de 4"
-    double anchoSierraIn = 0.125, // 1/8" por disco de sierra
+    double largoCorteSecundarioIn = 4.0,
+    double anchoSierraIn = 0.125,
   }) {
     if (largoTablaMadreIn <= 0 || largoCortePrincipalIn <= 0) {
       return {
@@ -109,6 +110,111 @@ class IngenieriaTarimas {
       'piezas_secundarias': pzasSecundarias,
       'desperdicio_final_in': sobranteFinal,
       'aprovechamiento_pct': pct,
+    };
+  }
+  /// Cálculo estructural de resistencia de carga (kg) y peso propio estimado (kg)
+  /// Basado en criterios NDS / ISO 8611 para madera de pino industrial
+  static Map<String, dynamic> calcularResistenciaYPeso({
+    required String tipoProducto,
+    required double largoIn,
+    required double anchoIn,
+    required double altoIn,
+    required int tablasSup,
+    required int tablasInf,
+    required int taconesFrontales,
+    required int filasHaciaAtras,
+    required bool entrelazarSup,
+    required bool entrelazarInf,
+    required bool conDiagonales,
+    double piesTablaresCotizados = 0.0,
+    double grosorPromedioIn = 0.75,
+    double anchoTablaPromedioIn = 3.5,
+  }) {
+    final l = largoIn > 0 ? largoIn : 48.0;
+    final w = anchoIn > 0 ? anchoIn : 40.0;
+    final h = altoIn > 0 ? altoIn : 30.0;
+    final tipoLow = tipoProducto.toLowerCase();
+    final esHuacal = tipoLow.contains('huacal') || tipoLow.contains('caja');
+    final esTacon = tipoLow.contains('tacón') || tipoLow.contains('tacon');
+
+    // 1. Estimación de Pies Tablares si aún no se han agregado cortes manuales
+    double ptTotal = piesTablaresCotizados;
+    if (ptTotal <= 0) {
+      final t = grosorPromedioIn > 0 ? grosorPromedioIn : 0.75;
+      final a = anchoTablaPromedioIn > 0 ? anchoTablaPromedioIn : 3.5;
+      final ptSup = tablasSup * ((t * a * w) / 144.0);
+      final ptInf = tablasInf * ((t * a * w) / 144.0);
+      final ptSoportes = esTacon
+          ? (taconesFrontales * filasHaciaAtras * ((3.5 * 4.0 * 4.0) / 144.0))
+          : (taconesFrontales * ((1.75 * 3.5 * l) / 144.0));
+      final ptEnlace =
+          (entrelazarSup ? 3 : 0 + (entrelazarInf ? 2 : 0)) * ((t * a * l) / 144.0);
+      ptTotal = ptSup + ptInf + ptSoportes + ptEnlace;
+
+      if (esHuacal) {
+        final perimetro = 2 * (l + w);
+        final ptPostes = 4 * ((1.75 * 3.5 * h) / 144.0);
+        final ptCinturones = 3 * ((t * a * perimetro) / 144.0);
+        final ptForro = (tipoLow.contains('caja') ? 0.95 : 0.55) *
+            ((t * perimetro * h) / 144.0);
+        final ptTapa = (t * w * l) / 144.0;
+        final ptDiag = conDiagonales ? (4 * ((t * a * math.sqrt(l * l + h * h)) / 144.0)) : 0.0;
+        ptTotal += ptPostes + ptCinturones + ptForro + ptTapa + ptDiag;
+      }
+    }
+
+    // Densidad promedio pino industrial México (~1.22 kg/PT) + ~3.5% herrajes/clavos
+    final pesoMaderaKg = ptTotal * 1.22;
+    final pesoTotalKg = (pesoMaderaKg * 1.035).clamp(4.0, 850.0);
+
+    // 2. Cálculo de resistencia por flexión de cama superior y apoyos
+    final nApoyos = taconesFrontales.clamp(2, 6);
+    final claroLibreIn = w / (nApoyos - 1);
+    final tEff = grosorPromedioIn.clamp(0.5, 2.0);
+    final aEff = anchoTablaPromedioIn.clamp(2.5, 6.0);
+
+    // Módulo de sección S = (b * h^2) / 6 por tabla, multiplicado por # tablas superiores
+    final moduloSeccionTotal = tablasSup.clamp(2, 16) * ((aEff * tEff * tEff) / 6.0);
+    // Esfuerzo admisible pino grado tarima Fb ≈ 1150 psi con factor de seguridad
+    double cargaDinamicaKg = ((moduloSeccionTotal * 1150.0 * 4.0) / claroLibreIn) * 0.4536;
+
+    // Factores de refuerzo estructural
+    if (esTacon) {
+      final factorMatriz = (filasHaciaAtras / 3.0).clamp(0.75, 1.45);
+      cargaDinamicaKg *= factorMatriz;
+      if (entrelazarSup) cargaDinamicaKg *= 1.18;
+      if (entrelazarInf) cargaDinamicaKg *= 1.12;
+    } else {
+      // Barrote corrido
+      cargaDinamicaKg *= 1.15;
+    }
+
+    cargaDinamicaKg = cargaDinamicaKg.clamp(250.0, 3500.0);
+
+    // Carga estática (en piso firme) y Rack (sin apoyo central)
+    final factorBaseInf = tablasInf >= 3 ? 2.8 : (tablasInf > 0 ? 2.4 : 2.0);
+    final cargaEstaticaKg = (cargaDinamicaKg * factorBaseInf).clamp(600.0, 9500.0);
+    final cargaRackKg = (cargaDinamicaKg * (esTacon && !entrelazarInf ? 0.55 : 0.68))
+        .clamp(180.0, 2200.0);
+
+    // 3. Capacidad de apilamiento superior (exclusivo Huacal / Caja)
+    double cargaApilamientoKg = 0.0;
+    if (esHuacal) {
+      // 4 postes esquineros + refuerzo por diagonales a 45°
+      final factorEsbeltez = (48.0 / h.clamp(18.0, 96.0)).clamp(0.45, 1.35);
+      cargaApilamientoKg = 950.0 * factorEsbeltez * (conDiagonales ? 1.40 : 1.0);
+      if (l >= 60) cargaApilamientoKg *= 1.25; // Incluye postes intermedios
+      cargaApilamientoKg = cargaApilamientoKg.clamp(300.0, 4000.0);
+    }
+
+    return {
+      'pt_estimados': ptTotal,
+      'peso_kg': pesoTotalKg,
+      'carga_dinamica_kg': cargaDinamicaKg,
+      'carga_estatica_kg': cargaEstaticaKg,
+      'carga_rack_kg': cargaRackKg,
+      'carga_apilamiento_kg': cargaApilamientoKg,
+      'es_huacal': esHuacal,
     };
   }
 }
