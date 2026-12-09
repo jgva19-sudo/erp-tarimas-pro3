@@ -63,24 +63,44 @@ class GeneradorPdf {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(empresa.toUpperCase(),
-                    style: pw.TextStyle(color: PdfColors.white, fontSize: 15, fontWeight: pw.FontWeight.bold)),
+                    style: pw.TextStyle(
+                        color: PdfColors.white,
+                        fontSize: 15,
+                        fontWeight: pw.FontWeight.bold)),
                 pw.Text(subtituloEmpresa,
-                    style: pw.TextStyle(color: PdfColor.fromHex('#C8E6C9'), fontSize: 9.5)),
+                    style: pw.TextStyle(
+                        color: PdfColor.fromHex('#C8E6C9'), fontSize: 9.5)),
                 pw.Text('RFC: $rfc',
-                    style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold)),
-                pw.Text(direccion, style: const pw.TextStyle(color: PdfColors.white, fontSize: 8.5)),
+                    style: pw.TextStyle(
+                        color: PdfColors.white,
+                        fontSize: 9,
+                        fontWeight: pw.FontWeight.bold)),
+                pw.Text(direccion,
+                    style:
+                        const pw.TextStyle(color: PdfColors.white, fontSize: 8.5)),
               ],
             ),
           ),
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: pw.BoxDecoration(color: PdfColors.white, borderRadius: pw.BorderRadius.circular(6)),
+            decoration: pw.BoxDecoration(
+                color: PdfColors.white, borderRadius: pw.BorderRadius.circular(6)),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text(etiquetaDoc, style: pw.TextStyle(color: colorPrimario, fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                pw.Text(tituloFolio, style: pw.TextStyle(color: PdfColors.black, fontSize: 13, fontWeight: pw.FontWeight.bold)),
-                pw.Text('Fecha: $fecha', style: pw.TextStyle(color: PdfColor.fromHex('#424242'), fontSize: 9)),
+                pw.Text(etiquetaDoc,
+                    style: pw.TextStyle(
+                        color: colorPrimario,
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold)),
+                pw.Text(tituloFolio,
+                    style: pw.TextStyle(
+                        color: PdfColors.black,
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold)),
+                pw.Text('Fecha: $fecha',
+                    style: pw.TextStyle(
+                        color: PdfColor.fromHex('#424242'), fontSize: 9)),
               ],
             ),
           ),
@@ -95,9 +115,11 @@ class GeneradorPdf {
     Uint8List? imagen3d,
   ]) async {
     final cfg = await DBHelper.obtenerConfig();
-    final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final empresa = txt(cfg, 'nombre_negocio',
+        def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
-    final direccion = txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+    final direccion = txt(cfg, 'direccion',
+        def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
     final pdf = pw.Document();
     final colorPrimario = PdfColor.fromHex('#1B5E20');
     final colorBorde = PdfColor.fromHex('#C8E6C9');
@@ -105,7 +127,8 @@ class GeneradorPdf {
     final iva = numVal(cot, 'iva');
     final totalConIva = numVal(cot, 'total_con_iva');
     final dirigidoA = txt(cot, 'dirigido_a');
-    final condicionesPago = txt(cot, 'condiciones_pago', def: '50% anticipo al confirmar pedido y 50% contra entrega.');
+    final condicionesPago = txt(cot, 'condiciones_pago',
+        def: '50% anticipo al confirmar pedido y 50% contra entrega.');
 
     pdf.addPage(
       pw.MultiPage(
@@ -113,64 +136,122 @@ class GeneradorPdf {
         margin: const pw.EdgeInsets.all(28),
         build: (context) => [
           _encabezadoEjecutivo(
-            empresa: empresa, rfc: rfcEmpresa, direccion: direccion,
-            subtituloEmpresa: 'Fabricación de Tarimas, Huacales y Embalaje Industrial',
-            etiquetaDoc: 'PROPUESTA COMERCIAL', tituloFolio: 'COTIZACIÓN #${txt(cot, 'folio')}',
-            fecha: txt(cot, 'fecha'), colorPrimario: colorPrimario,
+            empresa: empresa,
+            rfc: rfcEmpresa,
+            direccion: direccion,
+            subtituloEmpresa:
+                'Fabricación de Tarimas, Huacales y Embalaje Industrial',
+            etiquetaDoc: 'PROPUESTA COMERCIAL',
+            tituloFolio: 'COTIZACIÓN #${txt(cot, 'folio')}',
+            fecha: txt(cot, 'fecha'),
+            colorPrimario: colorPrimario,
           ),
           pw.SizedBox(height: 14),
-          pw.Text('CLIENTE: ${txt(cot, 'cliente_nombre').toUpperCase()}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-          if (dirigidoA.isNotEmpty) pw.Text('DIRIGIDO A: $dirigidoA', style: pw.TextStyle(fontSize: 10, color: colorPrimario, fontWeight: pw.FontWeight.bold)),
+          pw.Text('CLIENTE: ${txt(cot, 'cliente_nombre').toUpperCase()}',
+              style:
+                  pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          if (dirigidoA.isNotEmpty)
+            pw.Text('DIRIGIDO A: $dirigidoA',
+                style: pw.TextStyle(
+                    fontSize: 10,
+                    color: colorPrimario,
+                    fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['MODELO', 'TIPO', 'MEDIDAS', 'P. UNIT.', 'IVA', 'TOTAL C/IVA'],
-            data: [[
-              txt(cot, 'nombre_proyecto'), txt(cot, 'tipo_producto'),
-              '${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}"',
-              '\$${precioSinIva.toStringAsFixed(2)}', '\$${iva.toStringAsFixed(2)}', '\$${totalConIva.toStringAsFixed(2)}',
-            ]],
-            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headers: [
+              'MODELO',
+              'TIPO',
+              'MEDIDAS',
+              'P. UNIT.',
+              'IVA',
+              'TOTAL C/IVA'
+            ],
+            data: [
+              [
+                txt(cot, 'nombre_proyecto'),
+                txt(cot, 'tipo_producto'),
+                '${numVal(cot, 'largo_in')}" x ${numVal(cot, 'ancho_in')}"',
+                '\$${precioSinIva.toStringAsFixed(2)}',
+                '\$${iva.toStringAsFixed(2)}',
+                '\$${totalConIva.toStringAsFixed(2)}',
+              ]
+            ],
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
+          if (imagen3d != null) ...[
+            pw.SizedBox(height: 12),
+            pw.Center(
+              child: pw.Container(
+                padding: const pw.EdgeInsets.all(6),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: colorBorde),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Image(
+                  pw.MemoryImage(imagen3d),
+                  width: 300,
+                  height: 200,
+                  fit: pw.BoxFit.contain,
+                ),
+              ),
+            ),
+          ],
           pw.SizedBox(height: 14),
-          pw.Text('CONDICIONES DE PAGO: $condicionesPago', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
-          pw.Text('Vigencia de cotización: 15 días naturales.', style: const pw.TextStyle(fontSize: 9)),
+          pw.Text('CONDICIONES DE PAGO: $condicionesPago',
+              style:
+                  pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
+          pw.Text('Vigencia de cotización: 15 días naturales.',
+              style: const pw.TextStyle(fontSize: 9)),
           pw.SizedBox(height: 28),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
             children: [
-              pw.Text('Atentamente: $empresa', style: const pw.TextStyle(fontSize: 9)),
-              pw.Text('Acepta: ${dirigidoA.isNotEmpty ? dirigidoA : txt(cot, 'cliente_nombre')}', style: const pw.TextStyle(fontSize: 9)),
+              pw.Text('Atentamente: $empresa',
+                  style: const pw.TextStyle(fontSize: 9)),
+              pw.Text(
+                  'Acepta: ${dirigidoA.isNotEmpty ? dirigidoA : txt(cot, 'cliente_nombre')}',
+                  style: const pw.TextStyle(fontSize: 9)),
             ],
           ),
         ],
       ),
     );
     final bytes = await pdf.save();
-    await _entregarPdf(bytes, 'Cotizacion_${txt(cot, 'folio')}.pdf', compartirDirecto: compartirDirecto);
+    await _entregarPdf(bytes, 'Cotizacion_${txt(cot, 'folio')}.pdf',
+        compartirDirecto: compartirDirecto);
   }
+
   static Future<void> imprimirOrdenCompra(
     Map<String, dynamic> compra,
     List<Map<String, dynamic>> items, {
     bool compartirDirecto = false,
   }) async {
     final cfg = await DBHelper.obtenerConfig();
-    final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final empresa = txt(cfg, 'nombre_negocio',
+        def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
-    final direccion = txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+    final direccion = txt(cfg, 'direccion',
+        def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
     final pdf = pw.Document();
     final colorPrimario = PdfColor.fromHex('#1B5E20');
     final colorBorde = PdfColor.fromHex('#C8E6C9');
     final dirigidoA = txt(compra, 'dirigido_a');
 
-    final filas = items.map((it) => <String>[
-      txt(it, 'mp_codigo', def: '-'), txt(it, 'mp_nombre'),
-      numVal(it, 'cantidad').toStringAsFixed(2),
-      '\$${numVal(it, 'costo_pie_tablar').toStringAsFixed(2)}',
-      '\$${numVal(it, 'costo_unitario').toStringAsFixed(2)}',
-      '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-    ]).toList();
+    final filas = items
+        .map((it) => <String>[
+              txt(it, 'mp_codigo', def: '-'),
+              txt(it, 'mp_nombre'),
+              numVal(it, 'cantidad').toStringAsFixed(2),
+              '\$${numVal(it, 'costo_pie_tablar').toStringAsFixed(2)}',
+              '\$${numVal(it, 'costo_unitario').toStringAsFixed(2)}',
+              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+            ])
+        .toList();
 
     pdf.addPage(
       pw.MultiPage(
@@ -178,20 +259,41 @@ class GeneradorPdf {
         margin: const pw.EdgeInsets.all(28),
         build: (context) => [
           _encabezadoEjecutivo(
-            empresa: empresa, rfc: rfcEmpresa, direccion: direccion,
+            empresa: empresa,
+            rfc: rfcEmpresa,
+            direccion: direccion,
             subtituloEmpresa: 'Compras y Abastecimiento de Materia Prima',
-            etiquetaDoc: 'ORDEN DE COMPRA', tituloFolio: 'ORDEN #${txt(compra, 'folio')}',
-            fecha: txt(compra, 'fecha'), colorPrimario: colorPrimario,
+            etiquetaDoc: 'ORDEN DE COMPRA',
+            tituloFolio: 'ORDEN #${txt(compra, 'folio')}',
+            fecha: txt(compra, 'fecha'),
+            colorPrimario: colorPrimario,
           ),
           pw.SizedBox(height: 14),
-          pw.Text('PROVEEDOR: ${txt(compra, 'proveedor_nombre').toUpperCase()} | ESTATUS: ${txt(compra, 'estatus')}',
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-          if (dirigidoA.isNotEmpty) pw.Text('DIRIGIDO A: $dirigidoA', style: pw.TextStyle(fontSize: 10, color: colorPrimario, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+              'PROVEEDOR: ${txt(compra, 'proveedor_nombre').toUpperCase()} | ESTATUS: ${txt(compra, 'estatus')}',
+              style:
+                  pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          if (dirigidoA.isNotEmpty)
+            pw.Text('DIRIGIDO A: $dirigidoA',
+                style: pw.TextStyle(
+                    fontSize: 10,
+                    color: colorPrimario,
+                    fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['CÓDIGO', 'MATERIA PRIMA', 'CANT.', 'COSTO PT', 'C. UNIT.', 'IMPORTE'],
+            headers: [
+              'CÓDIGO',
+              'MATERIA PRIMA',
+              'CANT.',
+              'COSTO PT',
+              'C. UNIT.',
+              'IMPORTE'
+            ],
             data: filas,
-            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
@@ -201,10 +303,16 @@ class GeneradorPdf {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text('Subtotal (s/IVA): \$${numVal(compra, 'subtotal').toStringAsFixed(2)}'),
-                pw.Text('IVA Incluido (16%): \$${numVal(compra, 'iva').toStringAsFixed(2)}'),
-                pw.Text('TOTAL ORDEN (c/IVA): \$${numVal(compra, 'total').toStringAsFixed(2)}',
-                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+                pw.Text(
+                    'Subtotal (s/IVA): \$${numVal(compra, 'subtotal').toStringAsFixed(2)}'),
+                pw.Text(
+                    'IVA Incluido (16%): \$${numVal(compra, 'iva').toStringAsFixed(2)}'),
+                pw.Text(
+                    'TOTAL ORDEN (c/IVA): \$${numVal(compra, 'total').toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorPrimario)),
               ],
             ),
           ),
@@ -212,7 +320,8 @@ class GeneradorPdf {
       ),
     );
     final bytes = await pdf.save();
-    await _entregarPdf(bytes, 'Orden_Compra_${txt(compra, 'folio')}.pdf', compartirDirecto: compartirDirecto);
+    await _entregarPdf(bytes, 'Orden_Compra_${txt(compra, 'folio')}.pdf',
+        compartirDirecto: compartirDirecto);
   }
   static Future<void> imprimirOrdenFabricacion(
     Map<String, dynamic> orden,
@@ -220,9 +329,11 @@ class GeneradorPdf {
     bool compartirDirecto = false,
   }) async {
     final cfg = await DBHelper.obtenerConfig();
-    final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final empresa = txt(cfg, 'nombre_negocio',
+        def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
-    final direccion = txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+    final direccion = txt(cfg, 'direccion',
+        def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
     final pdf = pw.Document();
     final colorPrimario = PdfColor.fromHex('#1B5E20');
     final colorBorde = PdfColor.fromHex('#C8E6C9');
@@ -246,22 +357,42 @@ class GeneradorPdf {
         margin: const pw.EdgeInsets.all(28),
         build: (context) => [
           _encabezadoEjecutivo(
-            empresa: empresa, rfc: rfcEmpresa, direccion: direccion,
+            empresa: empresa,
+            rfc: rfcEmpresa,
+            direccion: direccion,
             subtituloEmpresa: 'Control de Producción y Habilitado en Planta',
-            etiquetaDoc: 'ORDEN DE PRODUCCIÓN', tituloFolio: txt(orden, 'folio'),
-            fecha: txt(orden, 'fecha'), colorPrimario: colorPrimario,
+            etiquetaDoc: 'ORDEN DE PRODUCCIÓN',
+            tituloFolio: txt(orden, 'folio'),
+            fecha: txt(orden, 'fecha'),
+            colorPrimario: colorPrimario,
           ),
           pw.SizedBox(height: 14),
-          pw.Text('MODELO: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-          pw.Text('CANTIDAD A PRODUCIR: ${cantLote.toStringAsFixed(0)} PIEZAS | ESTATUS: ${txt(orden, 'estatus')}',
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
-          if (notas.isNotEmpty) pw.Text('Notas: $notas', style: const pw.TextStyle(fontSize: 9.5)),
+          pw.Text(
+              'MODELO: ${txt(orden, 'mod_codigo')} - ${txt(orden, 'mod_nombre')}',
+              style:
+                  pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+              'CANTIDAD A PRODUCIR: ${cantLote.toStringAsFixed(0)} PIEZAS | ESTATUS: ${txt(orden, 'estatus')}',
+              style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                  color: colorPrimario)),
+          if (notas.isNotEmpty)
+            pw.Text('Notas: $notas', style: const pw.TextStyle(fontSize: 9.5)),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: ['CÓDIGO', 'MATERIAL', 'SECCIÓN / CORTE', 'X TARIMA', 'TOTAL LOTE'],
+            headers: [
+              'CÓDIGO',
+              'MATERIAL',
+              'SECCIÓN / CORTE',
+              'X TARIMA',
+              'TOTAL LOTE'
+            ],
             data: filasMat,
-            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
@@ -269,36 +400,45 @@ class GeneradorPdf {
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
             children: [
-              pw.Text('______________________\nEntrega Almacén MP', style: const pw.TextStyle(fontSize: 9)),
-              pw.Text('______________________\nResponsable Producción', style: const pw.TextStyle(fontSize: 9)),
-              pw.Text('______________________\nRecibe Prod. Terminado', style: const pw.TextStyle(fontSize: 9)),
+              pw.Text('______________________\nEntrega Almacén MP',
+                  style: const pw.TextStyle(fontSize: 9)),
+              pw.Text('______________________\nResponsable Producción',
+                  style: const pw.TextStyle(fontSize: 9)),
+              pw.Text('______________________\nRecibe Prod. Terminado',
+                  style: const pw.TextStyle(fontSize: 9)),
             ],
           ),
         ],
       ),
     );
     final bytes = await pdf.save();
-    await _entregarPdf(bytes, '${txt(orden, 'folio')}.pdf', compartirDirecto: compartirDirecto);
+    await _entregarPdf(bytes, '${txt(orden, 'folio')}.pdf',
+        compartirDirecto: compartirDirecto);
   }
+
   static Future<void> imprimirVenta(
     Map<String, dynamic> venta,
     List<Map<String, dynamic>> items, {
     bool compartirDirecto = false,
   }) async {
     final cfg = await DBHelper.obtenerConfig();
-    final empresa = txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final empresa = txt(cfg, 'nombre_negocio',
+        def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
-    final direccion = txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+    final direccion = txt(cfg, 'direccion',
+        def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
     final pdf = pw.Document();
     final colorPrimario = PdfColor.fromHex('#1B5E20');
     final colorBorde = PdfColor.fromHex('#C8E6C9');
 
-    final filas = items.map((it) => <String>[
-      txt(it, 'descripcion'),
-      numVal(it, 'cantidad').toStringAsFixed(0),
-      '\$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
-      '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-    ]).toList();
+    final filas = items
+        .map((it) => <String>[
+              txt(it, 'descripcion'),
+              numVal(it, 'cantidad').toStringAsFixed(0),
+              '\$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
+              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+            ])
+        .toList();
 
     pdf.addPage(
       pw.MultiPage(
@@ -306,15 +446,22 @@ class GeneradorPdf {
         margin: const pw.EdgeInsets.all(28),
         build: (context) => [
           _encabezadoEjecutivo(
-            empresa: empresa, rfc: rfcEmpresa, direccion: direccion,
-            subtituloEmpresa: 'Fabricación y Suministro de Tarimas y Embalaje Industrial',
-            etiquetaDoc: 'NOTA DE VENTA', tituloFolio: 'VENTA #${txt(venta, 'folio')}',
-            fecha: txt(venta, 'fecha'), colorPrimario: colorPrimario,
+            empresa: empresa,
+            rfc: rfcEmpresa,
+            direccion: direccion,
+            subtituloEmpresa:
+                'Fabricación y Suministro de Tarimas y Embalaje Industrial',
+            etiquetaDoc: 'NOTA DE VENTA',
+            tituloFolio: 'VENTA #${txt(venta, 'folio')}',
+            fecha: txt(venta, 'fecha'),
+            colorPrimario: colorPrimario,
           ),
           pw.SizedBox(height: 14),
           pw.Text('CLIENTE: ${txt(venta, 'cliente_nombre').toUpperCase()}',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-          pw.Text('RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')} | ESTATUS: ${txt(venta, 'estatus')}',
+              style:
+                  pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+              'RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')} | ESTATUS: ${txt(venta, 'estatus')}',
               style: const pw.TextStyle(fontSize: 9.5)),
           pw.Text('Dirección de Entrega: ${txt(venta, 'direccion_entrega')}',
               style: const pw.TextStyle(fontSize: 9.5)),
@@ -322,7 +469,10 @@ class GeneradorPdf {
           pw.TableHelper.fromTextArray(
             headers: ['PRODUCTO / MODELO', 'CANT.', 'P. UNITARIO', 'IMPORTE'],
             data: filas,
-            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
@@ -332,10 +482,16 @@ class GeneradorPdf {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text('Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)}'),
-                pw.Text('IVA (16%): \$${numVal(venta, 'iva').toStringAsFixed(2)}'),
-                pw.Text('TOTAL A PAGAR: \$${numVal(venta, 'total').toStringAsFixed(2)}',
-                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+                pw.Text(
+                    'Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)}'),
+                pw.Text(
+                    'IVA (16%): \$${numVal(venta, 'iva').toStringAsFixed(2)}'),
+                pw.Text(
+                    'TOTAL A PAGAR: \$${numVal(venta, 'total').toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorPrimario)),
               ],
             ),
           ),
@@ -343,7 +499,8 @@ class GeneradorPdf {
       ),
     );
     final bytes = await pdf.save();
-    await _entregarPdf(bytes, 'Nota_Venta_${txt(venta, 'folio')}.pdf', compartirDirecto: compartirDirecto);
+    await _entregarPdf(bytes, 'Nota_Venta_${txt(venta, 'folio')}.pdf',
+        compartirDirecto: compartirDirecto);
   }
   static Future<void> imprimirNotaEmbalaje({
     required Map<String, dynamic> nota,
@@ -358,13 +515,16 @@ class GeneradorPdf {
 
     final empresa = usarCliente
         ? txt(clienteEmisor, 'nombre')
-        : txt(cfg, 'nombre_negocio', def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+        : txt(cfg, 'nombre_negocio',
+            def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmisor = usarCliente
         ? txt(clienteEmisor, 'rfc', def: 'N/A')
         : txt(cfg, 'rfc', def: 'VAAG8208193D5');
     final dirEmisor = usarCliente
         ? '${txt(clienteEmisor, 'direccion_fiscal')} ${txt(clienteEmisor, 'cp').isNotEmpty ? 'CP ${txt(clienteEmisor, 'cp')}' : ''}'
-        : txt(cfg, 'direccion', def: 'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+        : txt(cfg, 'direccion',
+            def:
+                'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
 
     final pdf = pw.Document();
     final colorPrimario = PdfColor.fromHex('#1B5E20');
@@ -372,29 +532,38 @@ class GeneradorPdf {
     final colorTextoGris = PdfColor.fromHex('#424242');
 
     int idx = 1;
-    final filas = partidas.map((p) => <String>[
-      '${idx++}',
-      txt(p, 'codigo', def: '-'),
-      txt(p, 'descripcion'),
-      txt(p, 'unidad', def: 'PZA'),
-      numVal(p, 'cantidad').toStringAsFixed(0),
-    ]).toList();
+    final filas = partidas
+        .map((p) => <String>[
+              '${idx++}',
+              txt(p, 'codigo', def: '-'),
+              txt(p, 'descripcion'),
+              txt(p, 'unidad', def: 'PZA'),
+              numVal(p, 'cantidad').toStringAsFixed(0),
+            ])
+        .toList();
 
     final receptor = txt(nota, 'receptor_nombre');
     final dirEntrega = txt(nota, 'receptor_direccion');
     final horaSalida = txt(nota, 'hora_salida');
     final horaArribo = txt(nota, 'hora_arribo');
     final obs = txt(nota, 'observaciones');
+    final deParteDe = txt(nota, 'de_parte_de');
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.letter,
         margin: const pw.EdgeInsets.all(28),
         build: (context) => [
           _encabezadoEjecutivo(
-            empresa: empresa, rfc: rfcEmisor, direccion: dirEmisor,
-            subtituloEmpresa: 'Embalaje Industrial, Tarimas y Remisión de Mercancía',
-            etiquetaDoc: 'REMISIÓN / ENTREGA', tituloFolio: 'ENTREGA #${txt(nota, 'folio')}',
-            fecha: txt(nota, 'fecha'), colorPrimario: colorPrimario,
+            empresa: empresa,
+            rfc: rfcEmisor,
+            direccion: dirEmisor,
+            subtituloEmpresa:
+                'Embalaje Industrial, Tarimas y Remisión de Mercancía',
+            etiquetaDoc: 'REMISIÓN / ENTREGA',
+            tituloFolio: 'ENTREGA #${txt(nota, 'folio')}',
+            fecha: txt(nota, 'fecha'),
+            colorPrimario: colorPrimario,
           ),
           pw.SizedBox(height: 16),
           pw.Container(
@@ -402,56 +571,106 @@ class GeneradorPdf {
             padding: const pw.EdgeInsets.all(12),
             decoration: pw.BoxDecoration(
               color: PdfColors.grey100,
-              border: pw.Border(left: pw.BorderSide(color: colorPrimario, width: 4)),
+              border: pw.Border(
+                  left: pw.BorderSide(color: colorPrimario, width: 4)),
             ),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
+                if (deParteDe.isNotEmpty) ...[
+                  pw.Text(
+                    'DE PARTE DE: ${deParteDe.toUpperCase()}',
+                    style: pw.TextStyle(
+                      fontSize: 10,
+                      fontWeight: pw.FontWeight.bold,
+                      color: colorPrimario,
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                ],
                 pw.Text('DATOS DE ENTREGA / DESTINATARIO:',
-                    style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: colorTextoGris)),
+                    style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorTextoGris)),
                 pw.SizedBox(height: 2),
-                pw.Text(receptor.isNotEmpty ? receptor.toUpperCase() : 'ENTREGA GENERAL',
-                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+                pw.Text(
+                    receptor.isNotEmpty
+                        ? receptor.toUpperCase()
+                        : 'ENTREGA GENERAL',
+                    style: pw.TextStyle(
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.black)),
                 if (dirEntrega.isNotEmpty)
-                  pw.Text('Lugar de Entrega: $dirEntrega', style: pw.TextStyle(fontSize: 9.5, color: colorTextoGris)),
+                  pw.Text('Lugar de Entrega: $dirEntrega',
+                      style:
+                          pw.TextStyle(fontSize: 9.5, color: colorTextoGris)),
                 pw.SizedBox(height: 4),
                 pw.Row(
                   children: [
                     pw.Text(
                       'Hora de Salida: ${horaSalida.isNotEmpty ? horaSalida : '___________'}',
-                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.black),
                     ),
                     pw.SizedBox(width: 24),
                     pw.Text(
                       'Hora de Arribo: ${horaArribo.isNotEmpty ? horaArribo : '___________'}',
-                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.black),
                     ),
                   ],
                 ),
                 if (obs.isNotEmpty) ...[
                   pw.SizedBox(height: 3),
                   pw.Text('Observaciones: $obs',
-                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: colorPrimario)),
                 ],
-                if (nombreCertificado != null && nombreCertificado.isNotEmpty) ...[
+                if (nombreCertificado != null &&
+                    nombreCertificado.isNotEmpty) ...[
                   pw.SizedBox(height: 3),
-                  pw.Text('Certificado de Tratamiento Adjunto: $nombreCertificado',
-                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+                  pw.Text(
+                      'Certificado de Tratamiento Adjunto: $nombreCertificado',
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.blue900)),
                 ],
               ],
             ),
           ),
           pw.SizedBox(height: 14),
           pw.Text('RELACIÓN DE MATERIAL Y EMBALAJE ENTREGADO:',
-              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: colorPrimario)),
+              style: pw.TextStyle(
+                  fontSize: 10,
+                  fontWeight: pw.FontWeight.bold,
+                  color: colorPrimario)),
           pw.SizedBox(height: 8),
           pw.TableHelper.fromTextArray(
-            headers: ['PART.', 'CÓDIGO', 'DESCRIPCIÓN DEL PRODUCTO', 'UNIDAD', 'CANTIDAD'],
+            headers: [
+              'PART.',
+              'CÓDIGO',
+              'DESCRIPCIÓN DEL PRODUCTO',
+              'UNIDAD',
+              'CANTIDAD'
+            ],
             data: filas,
-            headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             cellStyle: const pw.TextStyle(fontSize: 10),
-            cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+            cellPadding:
+                const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
             border: pw.TableBorder.all(color: colorBorde, width: 0.8),
             cellAlignments: {
               0: pw.Alignment.center,
@@ -469,16 +688,24 @@ class GeneradorPdf {
                 children: [
                   pw.Container(width: 170, height: 1, color: PdfColors.grey700),
                   pw.SizedBox(height: 4),
-                  pw.Text('Entrega (Nombre y Firma)', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                  pw.Text(empresa, style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('Entrega (Nombre y Firma)',
+                      style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                  pw.Text(
+                      deParteDe.isNotEmpty ? '$deParteDe ($empresa)' : empresa,
+                      style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
               pw.Column(
                 children: [
                   pw.Container(width: 170, height: 1, color: PdfColors.grey700),
                   pw.SizedBox(height: 4),
-                  pw.Text('Recibe de Conformidad', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                  pw.Text(receptor.isNotEmpty ? receptor : 'Cliente / Almacén', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('Recibe de Conformidad',
+                      style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold, fontSize: 9)),
+                  pw.Text(
+                      receptor.isNotEmpty ? receptor : 'Cliente / Almacén',
+                      style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
             ],
@@ -513,6 +740,7 @@ class GeneradorPdf {
       compartirDirecto: compartirDirecto,
     );
   }
+
   static Future<void> imprimirNotaVenta(
     Map<String, dynamic> venta,
     List<Map<String, dynamic>> items, {
@@ -531,87 +759,86 @@ class GeneradorPdf {
     final filas = items
         .map((it) => <String>[
               numVal(it, 'cantidad').toStringAsFixed(0),
-              txt(it, 'descripcion'),
-              '\$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
-              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-            ])
-        .toList();
-
-    pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.letter,
-        margin: const pw.EdgeInsets.all(28),
-        build: (context) => [
-          _encabezadoEjecutivo(
-            empresa: empresa,
-            rfc: rfcEmpresa,
-            direccion: direccion,
-            subtituloEmpresa:
-                'Fabricación de Tarimas, Huacales y Embalaje Industrial',
-            etiquetaDoc: 'NOTA DE VENTA / REMISIÓN',
-            tituloFolio: 'VENTA #${txt(venta, 'folio')}',
-            fecha: txt(venta, 'fecha'),
-            colorPrimario: colorPrimario,
-          ),
-          pw.SizedBox(height: 12),
-          pw.Text('CLIENTE: ${txt(venta, 'cliente_nombre').toUpperCase()}',
-              style:
-                  pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-          if (txt(venta, 'cliente_rfc').isNotEmpty)
-            pw.Text('RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')}',
-                style: const pw.TextStyle(fontSize: 9.5)),
-          if (txt(venta, 'direccion_entrega').isNotEmpty)
-            pw.Text('ENTREGA: ${txt(venta, 'direccion_entrega')}',
-                style: const pw.TextStyle(fontSize: 9.5)),
-          pw.SizedBox(height: 12),
-          pw.TableHelper.fromTextArray(
-            headers: ['CANT.', 'DESCRIPCIÓN', 'P. UNIT. S/IVA', 'SUBTOTAL'],
-            data: filas,
-            headerStyle: pw.TextStyle(
-                color: PdfColors.white,
-                fontWeight: pw.FontWeight.bold,
-                fontSize: 9),
-            headerDecoration: pw.BoxDecoration(color: colorPrimario),
-            border: pw.TableBorder.all(color: colorBorde),
-          ),
-          pw.SizedBox(height: 12),
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Text(
-                    'Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)}',
-                    style: const pw.TextStyle(fontSize: 10)),
-                pw.Text('IVA (16%): \$${numVal(venta, 'iva').toStringAsFixed(2)}',
-                    style: const pw.TextStyle(fontSize: 10)),
-                pw.Text(
-                    'TOTAL: \$${numVal(venta, 'total').toStringAsFixed(2)}',
-                    style: pw.TextStyle(
-                        fontSize: 12,
-                        fontWeight: pw.FontWeight.bold,
-                        color: colorPrimario)),
-              ],
-            ),
-          ),
-          if (txt(venta, 'uuid_sat').isNotEmpty) ...[
-            pw.SizedBox(height: 10),
-            pw.Text('Folio Fiscal CFDI (UUID): ${txt(venta, 'uuid_sat')}',
-                style: pw.TextStyle(
-                    fontSize: 8.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: colorPrimario)),
-          ],
-        ],
-      ),
-    );
-
-    final bytes = await pdf.save();
-    await _entregarPdf(
-      bytes,
-      'Nota_Venta_${txt(venta, 'folio')}.pdf',
-      compartirDirecto: compartirDirecto,
-    );
-  }
-
+txt(it, 'descripcion'),
+'$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
+'$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+])
+.toList();
+pdf.addPage(
+pw.MultiPage(
+pageFormat: PdfPageFormat.letter,
+margin: const pw.EdgeInsets.all(28),
+build: (context) => [
+_encabezadoEjecutivo(
+empresa: empresa,
+rfc: rfcEmpresa,
+direccion: direccion,
+subtituloEmpresa:
+'Fabricación de Tarimas, Huacales y Embalaje Industrial',
+etiquetaDoc: 'NOTA DE VENTA / REMISIÓN',
+tituloFolio: 'VENTA #${txt(venta, 'folio')}',
+fecha: txt(venta, 'fecha'),
+colorPrimario: colorPrimario,
+),
+pw.SizedBox(height: 12),
+pw.Text('CLIENTE: ${txt(venta, 'cliente_nombre').toUpperCase()}',
+style:
+pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+if (txt(venta, 'cliente_rfc').isNotEmpty)
+pw.Text(
+'RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')}',
+style: const pw.TextStyle(fontSize: 9.5)),
+if (txt(venta, 'direccion_entrega').isNotEmpty)
+pw.Text('ENTREGA: ${txt(venta, 'direccion_entrega')}',
+style: const pw.TextStyle(fontSize: 9.5)),
+pw.SizedBox(height: 12),
+pw.TableHelper.fromTextArray(
+headers: ['CANT.', 'DESCRIPCIÓN', 'P. UNIT. S/IVA', 'SUBTOTAL'],
+data: filas,
+headerStyle: pw.TextStyle(
+color: PdfColors.white,
+fontWeight: pw.FontWeight.bold,
+fontSize: 9),
+headerDecoration: pw.BoxDecoration(color: colorPrimario),
+border: pw.TableBorder.all(color: colorBorde),
+),
+pw.SizedBox(height: 12),
+pw.Align(
+alignment: pw.Alignment.centerRight,
+child: pw.Column(
+crossAxisAlignment: pw.CrossAxisAlignment.end,
+children: [
+pw.Text(
+'Subtotal: $${numVal(venta, 'subtotal').toStringAsFixed(2)}',
+style: const pw.TextStyle(fontSize: 10)),
+pw.Text(
+'IVA (16%): $${numVal(venta, 'iva').toStringAsFixed(2)}',
+style: const pw.TextStyle(fontSize: 10)),
+pw.Text(
+'TOTAL: $${numVal(venta, 'total').toStringAsFixed(2)}',
+style: pw.TextStyle(
+fontSize: 12,
+fontWeight: pw.FontWeight.bold,
+color: colorPrimario)),
+],
+),
+),
+if (txt(venta, 'uuid_sat').isNotEmpty) ...[
+pw.SizedBox(height: 10),
+pw.Text('Folio Fiscal CFDI (UUID): ${txt(venta, 'uuid_sat')}',
+style: pw.TextStyle(
+fontSize: 8.5,
+fontWeight: pw.FontWeight.bold,
+color: colorPrimario)),
+],
+],
+),
+);
+final bytes = await pdf.save();
+await entregarPdf(
+bytes,
+'Nota_Venta${txt(venta, 'folio')}.pdf',
+compartirDirecto: compartirDirecto,
+);
+}
 }
