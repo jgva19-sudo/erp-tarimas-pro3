@@ -29,15 +29,24 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Asegurar estructura base de Android, ProGuard y desactivar Lint Release
+      - name: Configurar Android, Firma Release Real y ProGuard
         run: |
           if [ -f android/app/src/main/AndroidManifest.xml ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
           fi
-          flutter create --platforms=android .
+          flutter create --platforms=android --org com.solucionesintegrales .
           if [ -f /tmp/AndroidManifest.xml ]; then
             cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           fi
+
+          keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
+
+          cat << 'EOF' > android/key.properties
+          storePassword=Tarimas2026
+          keyPassword=Tarimas2026
+          keyAlias=tarimas
+          storeFile=release.jks
+          EOF
 
           cat << 'EOF' > android/app/proguard-rules.pro
           -dontwarn com.google.mlkit.vision.text.chinese.**
@@ -46,27 +55,71 @@ jobs:
           -dontwarn com.google.mlkit.vision.text.korean.**
           EOF
 
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/isMinifyEnabled = true/isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")/g' android/app/build.gradle.kts
-            if ! grep -q "proguard-rules.pro" android/app/build.gradle.kts; then
-              sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug")\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")/g' android/app/build.gradle.kts
-            fi
-            cat << 'EOF' >> android/app/build.gradle.kts
+          cat << 'EOF' > android/app/build.gradle.kts
+          import java.util.Properties
+          import java.io.FileInputStream
+
+          plugins {
+              id("com.android.application")
+              id("kotlin-android")
+              id("dev.flutter.flutter-gradle-plugin")
+          }
+
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
 
           android {
+              namespace = "com.solucionesintegrales.erp_tarimas_pro3"
+              compileSdk = flutter.compileSdkVersion
+              ndkVersion = flutter.ndkVersion
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = JavaVersion.VERSION_17.toString()
+              }
+
+              defaultConfig {
+                  applicationId = "com.solucionesintegrales.erp_tarimas_pro3"
+                  minSdk = 23
+                  targetSdk = flutter.targetSdkVersion
+                  versionCode = ${{ github.run_number }}
+                  versionName = "1.0.${{ github.run_number }}"
+              }
+
+              signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties.getProperty("keyAlias")
+                      keyPassword = keystoreProperties.getProperty("keyPassword")
+                      storeFile = file(keystoreProperties.getProperty("storeFile"))
+                      storePassword = keystoreProperties.getProperty("storePassword")
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig = signingConfigs.getByName("release")
+                      isMinifyEnabled = true
+                      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+                  }
+              }
+
               lint {
                   checkReleaseBuilds = false
                   abortOnError = false
               }
           }
-          EOF
-          fi
 
-      - name: Configurar firma fija para permitir actualizaciones directas
-        run: |
-          mkdir -p ~/.android
-          rm -f ~/.android/debug.keystore
-          keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
+          flutter {
+              source = "../.."
+          }
+          EOF
 
       - name: Instalar dependencias de Flutter
         run: flutter pub get
