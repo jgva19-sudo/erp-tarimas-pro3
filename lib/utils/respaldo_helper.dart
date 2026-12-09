@@ -3,8 +3,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:sqflite/sqflite.dart';
 import '../db/db_helper.dart';
 
 class RespaldoHelper {
@@ -52,13 +52,21 @@ class RespaldoHelper {
   static Future<void> _exportarBaseDatos(BuildContext context) async {
     try {
       await DBHelper.database;
-      final dbFolder = await getDatabasesPath();
-      final dbOrigen = File(p.join(dbFolder, 'erp_tarimas.db'));
-      if (!await dbOrigen.exists()) return;
+      final rutaReal = await DBHelper.obtenerRutaBD();
+      final dbOrigen = File(rutaReal);
+      if (!await dbOrigen.exists()) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No se encontró la base de datos.')),
+          );
+        }
+        return;
+      }
 
+      final tempDir = await getTemporaryDirectory();
       final fecha = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
       final archivoCopia =
-          File(p.join(dbFolder, 'Respaldo_ERP_Tarimas_$fecha.db'));
+          File(p.join(tempDir.path, 'Respaldo_ERP_Tarimas_$fecha.db'));
       await dbOrigen.copy(archivoCopia.path);
 
       await Share.shareXFiles(
@@ -80,16 +88,16 @@ class RespaldoHelper {
       if (res == null || res.files.single.path == null) return;
 
       final origen = File(res.files.single.path!);
-      final dbFolder = await getDatabasesPath();
-      final dbDestino = File(p.join(dbFolder, 'erp_tarimas.db'));
-
-      await origen.copy(dbDestino.path);
+      await DBHelper.cerrarBD();
+      final rutaDestino = await DBHelper.obtenerRutaBD();
+      await origen.copy(rutaDestino);
+      await DBHelper.database;
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-                'Respaldo restaurado correctamente. Cierra y vuelve a abrir la app para ver los datos.'),
+                'Respaldo restaurado correctamente. Reinicia la app para ver los datos.'),
             backgroundColor: Color(0xFF1B5E20),
           ),
         );
