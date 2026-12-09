@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
 import '../utils/nube_sync.dart';
+import '../utils/catalogo_aserradero.dart';
+
 
 class InventariosPage extends StatefulWidget {
   const InventariosPage({super.key});
