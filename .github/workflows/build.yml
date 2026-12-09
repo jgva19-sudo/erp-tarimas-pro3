@@ -27,6 +27,16 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Asegurar estructura base de Android sin tocar lib
+        run: |
+          if [ -f android/app/src/main/AndroidManifest.xml ]; then
+            cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
+          fi
+          flutter create --platforms=android .
+          if [ -f /tmp/AndroidManifest.xml ]; then
+            cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
+
       - name: Configurar firma fija para permitir actualizaciones directas
         run: |
           mkdir -p ~/.android
