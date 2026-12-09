@@ -759,86 +759,88 @@ class GeneradorPdf {
     final filas = items
         .map((it) => <String>[
               numVal(it, 'cantidad').toStringAsFixed(0),
-txt(it, 'descripcion'),
-'$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
-'$${numVal(it, 'subtotal').toStringAsFixed(2)}',
-])
-.toList();
-pdf.addPage(
-pw.MultiPage(
-pageFormat: PdfPageFormat.letter,
-margin: const pw.EdgeInsets.all(28),
-build: (context) => [
-_encabezadoEjecutivo(
-empresa: empresa,
-rfc: rfcEmpresa,
-direccion: direccion,
-subtituloEmpresa:
-'Fabricación de Tarimas, Huacales y Embalaje Industrial',
-etiquetaDoc: 'NOTA DE VENTA / REMISIÓN',
-tituloFolio: 'VENTA #${txt(venta, 'folio')}',
-fecha: txt(venta, 'fecha'),
-colorPrimario: colorPrimario,
-),
-pw.SizedBox(height: 12),
-pw.Text('CLIENTE: ${txt(venta, 'cliente_nombre').toUpperCase()}',
-style:
-pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-if (txt(venta, 'cliente_rfc').isNotEmpty)
-pw.Text(
-'RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')}',
-style: const pw.TextStyle(fontSize: 9.5)),
-if (txt(venta, 'direccion_entrega').isNotEmpty)
-pw.Text('ENTREGA: ${txt(venta, 'direccion_entrega')}',
-style: const pw.TextStyle(fontSize: 9.5)),
-pw.SizedBox(height: 12),
-pw.TableHelper.fromTextArray(
-headers: ['CANT.', 'DESCRIPCIÓN', 'P. UNIT. S/IVA', 'SUBTOTAL'],
-data: filas,
-headerStyle: pw.TextStyle(
-color: PdfColors.white,
-fontWeight: pw.FontWeight.bold,
-fontSize: 9),
-headerDecoration: pw.BoxDecoration(color: colorPrimario),
-border: pw.TableBorder.all(color: colorBorde),
-),
-pw.SizedBox(height: 12),
-pw.Align(
-alignment: pw.Alignment.centerRight,
-child: pw.Column(
-crossAxisAlignment: pw.CrossAxisAlignment.end,
-children: [
-pw.Text(
-'Subtotal: $${numVal(venta, 'subtotal').toStringAsFixed(2)}',
-style: const pw.TextStyle(fontSize: 10)),
-pw.Text(
-'IVA (16%): $${numVal(venta, 'iva').toStringAsFixed(2)}',
-style: const pw.TextStyle(fontSize: 10)),
-pw.Text(
-'TOTAL: $${numVal(venta, 'total').toStringAsFixed(2)}',
-style: pw.TextStyle(
-fontSize: 12,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-],
-),
-),
-if (txt(venta, 'uuid_sat').isNotEmpty) ...[
-pw.SizedBox(height: 10),
-pw.Text('Folio Fiscal CFDI (UUID): ${txt(venta, 'uuid_sat')}',
-style: pw.TextStyle(
-fontSize: 8.5,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-],
-],
-),
-);
-final bytes = await pdf.save();
-await entregarPdf(
-bytes,
-'Nota_Venta${txt(venta, 'folio')}.pdf',
-compartirDirecto: compartirDirecto,
-);
-}
+              txt(it, 'descripcion'),
+              '\$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
+              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+            ])
+        .toList();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => [
+          _encabezadoEjecutivo(
+            empresa: empresa,
+            rfc: rfcEmpresa,
+            direccion: direccion,
+            subtituloEmpresa:
+                'Fabricación de Tarimas, Huacales y Embalaje Industrial',
+            etiquetaDoc: 'NOTA DE VENTA / REMISIÓN',
+            tituloFolio: 'VENTA #${txt(venta, 'folio')}',
+            fecha: txt(venta, 'fecha'),
+            colorPrimario: colorPrimario,
+          ),
+          pw.SizedBox(height: 12),
+          pw.Text('CLIENTE: ${txt(venta, 'cliente_nombre').toUpperCase()}',
+              style:
+                  pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          if (txt(venta, 'cliente_rfc').isNotEmpty)
+            pw.Text(
+                'RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')}',
+                style: const pw.TextStyle(fontSize: 9.5)),
+          if (txt(venta, 'direccion_entrega').isNotEmpty)
+            pw.Text('ENTREGA: ${txt(venta, 'direccion_entrega')}',
+                style: const pw.TextStyle(fontSize: 9.5)),
+          pw.SizedBox(height: 12),
+          pw.TableHelper.fromTextArray(
+            headers: ['CANT.', 'DESCRIPCIÓN', 'P. UNIT. S/IVA', 'SUBTOTAL'],
+            data: filas,
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
+            headerDecoration: pw.BoxDecoration(color: colorPrimario),
+            border: pw.TableBorder.all(color: colorBorde),
+          ),
+          pw.SizedBox(height: 12),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Text(
+                    'Subtotal: \$${numVal(venta, 'subtotal').toStringAsFixed(2)}',
+                    style: const pw.TextStyle(fontSize: 10)),
+                pw.Text(
+                    'IVA (16%): \$${numVal(venta, 'iva').toStringAsFixed(2)}',
+                    style: const pw.TextStyle(fontSize: 10)),
+                pw.Text(
+                    'TOTAL: \$${numVal(venta, 'total').toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                        fontSize: 12,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorPrimario)),
+              ],
+            ),
+          ),
+          if (txt(venta, 'uuid_sat').isNotEmpty) ...[
+            pw.SizedBox(height: 10),
+            pw.Text('Folio Fiscal CFDI (UUID): ${txt(venta, 'uuid_sat')}',
+                style: pw.TextStyle(
+                    fontSize: 8.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: colorPrimario)),
+          ],
+        ],
+      ),
+    );
+
+    final bytes = await pdf.save();
+    await _entregarPdf(
+      bytes,
+      'Nota_Venta_${txt(venta, 'folio')}.pdf',
+      compartirDirecto: compartirDirecto,
+    );
+  }
 }
