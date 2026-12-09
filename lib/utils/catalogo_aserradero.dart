@@ -30,14 +30,12 @@ class CatalogoAserradero {
   static const List<double> largosPolin = [48.0, 96.0];
 
   static const List<Map<String, dynamic>> insumosFijacionStd = [
-    // Clavo rolado desde 1 3/4" hasta 3"
     {'cod': 'CLA-134', 'nombre': 'Clavo Rolado Espiral 1 3/4"', 'pzas': 9000.0, 'costo': 850.0},
     {'cod': 'CLA-200', 'nombre': 'Clavo Rolado Espiral 2"', 'pzas': 9000.0, 'costo': 890.0},
     {'cod': 'CLA-214', 'nombre': 'Clavo Rolado Espiral 2 1/4"', 'pzas': 9000.0, 'costo': 920.0},
     {'cod': 'CLA-212', 'nombre': 'Clavo Rolado Espiral 2 1/2"', 'pzas': 6000.0, 'costo': 880.0},
     {'cod': 'CLA-234', 'nombre': 'Clavo Rolado Espiral 2 3/4"', 'pzas': 5000.0, 'costo': 860.0},
     {'cod': 'CLA-300', 'nombre': 'Clavo Rolado Anillado 3"', 'pzas': 4500.0, 'costo': 890.0},
-    // Pija negra para madera #8 desde 3/4" hasta 3"
     {'cod': 'PI-8-034', 'nombre': 'Pija Negra Madera #8 x 3/4"', 'pzas': 1000.0, 'costo': 180.0},
     {'cod': 'PI-8-100', 'nombre': 'Pija Negra Madera #8 x 1"', 'pzas': 1000.0, 'costo': 210.0},
     {'cod': 'PI-8-114', 'nombre': 'Pija Negra Madera #8 x 1 1/4"', 'pzas': 1000.0, 'costo': 245.0},
@@ -45,7 +43,6 @@ class CatalogoAserradero {
     {'cod': 'PI-8-200', 'nombre': 'Pija Negra Madera #8 x 2"', 'pzas': 1000.0, 'costo': 360.0},
     {'cod': 'PI-8-212', 'nombre': 'Pija Negra Madera #8 x 2 1/2"', 'pzas': 500.0, 'costo': 240.0},
     {'cod': 'PI-8-300', 'nombre': 'Pija Negra Madera #8 x 3"', 'pzas': 500.0, 'costo': 290.0},
-    // Grapas estándar industriales
     {'cod': 'GRA-112', 'nombre': 'Grapa Industrial 1 1/2" Corona 7/16"', 'pzas': 10000.0, 'costo': 680.0},
     {'cod': 'GRA-134', 'nombre': 'Grapa Industrial 1 3/4" Corona 7/16"', 'pzas': 10000.0, 'costo': 740.0},
     {'cod': 'GRA-200', 'nombre': 'Grapa Industrial 2" Corona 7/16"', 'pzas': 10000.0, 'costo': 810.0},
@@ -57,7 +54,7 @@ class CatalogoAserradero {
     required VoidCallback onActualizado,
   }) async {
     final costoPtCtrl = TextEditingController(text: '15.00');
-    String tipoCorte = 'TABLA'; // 'TABLA', 'BARROTE', 'POLIN', 'FIJACION'
+    String tipoCorte = 'TABLA';
 
     double anchoSel = 3.5;
     bool todosLosAnchos = false;
@@ -93,7 +90,6 @@ class CatalogoAserradero {
           final totalCombinaciones = esFijacion
               ? fijacionSel.length
               : (gruesosSel.length * anchosAplicar.length * largosSel.length);
-
           return Padding(
             padding: EdgeInsets.only(
               left: 16,
@@ -297,27 +293,55 @@ class CatalogoAserradero {
                           : (esFijacion
                               ? 'Cargar $totalCombinaciones Insumos de Fijación'
                               : 'Generar / Actualizar $totalCombinaciones ${esTabla ? 'Tablas' : (esBarrote ? 'Barrotes' : 'Polines')}')),
-                      onPressed: procesando || (!esFijacion && cPt <= 0) || totalCombinaciones == 0
+                      onPressed: procesando ||
+                              (!esFijacion && cPt <= 0) ||
+                              totalCombinaciones == 0
                           ? null
                           : () async {
                               setStateSheet(() => procesando = true);
                               final db = await DBHelper.database;
 
+                              Future<String> siguienteCodigo(
+                                  String prefijo) async {
+                                final res = await db.rawQuery(
+                                  "SELECT codigo FROM materia_prima WHERE UPPER(codigo) LIKE ?",
+                                  ['$prefijo-%'],
+                                );
+                                int maxNum = 0;
+                                for (final r in res) {
+                                  final partes =
+                                      txt(r, 'codigo').toUpperCase().split('-');
+                                  if (partes.length == 2) {
+                                    final n = int.tryParse(partes.last) ?? 0;
+                                    if (n > maxNum) maxNum = n;
+                                  }
+                                }
+                                return '$prefijo-${(maxNum + 1).toString().padLeft(4, '0')}';
+                              }
+
                               if (esFijacion) {
                                 for (final idx in fijacionSel) {
                                   final ins = insumosFijacionStd[idx];
-                                  final cod = ins['cod'].toString();
+                                  final nomIns = ins['nombre'].toString();
                                   final pzas = ins['pzas'] as double;
                                   final costoCaja = ins['costo'] as double;
+                                  final codOrig = ins['cod'].toString();
+                                  final pref = codOrig.startsWith('PI')
+                                      ? 'PI'
+                                      : (codOrig.startsWith('GRA')
+                                          ? 'GRA'
+                                          : 'CLA');
+
                                   final existe = await db.query(
                                     'materia_prima',
-                                    where: 'UPPER(codigo) = ?',
-                                    whereArgs: [cod],
+                                    where: 'UPPER(nombre) = ?',
+                                    whereArgs: [nomIns.toUpperCase()],
                                   );
                                   if (existe.isEmpty) {
+                                    final codAsc = await siguienteCodigo(pref);
                                     await db.insert('materia_prima', {
-                                      'codigo': cod,
-                                      'nombre': ins['nombre'].toString(),
+                                      'codigo': codAsc,
+                                      'nombre': nomIns,
                                       'categoria': 'Insumo',
                                       'grueso_in': 0.0,
                                       'ancho_in': 0.0,
@@ -331,15 +355,17 @@ class CatalogoAserradero {
                                   }
                                 }
                               } else {
-                                final prefijo =
-                                    esTabla ? 'TA' : (esBarrote ? 'BA' : 'PO');
+                                final prefijo = esTabla
+                                    ? 'TA'
+                                    : (esBarrote ? 'BALI' : 'PO');
                                 final tituloPieza = esTabla
                                     ? 'Tabla Pino'
-                                    : (esBarrote ? 'Barrote Pino' : 'Polín Pino');
+                                    : (esBarrote
+                                        ? 'Barrote Pino'
+                                        : 'Polín Pino');
 
                                 for (final idxG in gruesosSel) {
                                   final gMap = listaGruesos[idxG];
-                                  final gCod = gMap['cod'].toString();
 
                                   for (final aItem in anchosAplicar) {
                                     final double gVal = esPolin
@@ -348,15 +374,9 @@ class CatalogoAserradero {
                                     final double aVal = esPolin
                                         ? (gMap['a'] as double)
                                         : aItem;
-                                    final aCod = aVal
-                                        .toStringAsFixed(1)
-                                        .replaceAll('.', '');
 
                                     for (final lVal in largosSel) {
                                       final lCod = lVal.toStringAsFixed(0);
-                                      final codFinal = esPolin
-                                          ? '$prefijo-$gCod-$lCod'
-                                          : '$prefijo-$gCod-$aCod-$lCod';
                                       final pt =
                                           CalculosMadera.calcularPiesTablares(
                                         gruesoIn: gVal,
@@ -370,8 +390,8 @@ class CatalogoAserradero {
 
                                       final existe = await db.query(
                                         'materia_prima',
-                                        where: 'UPPER(codigo) = ?',
-                                        whereArgs: [codFinal],
+                                        where: 'UPPER(nombre) = ?',
+                                        whereArgs: [nombre.toUpperCase()],
                                       );
 
                                       if (existe.isNotEmpty) {
@@ -386,8 +406,10 @@ class CatalogoAserradero {
                                           whereArgs: [existe.first['id']],
                                         );
                                       } else {
+                                        final codAsc =
+                                            await siguienteCodigo(prefijo);
                                         await db.insert('materia_prima', {
-                                          'codigo': codFinal,
+                                          'codigo': codAsc,
                                           'nombre': nombre,
                                           'categoria': 'Madera',
                                           'grueso_in': gVal,
@@ -439,21 +461,20 @@ class CatalogoAserradero {
                                     where: 'id = ?',
                                     whereArgs: [m['id']],
                                   );
-                                }
-                                await NubeSync.sincronizarAhora();
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                onActualizado();
-                              },
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
-
+await NubeSync.sincronizarAhora();
+if (ctx.mounted) Navigator.pop(ctx);
+onActualizado();
+},
+),
+),
+],
+],
+),
+),
+);
+},
+),
+);
+}
+}
