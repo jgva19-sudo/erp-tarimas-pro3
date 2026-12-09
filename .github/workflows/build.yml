@@ -27,11 +27,13 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-      - name: Verificar carpeta Android
+      - name: Verificar carpeta Android y usar Espejo Google Maven
         run: |
           if [ ! -d "android" ]; then
             flutter create --platforms=android .
           fi
+          sed -i 's|mavenCentral()|maven { url = uri("https://googleapis.com") }\n        mavenCentral()|g' android/settings.gradle.kts || true
+          sed -i 's|mavenCentral()|maven { url = uri("https://googleapis.com") }\n        mavenCentral()|g' android/build.gradle.kts || true
       - run: flutter pub get
       - name: Parchear SDK 36, Internet y desactivar R8 MLKit
         run: |
