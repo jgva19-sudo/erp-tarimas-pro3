@@ -1550,7 +1550,7 @@ const SizedBox(width: 8),
 _kpiCard(
 icono: Icons.payments_outlined,
 titulo: 'Volumen c/IVA',
-valor: '$${kpiVolumen}k',
+valor: '\$${kpiVolumen}k',
 ),
 ],
 ),
@@ -1684,11 +1684,11 @@ mainAxisAlignment:
 MainAxisAlignment.spaceBetween,
 children: [
 Text(
-'Unit. s/IVA: $$pSinIvaTxt',
+'Unit. s/IVA: \$$pSinIvaTxt',
 style: const TextStyle(fontSize: 13),
 ),
 Text(
-'Total: $$totIvaTxt',
+'Total: \$$totIvaTxt',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 15,
