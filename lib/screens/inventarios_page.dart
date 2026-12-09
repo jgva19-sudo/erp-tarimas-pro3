@@ -874,6 +874,15 @@ class _InventariosPageState extends State<InventariosPage>
       appBar: AppBar(
         title: const Text('Inventarios y Movimientos'),
         actions: [
+                    IconButton(
+            icon: const Icon(Icons.auto_awesome_mosaic),
+            tooltip: 'Catálogo Aserradero y Fijación',
+            onPressed: () => CatalogoAserradero.abrirAsistenteAserradero(
+              context,
+              onActualizado: _cargarTodo,
+            ),
+          ),
+
           IconButton(
             icon: const Icon(Icons.sync),
             tooltip: 'Sincronizar Nube',
