@@ -1349,17 +1349,17 @@ mainAxisAlignment: MainAxisAlignment.spaceBetween,
 children: [
 _chipIngenieria(
 '1–99 pzas',
-'$${precioSinIvaFinal.toStringAsFixed(2)}',
+'\$${precioSinIvaFinal.toStringAsFixed(2)}',
 AppTheme.verdeBosque,
 ),
 _chipIngenieria(
 '100–499 pzas',
-'$${precio100_499.toStringAsFixed(2)}',
+'\$${precio100_499.toStringAsFixed(2)}',
 AppTheme.verdeEsmeralda,
 ),
 _chipIngenieria(
 '500+ pzas',
-'$${precio500Mas.toStringAsFixed(2)}',
+'\$${precio500Mas.toStringAsFixed(2)}',
 AppTheme.maderaAmbar,
 ),
 ],
