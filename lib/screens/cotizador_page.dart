@@ -1817,13 +1817,13 @@ mainAxisAlignment:
 MainAxisAlignment.spaceBetween,
 children: [
 Text(
-'1-99 pzas: $${p1.toStringAsFixed(2)}',
+'1-99 pzas:\$${p1.toStringAsFixed(2)}',
 style: const TextStyle(
 fontSize: 12.5,
 fontWeight: FontWeight.w600),
 ),
 Text(
-'Total c/IVA: $$totIvaTxt',
+'Total c/IVA:\$$totIvaTxt',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 14.5,
@@ -1834,7 +1834,7 @@ color: AppTheme.verdeBosque,
 ),
 const SizedBox(height: 4),
 Text(
-'100-499 pzas: $${p100.toStringAsFixed(2)}  •  500+ pzas: $${p500.toStringAsFixed(2)} (s/IVA)',
+'100-499 pzas: \$${p100.toStringAsFixed(2)}  •  500+ pzas: \$${p500.toStringAsFixed(2)} (s/IVA)',
 style: TextStyle(
 fontSize: 11.5,
 color: Colors.grey.shade700,
