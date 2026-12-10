@@ -5,7 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../db/db_helper.dart';
 
 class NubeSync {
-  static const String supabaseUrl = 'https://supabase.co';
+  static const String supabaseUrl =
+      'https://supabase.co';
   static const String supabaseKey =
       'sb_publishable_NSa9_LWs9O_N61ZM4ZQ8Bw_Otz7OvW3';
 
@@ -74,7 +75,6 @@ class NubeSync {
 
       for (final tabla in _tablasSync) {
         try {
-          // 1. Verificar si la tabla existe localmente
           final existeLocal = await db.rawQuery(
             "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
             [tabla],
@@ -83,7 +83,6 @@ class NubeSync {
 
           final campoUnico = _claveUnica[tabla];
 
-          // 2. Subir registros locales hacia Supabase
           final locales = await db.query(tabla);
           if (locales.isNotEmpty) {
             if (campoUnico != null) {
@@ -100,7 +99,6 @@ class NubeSync {
             }
           }
 
-          // 3. Descargar registros remotos hacia SQLite local
           final remotos = await client.from(tabla).select();
           for (final row in remotos) {
             final mapRemoto = Map<String, dynamic>.from(row as Map);
