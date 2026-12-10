@@ -1131,213 +1131,214 @@ setStateSheet(() => mpId = v);
 },
 ),
 const SizedBox(height: 8),
-Row(
-children: [
-if (esMaderaActual) ...[
-Expanded(
-child: TextField(
-controller: largoCorteCtrl,
-decoration: const InputDecoration(
-labelText: 'Largo corte (")',
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-],
-Expanded(
-child: TextField(
-controller: cantCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Cantidad',
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: AppTheme.maderaAmbar,
-padding: const EdgeInsets.symmetric(
-horizontal: 14, vertical: 14),
-),
-onPressed: () {
-if (cantPiezas <= 0) return;
-HapticFeedback.lightImpact();
-final sub = cUnitPreview * cantPiezas;
-final ptTotalItem =
-esMaderaActual ? (ptPreview * cantPiezas) : 0.0;
-final det = esMaderaActual && largoCorteIn > 0
-? 'Corte ${largoCorteIn.toStringAsFixed(2)}" (${ptPreview.toStringAsFixed(2)} PT/pz)'
-: txt(mpActual, 'unidad', def: 'Pieza');
-setStateSheet(() {
-materialesCot.add({
-'materia_prima_id': mpActual['id'],
-'mp_codigo': txt(mpActual, 'codigo'),
-'mp_nombre': txt(mpActual, 'nombre'),
-'cantidad': cantPiezas,
-'detalle_corte': det,
-'pt_total': ptTotalItem,
-'costo_unitario': cUnitPreview,
-'subtotal': sub,
-});
-largoCorteCtrl.clear();
-cantCtrl.text = '1';
-});
-},
-icon: const Icon(Icons.add),
-label: const Text('Agregar'),
-),
-],
-),
-if (materialesCot.isNotEmpty) ...[
-const SizedBox(height: 8),
-...materialesCot.asMap().entries.map((entry) {
-final idx = entry.key;
-final it = entry.value;
-final subTxt =
-numVal(it, 'subtotal').toStringAsFixed(2);
-return Card(
-margin: const EdgeInsets.only(bottom: 6),
-child: ListTile(
-dense: true,
-title: Text(
-'${numVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')}',
-style:
-const TextStyle(fontWeight: FontWeight.bold),
-),
-subtitle: Text(
-'${txt(it, 'detalle_corte')} | $$subTxt',
-),
-trailing: IconButton(
-icon: const Icon(Icons.delete_outline,
-color: Colors.red, size: 20),
-onPressed: () {
-HapticFeedback.lightImpact();
-setStateSheet(
-() => materialesCot.removeAt(idx));
-},
-),
-),
-);
-}),
-],
-const Divider(height: 22),
-Row(
-children: [
-Expanded(
-child: TextField(
-controller: transporteCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Flete / Transp. ($)',
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-Expanded(
-child: TextField(
-controller: certificacionCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Sello HT ($)',
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-Expanded(
-child: TextField(
-controller: utilidadPctCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Margen (%)',
-),
-onChanged: () {
-precioManualActivo = false;
-setStateSheet(() {});
-},
-),
-),
-],
-),
-const SizedBox(height: 10),
-Container(
-padding: const EdgeInsets.all(12),
-decoration: BoxDecoration(
-color: AppTheme.verdeMentaSuave.withOpacity(0.5),
-borderRadius: BorderRadius.circular(14),
-border: Border.all(
-color: AppTheme.verdeEsmeralda.withOpacity(0.3),
-),
-),
-child: Column(
-children: [
-Row(
-children: [
-Expanded(
-child: TextField(
-controller: precioFinalCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Precio 1-99 pzas s/IVA ($)',
-),
-onChanged: () {
-precioManualActivo = true;
-setStateSheet(() {});
-},
-),
-),
-const SizedBox(width: 12),
-Column(
-crossAxisAlignment: CrossAxisAlignment.end,
-children: [
-Text(
-'Costo Base: $${costoBaseTotal.toStringAsFixed(2)}',
-style: const TextStyle(fontSize: 12),
-),
-Text(
-'IVA 16%: $${ivaFinal.toStringAsFixed(2)}',
-style: const TextStyle(fontSize: 12),
-),
-Text(
-'Total c/IVA: $${totalConIvaFinal.toStringAsFixed(2)}',
-style: const TextStyle(
-fontWeight: FontWeight.bold,
-color: AppTheme.verdeBosque,
-fontSize: 15,
-),
-),
-],
-),
-],
-),
-const Divider(height: 16),
-Row(
-children: [
-Expanded(
-child: TextField(
-controller: desc100Ctrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Desc. 100-499 (%)',
-isDense: true,
-),
-onChanged: () => setStateSheet(() {}),
-),
-),
-const SizedBox(width: 8),
-Expanded(
-child: TextField(
-controller: desc500Ctrl,
+                    Row(
+                      children: [
+                        if (esMaderaActual) ...[
+                          Expanded(
+                            child: TextField(
+                              controller: largoCorteCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Largo corte (")',
+                              ),
+                              onChanged: (val) => setStateSheet(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: TextField(
+                            controller: cantCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Cantidad',
+                            ),
+                            onChanged: (val) => setStateSheet(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.maderaAmbar,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 14),
+                          ),
+                          onPressed: () {
+                            if (cantPiezas <= 0) return;
+                            HapticFeedback.lightImpact();
+                            final sub = cUnitPreview * cantPiezas;
+                            final ptTotalItem =
+                                esMaderaActual ? (ptPreview * cantPiezas) : 0.0;
+                            final det = esMaderaActual && largoCorteIn > 0
+                                ? 'Corte ${largoCorteIn.toStringAsFixed(2)}" (${ptPreview.toStringAsFixed(2)} PT/pz)'
+                                : txt(mpActual, 'unidad', def: 'Pieza');
+
+                            setStateSheet(() {
+                              materialesCot.add({
+                                'materia_prima_id': mpActual['id'],
+                                'mp_codigo': txt(mpActual, 'codigo'),
+                                'mp_nombre': txt(mpActual, 'nombre'),
+                                'cantidad': cantPiezas,
+                                'detalle_corte': det,
+                                'pt_total': ptTotalItem,
+                                'costo_unitario': cUnitPreview,
+                                'subtotal': sub,
+                              });
+                              largoCorteCtrl.clear();
+                              cantCtrl.text = '1';
+                            });
+                          },
+                          icon: const Icon(Icons.add),
+                          label: const Text('Agregar'),
+                        ),
+                      ],
+                    ),
+                    if (materialesCot.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ...materialesCot.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final it = entry.value;
+                        final subTxt =
+                            numVal(it, 'subtotal').toStringAsFixed(2);
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          child: ListTile(
+                            dense: true,
+                            title: Text(
+                              '${numVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              '${txt(it, 'detalle_corte')} | \$$subTxt',
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline,
+                                  color: Colors.red, size: 20),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                setStateSheet(
+                                    () => materialesCot.removeAt(idx));
+                              },
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                    const Divider(height: 22),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: transporteCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Flete / Transp. (\$)',
+                            ),
+                            onChanged: (val) => setStateSheet(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: certificacionCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Sello HT (\$)',
+                            ),
+                            onChanged: (val) => setStateSheet(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: utilidadPctCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Margen (%)',
+                            ),
+                            onChanged: (val) {
+                              precioManualActivo = false;
+                              setStateSheet(() {});
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.verdeMentaSuave.withOpacity(0.5),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppTheme.verdeEsmeralda.withOpacity(0.3),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: precioFinalCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Precio 1-99 pzas s/IVA (\$)',
+                                  ),
+                                  onChanged: (val) {
+                                    precioManualActivo = true;
+                                    setStateSheet(() {});
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'Costo Base: \$${costoBaseTotal.toStringAsFixed(2)}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  Text(
+                                    'IVA 16%: \$${ivaFinal.toStringAsFixed(2)}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  Text(
+                                    'Total c/IVA: \$${totalConIvaFinal.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.verdeBosque,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: desc100Ctrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Desc. 100-499 (%)',
+                                    isDense: true,
+                                  ),
+                                  onChanged: (val) => setStateSheet(() {}),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: desc500Ctrl,
 keyboardType: TextInputType.number,
 decoration: const InputDecoration(
 labelText: 'Desc. 500+ (%)',
 isDense: true,
 ),
-onChanged: () => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 ),
 ),
 ],
@@ -1366,584 +1367,44 @@ AppTheme.maderaAmbar,
 ],
 ),
 ),
-const SizedBox(height: 10),
-TextField(
-controller: condicionesPagoCtrl,
-decoration: const InputDecoration(
-labelText: 'Condiciones Comerciales / Pago',
-),
-),
-const SizedBox(height: 14),
-SizedBox(
-width: double.infinity,
-child: ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-padding: const EdgeInsets.symmetric(vertical: 15),
-),
-onPressed: guardando
-? null
-: () async {
-if (clienteCtrl.text.trim().isEmpty ||
-proyectoCtrl.text.trim().isEmpty) {
-ScaffoldMessenger.of(ctx).showSnackBar(
-const SnackBar(
-content: Text(
-'Captura el Cliente y el Nombre del Modelo.'),
-),
-);
-return;
-}
-setStateSheet(() => guardando = true);
-try {
-HapticFeedback.mediumImpact();
-final paqueteInterno = {
-'tipo': tipoProducto,
-'dirigido_a': dirigidoACtrl.text.trim(),
-'tablas_sup': tablasSup3D,
-'tablas_inf': tablasInf3D,
-'tacones_frontales': taconesFrontales3D,
-'filas_hacia_atras': filasHaciaAtras3D,
-'tablas_enlace_sup': tablasEnlaceSup3D,
-'tablas_enlace_inf': tablasEnlaceInf3D,
-'entrelazar_sup': entrelazarSup3D,
-'entrelazar_inf': entrelazarInf3D,
-'con_diagonales': conDiagonales3D,
-'ingenieria': ingRes,
-'condiciones_pago':
-condicionesPagoCtrl.text.trim(),
-'transporte': transporte,
-'certificacion': certificacion,
-'utilidad_pct': margenPct,
-'desc_100_499_pct': desc100Pct,
-'desc_500_mas_pct': desc500Pct,
-'precio_1_99': precioSinIvaFinal,
-'precio_100_499': precio100_499,
-'precio_500_mas': precio500Mas,
-'precio_manual': precioManualActivo,
-'aprobada':
-datosInternos['aprobada'] == true,
-'modelo_codigo':
-datosInternos['modelo_codigo']
-?.toString() ??
-'',
-'items': materialesCot,
-};
-final registro = {
-'cliente_nombre': clienteCtrl.text.trim(),
-'modelo_id': 0,
-'nombre_proyecto': proyectoCtrl.text.trim(),
-'tipo_producto': jsonEncode(paqueteInterno),
-'largo_in': largo3D > 0 ? largo3D : 48.0,
-'ancho_in': ancho3D > 0 ? ancho3D : 40.0,
-'alto_in': alto3D,
-'precio_sin_iva': precioSinIvaFinal,
-'iva': ivaFinal,
-'total_con_iva': totalConIvaFinal,
-};
-if (esEdicion) {
-await db.update(
-'cotizaciones',
-registro,
-where: 'id = ?',
-whereArgs: [cotExistente['id']],
-);
-} else {
-registro['folio'] =
-await DBHelper.generarFolioDiario(
-'cotizaciones');
-registro['fecha'] = DateFormat('yyyy-MM-dd')
-.format(DateTime.now());
-await db.insert('cotizaciones', registro);
-}
-await NubeSync.sincronizarAhora();
-if (ctx.mounted) Navigator.pop(ctx);
-await _cargarCotizaciones();
-} catch (e) {
-if (ctx.mounted) {
-setStateSheet(() => guardando = false);
-ScaffoldMessenger.of(ctx).showSnackBar(
-SnackBar(
-content: Text('Error al guardar: $e'),
-backgroundColor: Colors.red.shade700,
-),
-);
-}
-}
-},
-icon: Icon(guardando
-? Icons.hourglass_top
-: Icons.save_rounded),
-label: Text(guardando
-? 'GUARDANDO...'
-: (esEdicion
-? 'Actualizar Cotización'
-: 'Guardar Cotización')),
-),
-),
-const SizedBox(height: 18),
-],
-),
-),
-);
-},
-),
-);
-} catch (e) {
-if (mounted) {
-ScaffoldMessenger.of(context).showSnackBar(
-SnackBar(
-content: Text('Error al abrir formulario: $e'),
-backgroundColor: Colors.red.shade700,
-),
-);
-}
-}
-}
-    Widget _chipIngenieria(String titulo, String valor, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            titulo,
-            style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700),
-          ),
-          Text(
-            valor,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _controlContador({
-    required String titulo,
-    required int valor,
-    required VoidCallback onMenos,
-    required VoidCallback onMas,
-  }) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.verdeEsmeralda.withOpacity(0.35)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  titulo,
-                  style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 150),
-                  child: Text(
-                    '$valor pzs',
-                    key: ValueKey(valor),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.verdeBosque,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  onMenos();
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.remove,
-                      size: 16, color: AppTheme.textoOscuro),
-                ),
-              ),
-              const SizedBox(width: 4),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  onMas();
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: AppTheme.verdeMentaSuave,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.add,
-                      size: 16, color: AppTheme.verdeBosque),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final totalCotizado = _cotizaciones.fold(
-        0.0, (sum, item) => sum + numVal(item, 'total_con_iva'));
-    final aprobadasCount = _cotizaciones
-        .where((c) => _decodificarInterno(c)['aprobada'] == true)
-        .length;
-    final kpiVolumen = (totalCotizado / 1000).toStringAsFixed(1);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cotizador e Ingeniería 3D'),
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: AppTheme.gradientePrincipal),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          HapticFeedback.mediumImpact();
-          _abrirFormularioCotizacion();
-        },
-        icon: const Icon(Icons.add_box_rounded),
-        label: const Text('Nueva Cotización',
-            style: TextStyle(fontWeight: FontWeight.bold)),
-      ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-            decoration: const BoxDecoration(
-              gradient: AppTheme.gradientePrincipal,
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(24),
-                bottomRight: Radius.circular(24),
-              ),
-            ),
-            child: Row(
-              children: [
-                _kpiCard(
-                  icono: Icons.description_outlined,
-                  titulo: 'Cotizaciones',
-                  valor: '${_cotizaciones.length}',
-                ),
-                const SizedBox(width: 8),
-                _kpiCard(
-                  icono: Icons.verified_outlined,
-                  titulo: 'Aprobadas',
-                  valor: '$aprobadasCount',
-                ),
-                const SizedBox(width: 8),
-                _kpiCard(
-                  icono: Icons.payments_outlined,
-                  titulo: 'Volumen c/IVA',
-                  valor: '\$${kpiVolumen}k',
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _cargando
-                ? const Center(child: CircularProgressIndicator())
-                : _cotizaciones.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.architecture,
-                                size: 64, color: Colors.grey.shade400),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Aún no hay cotizaciones.\nToca "Nueva Cotización" para diseñar en 3D.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey.shade600),
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-                        itemCount: _cotizaciones.length,
-                        itemBuilder: (ctx, i) {
-                          final c = _cotizaciones[i];
-                          final interno = _decodificarInterno(c);
-                          final tipoLimpio = interno['tipo']?.toString() ??
-                              txt(c, 'tipo_producto');
-                          final aprobada = interno['aprobada'] == true;
-                          final modCod =
-                              interno['modelo_codigo']?.toString() ?? '';
-                          final p1 = numVal(interno, 'precio_1_99',
-                              def: numVal(c, 'precio_sin_iva'));
-                          final p100 = numVal(interno, 'precio_100_499',
-                              def: p1 * 0.96);
-                          final p500 = numVal(interno, 'precio_500_mas',
-                              def: p1 * 0.92);
-                          final totIvaTxt =
-                              numVal(c, 'total_con_iva').toStringAsFixed(2);
-
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.verdeMentaSuave,
-                                          borderRadius:
-                                              BorderRadius.circular(20),
+                       Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.fondoCalido,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              '1-99 pzas: \$${p1.toStringAsFixed(2)}',
+                                              style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600),
+                                            ),
+                                            Text(
+                                              'Total c/IVA: \$$totIvaTxt',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 14.5,
+                                                color: AppTheme.verdeBosque,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        child: Text(
-                                          'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: AppTheme.verdeBosque,
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '100-499 pzas: \$${p100.toStringAsFixed(2)}  •  500+ pzas: \$${p500.toStringAsFixed(2)} (s/IVA)',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: Colors.grey.shade700,
                                           ),
                                         ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: aprobada
-? AppTheme.verdeBosque
-: AppTheme.maderaCrema,
-borderRadius:
-BorderRadius.circular(20),
-),
-child: Row(
-mainAxisSize: MainAxisSize.min,
-children: [
-Icon(
-aprobada
-? Icons.check_circle
-: Icons.pending_actions,
-size: 14,
-color: aprobada
-? Colors.white
-: AppTheme.maderaAmbar,
-),
-const SizedBox(width: 4),
-Text(
-aprobada
-? 'Aprobada ($modCod)'
-: 'En Revisión',
-style: TextStyle(
-color: aprobada
-? Colors.white
-: AppTheme.maderaAmbar,
-fontWeight: FontWeight.bold,
-fontSize: 11,
-),
-),
-],
-),
-),
-],
-),
-const SizedBox(height: 10),
-Text(
-txt(c, 'cliente_nombre'),
-style: const TextStyle(
-fontSize: 17,
-fontWeight: FontWeight.bold,
-color: AppTheme.textoOscuro,
-),
-),
-const SizedBox(height: 2),
-Text(
-'$tipoLimpio: ${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}")',
-style:
-TextStyle(color: Colors.grey.shade700),
-),
-const SizedBox(height: 8),
-Container(
-padding: const EdgeInsets.all(10),
-decoration: BoxDecoration(
-color: AppTheme.fondoCalido,
-borderRadius: BorderRadius.circular(10),
-),
-child: Column(
-crossAxisAlignment:
-CrossAxisAlignment.start,
-children: [
-Row(
-mainAxisAlignment:
-MainAxisAlignment.spaceBetween,
-children: [
-Text(
-'1-99 pzas: $${p1.toStringAsFixed(2)}',
-style: const TextStyle(
-fontSize: 12.5,
-fontWeight: FontWeight.w600),
-),
-Text(
-'Total c/IVA: $$totIvaTxt',
-style: const TextStyle(
-fontWeight: FontWeight.bold,
-fontSize: 14.5,
-color: AppTheme.verdeBosque,
-),
-),
-],
-),
-const SizedBox(height: 4),
-Text(
-'100-499 pzas: $${p100.toStringAsFixed(2)}  •  500+ pzas: $${p500.toStringAsFixed(2)} (s/IVA)',
-style: TextStyle(
-fontSize: 11.5,
-color: Colors.grey.shade700,
-),
-),
-],
-),
-),
-const SizedBox(height: 10),
-Wrap(
-spacing: 6,
-runSpacing: 6,
-children: [
-OutlinedButton.icon(
-onPressed: () =>
-_abrirFormularioCotizacion(
-cotExistente: c),
-icon: const Icon(Icons.edit, size: 16),
-label: const Text('Editar'),
-),
-OutlinedButton.icon(
-onPressed: () => _exportarPdfCon3D(c),
-icon: const Icon(Icons.picture_as_pdf,
-size: 16),
-label: const Text('PDF 3D'),
-),
-OutlinedButton.icon(
-onPressed: () => _exportarPdfCon3D(c,
-compartirDirecto: true),
-icon: const Icon(Icons.share, size: 16),
-label: const Text('Compartir'),
-),
-OutlinedButton.icon(
-onPressed: _accionEnCurso
-? null
-: () => _duplicarCotizacion(c),
-icon: const Icon(Icons.copy, size: 16),
-label: const Text('Duplicar'),
-),
-if (!aprobada)
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor:
-AppTheme.maderaAmbar,
-),
-onPressed: _accionEnCurso
-? null
-: () => _aprobarYCrearModelo(c),
-icon: const Icon(Icons.check_circle,
-size: 16),
-label: const Text('Aprobar'),
-),
-ElevatedButton.icon(
-onPressed: _accionEnCurso
-? null
-: () =>
-_convertirCotizacionAVenta(c),
-icon: const Icon(Icons.point_of_sale,
-size: 16),
-label: const Text('Pasar a Venta'),
-),
-],
-),
-],
-),
-),
-);
-},
-),
-),
-],
-),
-);
-}
-Widget _kpiCard({
-required IconData icono,
-required String titulo,
-required String valor,
-}) {
-return Expanded(
-child: Container(
-padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-decoration: BoxDecoration(
-color: Colors.white.withOpacity(0.14),
-borderRadius: BorderRadius.circular(14),
-border: Border.all(color: Colors.white.withOpacity(0.2)),
-),
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-Icon(icono, color: AppTheme.maderaCrema, size: 18),
-const SizedBox(height: 4),
-Text(
-valor,
-style: const TextStyle(
-color: Colors.white,
-fontSize: 17,
-fontWeight: FontWeight.bold,
-),
-),
-Text(
-titulo,
-style: TextStyle(
-color: Colors.white.withOpacity(0.85),
-fontSize: 11,
-),
-),
-],
-),
-),
-);
-}
-}
+                                      ],
+                                    ),
+                                  ),
