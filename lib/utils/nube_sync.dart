@@ -1,18 +1,20 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../db/db_helper.dart';
 
 class NubeSync {
   static const String supabaseUrl =
-            'https://' 'vxmoyvshjgccnbumftpl' '.supabase.co';
+      'https://' 'vxmoyvshjgccnbumftpl' '.supabase.co';
+
   static const String supabaseKey =
       'sb_publishable_NSa9_LWs9O_N61ZM4ZQ8Bw_Otz7OvW3';
 
   static bool _inicializado = false;
   static bool _sincronizando = false;
   static Timer? _timerSync;
+  static String ultimoEstado = 'Sin sincronizar aún';
 
   static const List<String> _tablasSync = [
     'config',
@@ -58,17 +60,31 @@ class NubeSync {
 
       _timerSync?.cancel();
       _timerSync = Timer.periodic(
-        const Duration(seconds: 12),
+        const Duration(seconds: 15),
         (_) => sincronizarAhora(),
       );
     } catch (e) {
-      debugPrint('Error iniciando NubeSync: $e');
+      ultimoEstado = 'Error init: $e';
     }
   }
 
-  static Future<void> sincronizarAhora() async {
-    if (!_inicializado || _sincronizando) return;
+  static Future<String> sincronizarAhora({BuildContext? context}) async {
+    if (!_inicializado) {
+      await iniciar();
+    }
+    if (!_inicializado) {
+      if (context != null && context.mounted) {
+        _mostrarAviso(context, ultimoEstado, esError: true);
+      }
+      return ultimoEstado;
+    }
+    if (_sincronizando) return 'Sincronización en curso...';
+
     _sincronizando = true;
+    int subidos = 0;
+    int bajados = 0;
+    final List<String> errores = [];
+
     try {
       final client = Supabase.instance.client;
       final db = await DBHelper.database;
@@ -91,12 +107,11 @@ class NubeSync {
                 copia.remove('id');
                 return copia;
               }).toList();
-              await client
-                  .from(tabla)
-                  .upsert(sinId, onConflict: campoUnico);
+              await client.from(tabla).upsert(sinId, onConflict: campoUnico);
             } else {
               await client.from(tabla).upsert(locales);
             }
+            subidos += locales.length;
           }
 
           final remotos = await client.from(tabla).select();
@@ -133,15 +148,38 @@ class NubeSync {
                 conflictAlgorithm: ConflictAlgorithm.replace,
               );
             }
+            bajados++;
           }
         } catch (e) {
-          debugPrint('Sync salto tabla $tabla: $e');
+          errores.add('$tabla: $e');
         }
       }
+
+      if (errores.isNotEmpty) {
+        ultimoEstado = 'Parcial (↑$subidos ↓$bajados) | ${errores.first}';
+      } else {
+        ultimoEstado = 'Nube OK: ↑$subidos subidos, ↓$bajados descargados';
+      }
     } catch (e) {
-      debugPrint('Error general NubeSync: $e');
+      ultimoEstado = 'Error red: $e';
     } finally {
       _sincronizando = false;
     }
+
+    if (context != null && context.mounted) {
+      _mostrarAviso(context, ultimoEstado, esError: errores.isNotEmpty);
+    }
+    return ultimoEstado;
+  }
+
+  static void _mostrarAviso(BuildContext context, String msg,
+      {bool esError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: const TextStyle(fontSize: 12)),
+        backgroundColor: esError ? Colors.red.shade800 : Colors.green.shade800,
+        duration: const Duration(seconds: 6),
+      ),
+    );
   }
 }
