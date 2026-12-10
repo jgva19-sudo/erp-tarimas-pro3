@@ -69,7 +69,7 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
         onDestinationSelected: (i) {
           HapticFeedback.selectionClick();
           setState(() => _indice = i);
-          NubeSync.sincronizarAhora();
+          NubeSync.sincronizarAhora(context: context);
         },
         destinations: const [
           NavigationDestination(
