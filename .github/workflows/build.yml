@@ -1,4 +1,4 @@
-name: Compilar APK ERP Tarimas
+name: Compilar ERP Tarimas (Android y Windows)
 
 on:
   push:
@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build_android:
+    name: Compilar Android (APK)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -82,15 +83,78 @@ jobs:
       - name: Compilar APK Release con versión ascendente
         run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
 
-      - name: Publicar APK en GitHub Releases
+      - name: Guardar APK temporalmente
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  build_windows:
+    name: Compilar Windows (EXE)
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Habilitar plataforma Windows
+        run: flutter create --platforms=windows .
+
+      - name: Instalar dependencias de Flutter
+        run: flutter pub get
+
+      - name: Compilar ejecutable de Windows
+        run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+
+      - name: Empaquetar carpeta Release en ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "ERP-Tarimas-Windows.zip" -Force
+
+      - name: Guardar ZIP de Windows temporalmente
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: ERP-Tarimas-Windows.zip
+
+  publicar_release:
+    name: Publicar Android y Windows en GitHub Releases
+    needs: [build_android, build_windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Descargar APK compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-release
+          path: release_files
+
+      - name: Descargar ZIP de Windows compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release_files
+
+      - name: Publicar en GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: ERP Tarimas v1.0.${{ github.run_number }}
           body: |
             Actualización automática #${{ github.run_number }}
-            - Descarga el archivo **app-release.apk** e instálalo en tu dispositivo Android.
-          files: build/app/outputs/flutter-apk/app-release.apk
+            - **Android:** Descarga `app-release.apk` e instálalo en tu teléfono o tablet.
+            - **Windows (Laptop):** Descarga `ERP-Tarimas-Windows.zip`, descomprímelo en una carpeta y ejecuta el archivo `.exe`.
+          files: |
+            release_files/app-release.apk
+            release_files/ERP-Tarimas-Windows.zip
           draft: false
           prerelease: false
         env:
