@@ -1,4 +1,5 @@
-import '../database/db_helper.dart';
+import '../db/db_helper.dart';
+
 
 class CodigosProductos {
   static const Map<String, String> tiposProducto = {
