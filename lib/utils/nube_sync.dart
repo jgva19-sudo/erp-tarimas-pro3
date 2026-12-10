@@ -6,7 +6,7 @@ import '../db/db_helper.dart';
 
 class NubeSync {
   static const String supabaseUrl =
-      'https://supabase.co';
+            'https://' 'vxmoyvshjgccnbumftpl' '.supabase.co';
   static const String supabaseKey =
       'sb_publishable_NSa9_LWs9O_N61ZM4ZQ8Bw_Otz7OvW3';
 
