@@ -29,7 +29,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configurar Android, Firma Release Real y ProGuard
+      - name: Configurar Android, Firma Release y ProGuard
         run: |
           if [ -f android/app/src/main/AndroidManifest.xml ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
@@ -41,13 +41,6 @@ jobs:
 
           keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
 
-          cat << 'EOF' > android/key.properties
-          storePassword=Tarimas2026
-          keyPassword=Tarimas2026
-          keyAlias=tarimas
-          storeFile=release.jks
-          EOF
-
           cat << 'EOF' > android/app/proguard-rules.pro
           -dontwarn com.google.mlkit.vision.text.chinese.**
           -dontwarn com.google.mlkit.vision.text.devanagari.**
@@ -55,77 +48,39 @@ jobs:
           -dontwarn com.google.mlkit.vision.text.korean.**
           EOF
 
-          cat << 'EOF' > android/app/build.gradle.kts
-          import java.util.Properties
-          import java.io.FileInputStream
+          python3 - << 'EOF'
+          path = "android/app/build.gradle.kts"
+          with open(path, "r") as f:
+              txt = f.read()
 
-          plugins {
-              id("com.android.application")
-              id("kotlin-android")
-              id("dev.flutter.flutter-gradle-plugin")
-          }
-
-          val keystoreProperties = Properties()
-          val keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-          }
-
-          android {
-              namespace = "com.solucionesintegrales.erp_tarimas_pro3"
-              compileSdk = flutter.compileSdkVersion
-              ndkVersion = flutter.ndkVersion
-
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = JavaVersion.VERSION_17.toString()
-              }
-
-              defaultConfig {
-                  applicationId = "com.solucionesintegrales.erp_tarimas_pro3"
-                  minSdk = 23
-                  targetSdk = flutter.targetSdkVersion
-                  versionCode = ${{ github.run_number }}
-                  versionName = "1.0.${{ github.run_number }}"
-              }
-
+          signing_block = '''
               signingConfigs {
                   create("release") {
-                      keyAlias = keystoreProperties.getProperty("keyAlias")
-                      keyPassword = keystoreProperties.getProperty("keyPassword")
-                      storeFile = file(keystoreProperties.getProperty("storeFile"))
-                      storePassword = keystoreProperties.getProperty("storePassword")
+                      keyAlias = "tarimas"
+                      keyPassword = "Tarimas2026"
+                      storeFile = file("release.jks")
+                      storePassword = "Tarimas2026"
                   }
               }
-
-              buildTypes {
-                  release {
-                      signingConfig = signingConfigs.getByName("release")
-                      isMinifyEnabled = true
-                      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-                  }
-              }
-
               lint {
                   checkReleaseBuilds = false
                   abortOnError = false
               }
-          }
+              buildTypes {'''
 
-          flutter {
-              source = "../.."
-          }
+          txt = txt.replace("    buildTypes {", signing_block, 1)
+          txt = txt.replace('signingConfig = signingConfigs.getByName("debug")',
+                            'signingConfig = signingConfigs.getByName("release")\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")')
+
+          with open(path, "w") as f:
+              f.write(txt)
           EOF
 
       - name: Instalar dependencias de Flutter
         run: flutter pub get
 
-      - name: Compilar APK Release
-        run: flutter build apk --release
+      - name: Compilar APK Release con versión ascendente
+        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
 
       - name: Publicar APK en GitHub Releases
         uses: softprops/action-gh-release@v2
