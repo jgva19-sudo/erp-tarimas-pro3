@@ -96,14 +96,19 @@ jobs:
 
           sdk_patch = '''
           subprojects {
-              afterEvaluate {
-                  if (project.hasProperty("android")) {
-                      val androidExt = project.extensions.getByName("android")
+              val configurarSdk: (Project) -> Unit = { p ->
+                  if (p.hasProperty("android")) {
+                      val androidExt = p.extensions.getByName("android")
                       val setCompileSdk = androidExt.javaClass.methods.find {
                           it.name == "setCompileSdkVersion" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
                       }
                       setCompileSdk?.invoke(androidExt, 36)
                   }
+              }
+              if (project.state.executed) {
+                  configurarSdk(project)
+              } else {
+                  project.afterEvaluate { configurarSdk(this) }
               }
           }
           '''
