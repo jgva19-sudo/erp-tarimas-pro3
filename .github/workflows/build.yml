@@ -61,7 +61,7 @@ jobs:
       - name: Instalar Flutter en Windows con Git
         shell: pwsh
         run: |
-                  git clone https://github.com/flutter/flutter.git -b stable --depth 1 C:\flutter
+          git clone https://github.com -b stable --depth 1 C:\flutter
           echo "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter create --platforms=windows .
       - run: flutter pub get
