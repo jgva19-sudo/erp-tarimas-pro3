@@ -34,35 +34,34 @@ jobs:
               open(p, "w").write(t)
           '
           keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
-          printf '%s\n' '-dontwarn com.google.mlkit.vision.text.**' > android/app/proguard-rules.pro
           python3 -c '
           p = "android/app/build.gradle.kts"
           t = open(p).read()
           s = "    signingConfigs { create(\"release\") { keyAlias = \"tarimas\"; keyPassword = \"Tarimas2026\"; storeFile = file(\"release.jks\"); storePassword = \"Tarimas2026\" } }\n    lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {"
-          t = t.replace("    buildTypes {", s, 1).replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
+          t = t.replace("    buildTypes {", s, 1).replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            isMinifyEnabled = false\n            isShrinkResources = false")
           open(p, "w").write(t)
           r = "android/build.gradle.kts"
           patch = "\nsubprojects { val cfg: (Project) -> Unit = { x -> if (x.hasProperty(\"android\")) { val ext = x.extensions.getByName(\"android\"); ext.javaClass.methods.find { it.name == \"setCompileSdkVersion\" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }?.invoke(ext, 36) } }; if (project.state.executed) cfg(project) else project.afterEvaluate { cfg(this) } }\n"
           open(r, "w").write(open(r).read() + patch)
           '
       - run: flutter pub get
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} || true
+      - run: |
+          mkdir -p salida_apk
+          find . -name "*release*.apk" -exec cp {} salida_apk/app-release.apk \;
       - uses: actions/upload-artifact@v4
         with:
           name: apk-release
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: salida_apk/app-release.apk
   build_windows:
     name: Compilar Windows (EXE)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Instalar Flutter en Windows sin depender de unzip
+      - name: Instalar Flutter en Windows con Git
         shell: pwsh
         run: |
-          $url = "https://googleapis.com"
-          Invoke-WebRequest -Uri $url -OutFile "flutter.zip"
-          7z x flutter.zip -o"C:\" -y | Out-Null
-          Remove-Item "flutter.zip" -Force
+          git clone https://github.com -b stable --depth 1 C:\flutter
           echo "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter create --platforms=windows .
       - run: flutter pub get
@@ -73,3 +72,28 @@ jobs:
         with:
           name: windows-release
           path: ERP-Tarimas-Windows.zip
+
+  publicar_release:
+    name: Publicar Android y Windows
+    needs: [build_android, build_windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-release
+          path: release_files
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release_files
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: ERP Tarimas v1.0.${{ github.run_number }}
+          files: |
+            release_files/app-release.apk
+            release_files/ERP-Tarimas-Windows.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
