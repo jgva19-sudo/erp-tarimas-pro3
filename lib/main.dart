@@ -11,14 +11,21 @@ import 'screens/embalaje_page.dart';
 import 'screens/ventas_page.dart';
 import 'utils/nube_sync.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
+
+  try {
+    await NubeSync.iniciar();
+  } catch (e) {
+    debugPrint('Error iniciando NubeSync: $e');
+  }
+
   runApp(const ErpTarimasApp());
-  NubeSync.iniciar();
 }
 
 class ErpTarimasApp extends StatelessWidget {
@@ -53,6 +60,16 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     EmbalajePage(),
     VentasPage(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(seconds: 1), () {
+      if (mounted) {
+        NubeSync.sincronizarAhora(context: context);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
