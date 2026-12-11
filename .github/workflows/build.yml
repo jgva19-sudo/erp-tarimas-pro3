@@ -30,7 +30,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configurar Android, Permisos, Firma Release y ProGuard
+      - name: Configurar Android, Permisos, SDK 36, Firma Release y ProGuard
         run: |
           if [ -f android/app/src/main/AndroidManifest.xml ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
@@ -89,6 +89,26 @@ jobs:
 
           with open(path, "w") as f:
               f.write(txt)
+
+          root_gradle = "android/build.gradle.kts"
+          with open(root_gradle, "r") as f:
+              r_txt = f.read()
+
+          sdk_patch = '''
+          subprojects {
+              afterEvaluate {
+                  if (project.hasProperty("android")) {
+                      val androidExt = project.extensions.getByName("android")
+                      val setCompileSdk = androidExt.javaClass.methods.find {
+                          it.name == "setCompileSdkVersion" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
+                      }
+                      setCompileSdk?.invoke(androidExt, 36)
+                  }
+              }
+          }
+          '''
+          with open(root_gradle, "w") as f:
+              f.write(r_txt + "\n" + sdk_patch)
           EOF
 
       - name: Instalar dependencias de Flutter
