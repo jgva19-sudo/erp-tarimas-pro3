@@ -6,10 +6,10 @@ import '../db/db_helper.dart';
 
 class NubeSync {
   static const String supabaseUrl =
-      'https://' 'vxmoyvshjgccnbumftpl' '.supabase.co';
+      'https://supabase.co';
 
   static const String supabaseKey =
-      'sb_publishable_NSa9_LWs9O_N61ZM4ZQ8Bw_Otz7OvW3';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4bW95dnNoamdjY25idW1mdHBsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNDM5ODAsImV4cCI6MjExMTkxOTk4MH0.w0QGdB4jj4ovgMdin-GOuAxI7ySjsgt4TvNq1W-pwe8';
 
   static bool _inicializado = false;
   static bool _sincronizando = false;
