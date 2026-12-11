@@ -2,9 +2,7 @@ name: Compilar ERP Tarimas (Android y Windows)
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
@@ -13,191 +11,89 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-
     steps:
-      - name: Descargar código del repositorio
-        uses: actions/checkout@v4
-
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-
-      - name: Configurar Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
-
-      - name: Configurar Android, Permisos, SDK 36, Firma Release y ProGuard
+      - name: Configurar Android
         run: |
-          if [ -f android/app/src/main/AndroidManifest.xml ]; then
-            cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
-          fi
+          [ -f android/app/src/main/AndroidManifest.xml ] && cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
           flutter create --platforms=android --org com.solucionesintegrales .
-          if [ -f /tmp/AndroidManifest.xml ]; then
-            cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-          fi
-
-          python3 - << 'EOF'
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest_path, "r") as f:
-              m_txt = f.read()
-          if "android.permission.INTERNET" not in m_txt:
-              m_txt = m_txt.replace(
-                  "<application",
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application',
-                  1
-              )
-              with open(manifest_path, "w") as f:
-                  f.write(m_txt)
-          EOF
-
+          [ -f /tmp/AndroidManifest.xml ] && cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          t = open(p).read()
+          if "INTERNET" not in t:
+              t = t.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application", 1)
+              open(p, "w").write(t)
+          '
           keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
-
-          cat << 'EOF' > android/app/proguard-rules.pro
-          -dontwarn com.google.mlkit.vision.text.chinese.**
-          -dontwarn com.google.mlkit.vision.text.devanagari.**
-          -dontwarn com.google.mlkit.vision.text.japanese.**
-          -dontwarn com.google.mlkit.vision.text.korean.**
-          EOF
-
-          python3 - << 'EOF'
-          path = "android/app/build.gradle.kts"
-          with open(path, "r") as f:
-              txt = f.read()
-
-          signing_block = '''
-              signingConfigs {
-                  create("release") {
-                      keyAlias = "tarimas"
-                      keyPassword = "Tarimas2026"
-                      storeFile = file("release.jks")
-                      storePassword = "Tarimas2026"
-                  }
-              }
-              lint {
-                  checkReleaseBuilds = false
-                  abortOnError = false
-              }
-              buildTypes {'''
-
-          txt = txt.replace("    buildTypes {", signing_block, 1)
-          txt = txt.replace('signingConfig = signingConfigs.getByName("debug")',
-                            'signingConfig = signingConfigs.getByName("release")\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")')
-
-          with open(path, "w") as f:
-              f.write(txt)
-
-          root_gradle = "android/build.gradle.kts"
-          with open(root_gradle, "r") as f:
-              r_txt = f.read()
-
-          sdk_patch = '''
-          subprojects {
-              val configurarSdk: (Project) -> Unit = { p ->
-                  if (p.hasProperty("android")) {
-                      val androidExt = p.extensions.getByName("android")
-                      val setCompileSdk = androidExt.javaClass.methods.find {
-                          it.name == "setCompileSdkVersion" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
-                      }
-                      setCompileSdk?.invoke(androidExt, 36)
-                  }
-              }
-              if (project.state.executed) {
-                  configurarSdk(project)
-              } else {
-                  project.afterEvaluate { configurarSdk(this) }
-              }
-          }
-          '''
-          with open(root_gradle, "w") as f:
-              f.write(r_txt + "\n" + sdk_patch)
-          EOF
-
-      - name: Instalar dependencias de Flutter
-        run: flutter pub get
-
-      - name: Compilar APK Release con versión ascendente
-        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
-
-      - name: Guardar APK temporalmente
-        uses: actions/upload-artifact@v4
+          printf '%s\n' '-dontwarn com.google.mlkit.vision.text.**' > android/app/proguard-rules.pro
+          python3 -c '
+          p = "android/app/build.gradle.kts"
+          t = open(p).read()
+          s = "    signingConfigs { create(\"release\") { keyAlias = \"tarimas\"; keyPassword = \"Tarimas2026\"; storeFile = file(\"release.jks\"); storePassword = \"Tarimas2026\" } }\n    lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {"
+          t = t.replace("    buildTypes {", s, 1).replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
+          open(p, "w").write(t)
+          r = "android/build.gradle.kts"
+          patch = "\nsubprojects { val cfg: (Project) -> Unit = { x -> if (x.hasProperty(\"android\")) { val ext = x.extensions.getByName(\"android\"); ext.javaClass.methods.find { it.name == \"setCompileSdkVersion\" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }?.invoke(ext, 36) } }; if (project.state.executed) cfg(project) else project.afterEvaluate { cfg(this) } }\n"
+          open(r, "w").write(open(r).read() + patch)
+          '
+      - run: flutter pub get
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
         with:
           name: apk-release
           path: build/app/outputs/flutter-apk/app-release.apk
-   build_windows:
+  build_windows:
     name: Compilar Windows (EXE)
     runs-on: windows-latest
-
     steps:
-      - name: Descargar código del repositorio
-        uses: actions/checkout@v4
-
-      - name: Agregar Git usr bin al PATH
+      - uses: actions/checkout@v4
+      - name: Habilitar unzip en Windows
         shell: pwsh
         run: echo "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Configurar Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
-
-      - name: Habilitar plataforma Windows
-        run: flutter create --platforms=windows .
-
-      - name: Instalar dependencias de Flutter
-        run: flutter pub get
-
-      - name: Compilar ejecutable de Windows
-        run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
-
-      - name: Empaquetar carpeta Release en ZIP
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "ERP-Tarimas-Windows.zip" -Force
-
-      - name: Guardar ZIP de Windows temporalmente
-        uses: actions/upload-artifact@v4
+      - run: flutter create --platforms=windows .
+      - run: flutter pub get
+      - run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+      - shell: pwsh
+        run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "ERP-Tarimas-Windows.zip" -Force
+      - uses: actions/upload-artifact@v4
         with:
           name: windows-release
           path: ERP-Tarimas-Windows.zip
 
   publicar_release:
-    name: Publicar Android y Windows en GitHub Releases
+    name: Publicar Android y Windows
     needs: [build_android, build_windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-
     steps:
-      - name: Descargar APK compilado
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: apk-release
           path: release_files
-
-      - name: Descargar ZIP de Windows compilado
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: windows-release
           path: release_files
-
-      - name: Publicar en GitHub Releases
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: ERP Tarimas v1.0.${{ github.run_number }}
-          body: |
-            Actualización automática #${{ github.run_number }}
-            - **Android:** Descarga `app-release.apk` e instálalo en tu teléfono o tablet.
-            - **Windows (Laptop):** Descarga `ERP-Tarimas-Windows.zip`, descomprímelo en una carpeta y ejecuta el archivo `.exe`.
           files: |
             release_files/app-release.apk
             release_files/ERP-Tarimas-Windows.zip
-          draft: false
-          prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
