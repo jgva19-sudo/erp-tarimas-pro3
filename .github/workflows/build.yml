@@ -127,7 +127,7 @@ jobs:
         with:
           name: apk-release
           path: build/app/outputs/flutter-apk/app-release.apk
-  build_windows:
+   build_windows:
     name: Compilar Windows (EXE)
     runs-on: windows-latest
 
