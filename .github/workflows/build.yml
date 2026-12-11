@@ -56,13 +56,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Habilitar unzip en Windows
+      - name: Instalar Flutter en Windows sin depender de unzip
         shell: pwsh
-        run: echo "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
+        run: |
+          $url = "https://googleapis.com"
+          Invoke-WebRequest -Uri $url -OutFile "flutter.zip"
+          7z x flutter.zip -o"C:\" -y | Out-Null
+          Remove-Item "flutter.zip" -Force
+          echo "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter create --platforms=windows .
       - run: flutter pub get
       - run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
@@ -72,28 +73,3 @@ jobs:
         with:
           name: windows-release
           path: ERP-Tarimas-Windows.zip
-
-  publicar_release:
-    name: Publicar Android y Windows
-    needs: [build_android, build_windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: apk-release
-          path: release_files
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-release
-          path: release_files
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: ERP Tarimas v1.0.${{ github.run_number }}
-          files: |
-            release_files/app-release.apk
-            release_files/ERP-Tarimas-Windows.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
