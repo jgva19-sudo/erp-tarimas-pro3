@@ -30,7 +30,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configurar Android, Firma Release y ProGuard
+      - name: Configurar Android, Permisos, Firma Release y ProGuard
         run: |
           if [ -f android/app/src/main/AndroidManifest.xml ]; then
             cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
@@ -39,6 +39,20 @@ jobs:
           if [ -f /tmp/AndroidManifest.xml ]; then
             cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           fi
+
+          python3 - << 'EOF'
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r") as f:
+              m_txt = f.read()
+          if "android.permission.INTERNET" not in m_txt:
+              m_txt = m_txt.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application',
+                  1
+              )
+              with open(manifest_path, "w") as f:
+                  f.write(m_txt)
+          EOF
 
           keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
 
