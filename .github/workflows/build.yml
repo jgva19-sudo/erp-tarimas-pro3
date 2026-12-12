@@ -32,7 +32,8 @@ jobs:
           if "INTERNET" not in t:
               t = t.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application", 1)
               open(p, "w").write(t)
-          '          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.jks
+          '
+          keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
           python3 -c '
           p = "android/app/build.gradle.kts"
           t = open(p).read()
@@ -43,14 +44,8 @@ jobs:
           patch = "\nsubprojects { val cfg: (Project) -> Unit = { x -> if (x.hasProperty(\"android\")) { val ext = x.extensions.getByName(\"android\"); ext.javaClass.methods.find { it.name == \"setCompileSdkVersion\" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }?.invoke(ext, 36) } }; if (project.state.executed) cfg(project) else project.afterEvaluate { cfg(this) } }\n"
           open(r, "w").write(open(r).read() + patch)
           '
-                - name: Escapar signos de pesos sueltos en Dart
-        shell: pwsh
-        run: |
-          $f = "lib/screens/cotizador_page.dart"
-          $t = Get-Content $f -Raw -Encoding UTF8
-          $t = [regex]::Replace($t, '(?<!\\)\$(?![a-zA-Z_{])', '\$')
-          Set-Content $f -Value $t -Encoding UTF8 -NoNewline
-
+      - name: Escapar signos de pesos sueltos en Dart
+        run: python3 -c 'import re; p="lib/screens/cotizador_page.dart"; t=open(p,encoding="utf-8").read(); t=re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", t); open(p,"w",encoding="utf-8").write(t)'
       - run: flutter pub get
       - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} || true
       - run: |
@@ -68,8 +63,15 @@ jobs:
       - name: Instalar Flutter en Windows con Git
         shell: pwsh
         run: |
-          git clone https://github.com/flutter/flutter.git -b stable --depth 1 C:\flutter
+          git clone https://github.com -b stable --depth 1 C:\flutter
           echo "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Escapar signos de pesos sueltos en Dart
+        shell: pwsh
+        run: |
+          $f = "lib/screens/cotizador_page.dart"
+          $t = Get-Content $f -Raw -Encoding UTF8
+          $t = [regex]::Replace($t, '(?<!\\)\$(?![a-zA-Z_{])', '\$')
+          Set-Content $f -Value $t -Encoding UTF8 -NoNewline
       - run: flutter create --platforms=windows .
       - run: flutter pub get
       - run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
