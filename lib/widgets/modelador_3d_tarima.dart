@@ -666,3 +666,10 @@ final double x, y, z, w, h, d;
 final Color color;
 _Caja3D(this.x, this.y, this.z, this.w, this.h, this.d, this.color);
 }
+ hLatPostes: hLatPostes,
+                      hLatTravesanos: hLatTravesanos,
+                      hLatDiagTipo: hLatDiagTipo,
+                      hCabPostes: hCabPostes,
+                      hCabTravesanos: hCabTravesanos,
+                      hCabDiagTipo: hCabDiagTipo,
+                      hTapaTablas: hTapaTablas,
