@@ -318,12 +318,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
           _detectarSubensambleDesdeDetalle(txt(it, 'detalle_corte')) ==
           'ACCESORIOS');
 
-      final planoPrincipalBytes = await _renderizarWidgetPlano(
+           final planoPrincipalBytes = await _renderizarWidgetPlano(
         Modelador3DTarima(
           largoIn: largo,
           anchoIn: ancho,
           altoIn: alto,
           tipoProducto: tipo,
+          conSaques: tipo.toUpperCase().contains('SAQUE'),
           modoLaminaPdf: true,
           accPostesEsquina: tieneAccesorios,
           accLarguerosSup: tieneAccesorios,
@@ -333,6 +334,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
         width: 780,
         height: 330,
       );
+
 
       final Map<String, Uint8List> planosSubensambles = {};
       final tipoUp = tipo.toUpperCase();
