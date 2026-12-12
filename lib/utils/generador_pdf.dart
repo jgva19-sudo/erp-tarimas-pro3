@@ -991,7 +991,7 @@ child: pw.Image(imgPdf, fit: pw.BoxFit.contain),
 }
 }
 final bytes = await pdf.save();
-await entregarPdf(
+await _entregarPdf(
 bytes,
 'Nota_Entrega${txt(nota, 'folio')}.pdf',
 compartirDirecto: compartirDirecto,
@@ -1087,7 +1087,7 @@ color: colorPrimario)),
 ),
 );
 final bytes = await pdf.save();
-await entregarPdf(
+await _entregarPdf(
 bytes,
 'Nota_Venta${txt(venta, 'folio')}.pdf',
 compartirDirecto: compartirDirecto,
