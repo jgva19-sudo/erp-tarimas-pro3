@@ -612,7 +612,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       int hBasePolinMpId = intVal(datosInternos, 'h_base_polin_mp', def: defMpId);
       int hBaseTablaMpId = intVal(datosInternos, 'h_base_tabla_mp', def: defMpId);
       int hBasePolines = intVal(datosInternos, 'h_base_polines', def: 3);
-      int hBaseTablas = intVal(datosInternos, 'h_base_tablas', def: 6);
+           int hBaseTablas = intVal(datosInternos, 'h_base_tablas', def: 6);
 
       int hLatPosteMpId = intVal(datosInternos, 'h_lat_poste_mp', def: defMpId);
       int hLatTravMpId = intVal(datosInternos, 'h_lat_trav_mp', def: defMpId);
@@ -621,7 +621,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       int hLatTravesanos = intVal(datosInternos, 'h_lat_travesanos', def: 3);
       String hLatDiagTipo =
           datosInternos['h_lat_diag_tipo']?.toString() ?? 'En V (2 por lado)';
-      List<int> hLatClarosSel = (datosInternos['h_lat_claros'] as List? ??)
+      List<int> hLatClarosSel = (datosInternos['h_lat_claros'] as List? ?? [])
           .map((e) => int.tryParse(e.toString()) ?? 0)
           .toList();
 
@@ -632,7 +632,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       int hCabTravesanos = intVal(datosInternos, 'h_cab_travesanos', def: 3);
       String hCabDiagTipo =
           datosInternos['h_cab_diag_tipo']?.toString() ?? '1 Diagonal (/)';
-      List<int> hCabClarosSel = (datosInternos['h_cab_claros'] as List? ??)
+      List<int> hCabClarosSel = (datosInternos['h_cab_claros'] as List? ?? [])
           .map((e) => int.tryParse(e.toString()) ?? 0)
           .toList();
 
