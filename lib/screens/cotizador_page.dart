@@ -2452,7 +2452,7 @@ cotId =
 await _guardarSeguro('cotizaciones', data);
 }
 for (final it in itemsMateriales) {
-await guardarSeguro('cotizacion_items', {
+await _guardarSeguro('cotizacion_items', {
 'cotizacion_id': cotId,
 'mp_codigo': txt(it, 'mp_codigo'),
 'mp_nombre': txt(it, 'mp_nombre'),
@@ -2467,7 +2467,7 @@ await guardarSeguro('cotizacion_items', {
 }
 try {
 await NubeSync.sincronizarAhora();
-} catch () {}
+} catch (_) {}
 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
 await _cargarCotizaciones();
 if (mounted) {
