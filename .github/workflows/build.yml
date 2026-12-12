@@ -32,8 +32,7 @@ jobs:
           if "INTERNET" not in t:
               t = t.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application", 1)
               open(p, "w").write(t)
-          '
-          keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
+          '          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.jks
           python3 -c '
           p = "android/app/build.gradle.kts"
           t = open(p).read()
