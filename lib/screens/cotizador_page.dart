@@ -152,7 +152,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
     try {
       await _asegurarColumnasCotizaciones();
       final db = await DBHelper.database;
-      final res = await db.query('cotizaciones', orderBy: 'id DESC');
+            final res = await db.query('cotizaciones', orderBy: 'fecha DESC, folio DESC, id DESC');
       if (mounted) {
         setState(() {
           _cotizaciones = res;
