@@ -1,12 +1,17 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../utils/calculos_madera.dart';
+import '../utils/codigos_productos.dart';
 import '../utils/etiquetas_qr_pdf.dart';
 import '../utils/generador_pdf.dart';
 import '../utils/ingenieria_tarimas.dart';
 import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
+import '../widgets/modelador_3d_tarima.dart';
 
 class ModelosPage extends StatefulWidget {
   const ModelosPage({super.key});
@@ -42,7 +47,9 @@ class _ModelosPageState extends State<ModelosPage>
     final db = await DBHelper.database;
     final mods = await db.query('modelos', orderBy: 'id DESC');
     final ords = await db.rawQuery('''
-      SELECT o.*, m.codigo as mod_codigo, m.nombre as mod_nombre
+      SELECT o.*, m.codigo as mod_codigo, m.nombre as mod_nombre,
+             m.tipo as mod_tipo, m.largo_in as mod_largo_in,
+             m.ancho_in as mod_ancho_in, m.alto_in as mod_alto_in
       FROM ordenes_fabricacion o
       LEFT JOIN modelos m ON o.modelo_id = m.id
       ORDER BY o.id DESC
@@ -147,9 +154,59 @@ class _ModelosPageState extends State<ModelosPage>
 
     return agrupado.values.toList();
   }
+
+  Future<Uint8List?> _capturarPlanoModelo({
+    required String tipo,
+    required double largoIn,
+    required double anchoIn,
+    required double altoIn,
+  }) async {
+    if (!mounted) return null;
+    final key = GlobalKey();
+    final overlay = Overlay.of(context);
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        left: -2500,
+        top: -2500,
+        child: Material(
+          color: Colors.white,
+          child: SizedBox(
+            width: 780,
+            height: 330,
+            child: Modelador3DTarima(
+              boundaryKey: key,
+              tipoProducto: tipo,
+              largoIn: largoIn > 0 ? largoIn : 48.0,
+              anchoIn: anchoIn > 0 ? anchoIn : 40.0,
+              altoIn: altoIn,
+              modoLaminaPdf: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    await Future.delayed(const Duration(milliseconds: 160));
+    Uint8List? bytes;
+    try {
+      final boundary =
+          key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary != null) {
+        final img = await boundary.toImage(pixelRatio: 2.0);
+        final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+        bytes = bd?.buffer.asUint8List();
+      }
+    } catch (_) {}
+    entry.remove();
+    return bytes;
+  }
+
   Future<void> _duplicarModelo(Map<String, dynamic> modOrigen) async {
     final db = await DBHelper.database;
-    final nuevoCod = 'MOD-${(_modelos.length + 1).toString().padLeft(3, '0')}';
+    final prefijo = CodigosProductos.detectarPrefijo(
+      '${txt(modOrigen, 'codigo')} ${txt(modOrigen, 'tipo')}',
+    );
+    final nuevoCod = await CodigosProductos.siguienteCodigo(prefijo);
 
     final nuevoId = await db.insert('modelos', {
       'codigo': nuevoCod,
@@ -185,7 +242,7 @@ class _ModelosPageState extends State<ModelosPage>
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Modelo duplicado como $nuevoCod'),
+          content: Text('Modelo duplicado con consecutivo $nuevoCod'),
           backgroundColor: const Color(0xFF1B5E20),
         ),
       );
@@ -204,12 +261,13 @@ class _ModelosPageState extends State<ModelosPage>
       return;
     }
 
-    final codCtrl = TextEditingController(
-        text: 'MOD-${(_modelos.length + 1).toString().padLeft(3, '0')}');
+    String prefijoSel = 'TT';
+    final codInicial = await CodigosProductos.siguienteCodigo(prefijoSel);
+    final codCtrl = TextEditingController(text: codInicial);
     final nomCtrl = TextEditingController();
-    String tipoSel = 'Tarima';
     final largoModCtrl = TextEditingController(text: '48');
     final anchoModCtrl = TextEditingController(text: '40');
+    final altoModCtrl = TextEditingController(text: '5.5');
     final margenCtrl = TextEditingController(text: '30');
 
     int mpSelId = materias.first['id'] as int;
@@ -248,35 +306,47 @@ class _ModelosPageState extends State<ModelosPage>
                   const Text('Nuevo Modelo / Producto Terminado',
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: prefijoSel,
+                    decoration: const InputDecoration(
+                        labelText: 'Categoría / Tipo de Producto'),
+                    items: CodigosProductos.tiposProducto.entries.map((e) {
+                      return DropdownMenuItem<String>(
+                        value: e.key,
+                        child: Text('${e.key} - ${e.value}'),
+                      );
+                    }).toList(),
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      final sig = await CodigosProductos.siguienteCodigo(v);
+                      setStateSheet(() {
+                        prefijoSel = v;
+                        codCtrl.text = sig;
+                        if (v == 'THUA' && altoModCtrl.text == '5.5') {
+                          altoModCtrl.text = '36';
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
+                          flex: 2,
                           child: TextField(
                               controller: codCtrl,
-                              decoration:
-                                  const InputDecoration(labelText: 'Código'))),
+                              decoration: const InputDecoration(
+                                  labelText: 'Código Consecutivo'))),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          value: tipoSel,
-                          decoration: const InputDecoration(labelText: 'Tipo'),
-                          items: const [
-                            DropdownMenuItem(
-                                value: 'Tarima', child: Text('Tarima')),
-                            DropdownMenuItem(
-                                value: 'Huacal', child: Text('Huacal')),
-                            DropdownMenuItem(
-                                value: 'Embalaje', child: Text('Embalaje')),
-                          ],
-                          onChanged: (v) => setStateSheet(() => tipoSel = v!),
-                        ),
-                      ),
+                          flex: 3,
+                          child: TextField(
+                              controller: nomCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Nombre del Modelo *'))),
                     ],
                   ),
-                  TextField(
-                      controller: nomCtrl,
-                      decoration: const InputDecoration(
-                          labelText: 'Nombre del Modelo')),
                   Row(
                     children: [
                       Expanded(
@@ -284,13 +354,19 @@ class _ModelosPageState extends State<ModelosPage>
                               controller: largoModCtrl,
                               decoration: const InputDecoration(
                                   labelText: 'Largo (in)'))),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                           child: TextField(
                               controller: anchoModCtrl,
                               decoration: const InputDecoration(
                                   labelText: 'Ancho (in)'))),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child: TextField(
+                              controller: altoModCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Alto (in)'))),
+                      const SizedBox(width: 6),
                       Expanded(
                           child: TextField(
                               controller: margenCtrl,
@@ -384,55 +460,61 @@ class _ModelosPageState extends State<ModelosPage>
                   }),
                   const Divider(),
                   Text(
-'Costo Material: \$${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: \$${precioSug.toStringAsFixed(2)}',
-style: const TextStyle(fontWeight: FontWeight.bold),
-),
-const SizedBox(height: 10),
-SizedBox(
-width: double.infinity,
-child: ElevatedButton(
-onPressed: () async {
-if (nomCtrl.text.trim().isEmpty || despiece.isEmpty) {
-return;
-}
-final modId = await db.insert('modelos', {
-'codigo': codCtrl.text.trim().toUpperCase(),
-'nombre': nomCtrl.text.trim(),
-'tipo': tipoSel,
-'largo_in': CalculosMadera.parsearFraccion(
-largoModCtrl.text),
-'ancho_in': CalculosMadera.parsearFraccion(
-anchoModCtrl.text),
-'costo_total': costoMatTotal,
-'precio_sugerido': precioSug,
-'stock_terminado': 0.0,
-});
-for (final d in despiece) {
-await db.insert('modelo_items', {
-'modelo_id': modId,
-'materia_prima_id': d['materia_prima_id'],
-'descripcion_pieza': d['descripcion_pieza'],
-'cantidad': d['cantidad'],
-'detalle_corte': d['detalle_corte'],
-'subtotal': d['subtotal'],
-});
-}
-await NubeSync.sincronizarAhora();
-if (ctx.mounted) Navigator.pop(ctx);
-_cargarTodo();
-},
-child: const Text('Guardar Modelo'),
-),
-),
-],
-),
-),
-);
-},
-),
-);
-}
-    Future<void> _abrirFormularioOrdenFabricacion({
+                    'Costo Material: \$${costoMatTotal.toStringAsFixed(2)} | Precio Sugerido: \$${precioSug.toStringAsFixed(2)}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        if (nomCtrl.text.trim().isEmpty || despiece.isEmpty) {
+                          return;
+                        }
+                        final tipoNombre =
+                            CodigosProductos.tiposProducto[prefijoSel] ??
+                                'Tarima';
+                        final modId = await db.insert('modelos', {
+                          'codigo': codCtrl.text.trim().toUpperCase(),
+                          'nombre': nomCtrl.text.trim(),
+                          'tipo': tipoNombre,
+                          'largo_in': CalculosMadera.parsearFraccion(
+                              largoModCtrl.text),
+                          'ancho_in': CalculosMadera.parsearFraccion(
+                              anchoModCtrl.text),
+                          'alto_in': CalculosMadera.parsearFraccion(
+                              altoModCtrl.text),
+                          'costo_total': costoMatTotal,
+                          'precio_sugerido': precioSug,
+                          'stock_terminado': 0.0,
+                        });
+                        for (final d in despiece) {
+                          await db.insert('modelo_items', {
+                            'modelo_id': modId,
+                            'materia_prima_id': d['materia_prima_id'],
+                            'descripcion_pieza': d['descripcion_pieza'],
+                            'cantidad': d['cantidad'],
+                            'detalle_corte': d['detalle_corte'],
+                            'subtotal': d['subtotal'],
+                          });
+                        }
+                        await NubeSync.sincronizarAhora();
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _cargarTodo();
+                      },
+                      child: const Text('Guardar Modelo'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _abrirFormularioOrdenFabricacion({
     Map<String, dynamic>? modeloInicial,
   }) async {
     if (_modelos.isEmpty) {
@@ -663,77 +745,78 @@ child: const Text('Guardar Modelo'),
                             const Divider(height: 8),
                             Text(
                               alcanza
-? '✔ Disponible: ${disp.toStringAsFixed(2)} | Descontar: ${tablasReq.toStringAsFixed(2)}'
-: '✖ Disponible: ${disp.toStringAsFixed(2)} — FALTAN ${faltante.toStringAsFixed(2)}',
-style: TextStyle(
-fontSize: 12,
-fontWeight: FontWeight.bold,
-color: alcanza
-? const Color(0xFF1B5E20)
-: Colors.red,
-),
-),
-],
-),
-),
-);
-}),
-const SizedBox(height: 10),
-SizedBox(
-width: double.infinity,
-child: ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-),
-icon: const Icon(Icons.precision_manufacturing),
-label: Text(todoDisponible
-? 'Lanzar Orden $folioNuevo y Descontar Almacén'
-: 'Revisa Cantidad o Stock Insuficiente'),
-onPressed: !todoDisponible
-? null
-: () async {
-await db.transaction((txn) async {
-for (final itemAg in consumosAgrupados) {
-final mpId = itemAg['materia_prima_id'];
-final reqTotal =
-numVal(itemAg, 'tablas_requeridas');
-await txn.rawUpdate(
-'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
-[reqTotal, mpId],
-);
-}
-final opTxt = operadorCtrl.text.trim().isEmpty
-? 'Sin asignar'
-: operadorCtrl.text.trim();
-final notaTaller =
-'Operador: $opTxt | Turno: $turnoSel | Destajo: \$${totalDestajo.toStringAsFixed(2)}'
-'${notasCtrl.text.trim().isNotEmpty ? ' | ${notasCtrl.text.trim()}' : ''}';
-await txn.insert('ordenes_fabricacion', {
-'folio': folioNuevo,
-'modelo_id': modIdSel,
-'cantidad': cantLote,
-'fecha': DateFormat('yyyy-MM-dd')
-.format(DateTime.now()),
-'estatus': 'EN PROCESO',
-'notas': notaTaller,
-});
-});
-await NubeSync.sincronizarAhora();
-if (ctx.mounted) Navigator.pop(ctx);
-_cargarTodo();
-},
-),
-),
-],
-),
-),
-);
-},
-),
-);
-}
-    Future<void> _abrirOptimizadorCortes() async {
+                                  ? '✔ Disponible: ${disp.toStringAsFixed(2)} | Descontar: ${tablasReq.toStringAsFixed(2)}'
+                                  : '✖ Disponible: ${disp.toStringAsFixed(2)} — FALTAN ${faltante.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: alcanza
+                                    ? const Color(0xFF1B5E20)
+                                    : Colors.red,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1B5E20),
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.precision_manufacturing),
+                      label: Text(todoDisponible
+                          ? 'Lanzar Orden $folioNuevo y Descontar Almacén'
+                          : 'Revisa Cantidad o Stock Insuficiente'),
+                      onPressed: !todoDisponible
+                          ? null
+                          : () async {
+                              await db.transaction((txn) async {
+                                for (final itemAg in consumosAgrupados) {
+                                  final mpId = itemAg['materia_prima_id'];
+                                  final reqTotal =
+                                      numVal(itemAg, 'tablas_requeridas');
+                                  await txn.rawUpdate(
+                                    'UPDATE materia_prima SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE id = ?',
+                                    [reqTotal, mpId],
+                                  );
+                                }
+                                final opTxt = operadorCtrl.text.trim().isEmpty
+                                    ? 'Sin asignar'
+                                    : operadorCtrl.text.trim();
+                                final notaTaller =
+                                    'Operador: $opTxt | Turno: $turnoSel | Destajo: \$${totalDestajo.toStringAsFixed(2)}'
+                                    '${notasCtrl.text.trim().isNotEmpty ? ' | ${notasCtrl.text.trim()}' : ''}';
+                                await txn.insert('ordenes_fabricacion', {
+                                  'folio': folioNuevo,
+                                  'modelo_id': modIdSel,
+                                  'cantidad': cantLote,
+                                  'fecha': DateFormat('yyyy-MM-dd')
+                                      .format(DateTime.now()),
+                                  'estatus': 'EN PROCESO',
+                                  'notas': notaTaller,
+                                });
+                              });
+                              await NubeSync.sincronizarAhora();
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              _cargarTodo();
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _abrirOptimizadorCortes() async {
     final tablaMadreCtrl = TextEditingController(text: '96');
     final cortePrinCtrl = TextEditingController(text: '40');
     final corteSecCtrl = TextEditingController(text: '4');
@@ -863,7 +946,18 @@ _cargarTodo();
       return copia;
     }).toList();
 
-    await GeneradorPdf.imprimirOrdenFabricacion(orden, despieceAjustado);
+    final planoBytes = await _capturarPlanoModelo(
+      tipo: txt(orden, 'mod_tipo', def: 'Tarima'),
+      largoIn: numVal(orden, 'mod_largo_in', def: 48.0),
+      anchoIn: numVal(orden, 'mod_ancho_in', def: 40.0),
+      altoIn: numVal(orden, 'mod_alto_in', def: 5.5),
+    );
+
+    await GeneradorPdf.imprimirOrdenFabricacion(
+      orden,
+      despieceAjustado,
+      planoBytes: planoBytes,
+    );
   }
 
   @override
@@ -961,89 +1055,89 @@ _cargarTodo();
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       OutlinedButton.icon(
-icon: const Icon(Icons.copy, size: 16),
-label: const Text('Duplicar'),
-onPressed: () => _duplicarModelo(m),
-),
-const SizedBox(width: 8),
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor:
-const Color(0xFF1B5E20),
-foregroundColor: Colors.white,
-),
-icon: const Icon(Icons.play_arrow,
-size: 18),
-label: const Text('Producir'),
-onPressed: () =>
-_abrirFormularioOrdenFabricacion(
-modeloInicial: m),
-),
-],
-),
-],
-),
-),
-);
-},
-),
-_ordenes.isEmpty
-? const Center(
-child: Text('No hay órdenes de fabricación.'))
-: ListView.builder(
-padding: const EdgeInsets.only(bottom: 80),
-itemCount: _ordenes.length,
-itemBuilder: (ctx, i) {
-final o = _ordenes[i];
-final enProceso = txt(o, 'estatus') == 'EN PROCESO';
-final cantTxt =
-numVal(o, 'cantidad').toStringAsFixed(0);
-final notasTxt = txt(o, 'notas');
-return Card(
-margin: const EdgeInsets.symmetric(
-horizontal: 12, vertical: 6),
-child: ListTile(
-title: Text(
-'${txt(o, 'folio')} - ${txt(o, 'mod_nombre')}',
-style: const TextStyle(
-fontWeight: FontWeight.bold)),
-subtitle: Text(
-'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'
-'${notasTxt.isNotEmpty ? '\n$notasTxt' : ''}',
-),
-isThreeLine: notasTxt.isNotEmpty,
-trailing: Row(
-mainAxisSize: MainAxisSize.min,
-children: [
-if (enProceso)
-IconButton(
-icon: const Icon(Icons.check_circle,
-color: Colors.green),
-tooltip: 'Terminar Orden',
-onPressed: () => _terminarOrden(o),
-),
-IconButton(
-icon: const Icon(Icons.qr_code_2,
-color: Color(0xFF1B5E20)),
-tooltip: 'Etiqueta QR Lote / NIMF-15',
-onPressed: () =>
-EtiquetasQrPdf.imprimirEtiquetaLote(
-orden: o),
-),
-IconButton(
-icon: const Icon(Icons.picture_as_pdf,
-color: Colors.red),
-tooltip: 'Imprimir Orden PDF',
-onPressed: () => _verPdfOrden(o),
-),
-],
-),
-),
-);
-},
-),
-],
-),
-);
-}
+                                        icon: const Icon(Icons.copy, size: 16),
+                                        label: const Text('Duplicar'),
+                                        onPressed: () => _duplicarModelo(m),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFF1B5E20),
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        icon: const Icon(Icons.play_arrow,
+                                            size: 18),
+                                        label: const Text('Producir'),
+                                        onPressed: () =>
+                                            _abrirFormularioOrdenFabricacion(
+                                                modeloInicial: m),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                _ordenes.isEmpty
+                    ? const Center(
+                        child: Text('No hay órdenes de fabricación.'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 80),
+                        itemCount: _ordenes.length,
+                        itemBuilder: (ctx, i) {
+                          final o = _ordenes[i];
+                          final enProceso = txt(o, 'estatus') == 'EN PROCESO';
+                          final cantTxt =
+                              numVal(o, 'cantidad').toStringAsFixed(0);
+                          final notasTxt = txt(o, 'notas');
+                          return Card(
+                            margin: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            child: ListTile(
+                              title: Text(
+                                  '${txt(o, 'folio')} - ${txt(o, 'mod_nombre')}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              subtitle: Text(
+                                'Cant: $cantTxt pzas | Fecha: ${txt(o, 'fecha')} | ${txt(o, 'estatus')}'
+                                '${notasTxt.isNotEmpty ? '\n$notasTxt' : ''}',
+                              ),
+                              isThreeLine: notasTxt.isNotEmpty,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (enProceso)
+                                    IconButton(
+                                      icon: const Icon(Icons.check_circle,
+                                          color: Colors.green),
+                                      tooltip: 'Terminar Orden',
+                                      onPressed: () => _terminarOrden(o),
+                                    ),
+                                  IconButton(
+                                    icon: const Icon(Icons.qr_code_2,
+                                        color: Color(0xFF1B5E20)),
+                                    tooltip: 'Etiqueta QR Lote / NIMF-15',
+                                    onPressed: () =>
+                                        EtiquetasQrPdf.imprimirEtiquetaLote(
+                                            orden: o),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.picture_as_pdf,
+                                        color: Colors.red),
+                                    tooltip: 'Imprimir Orden PDF',
+                                    onPressed: () => _verPdfOrden(o),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ],
+            ),
+    );
+  }
 }
