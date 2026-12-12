@@ -1584,7 +1584,6 @@ materialesCot
                       entrelazarSup: entrelazarSup3D,
                       entrelazarInf: entrelazarInf3D,
                       conDiagonales: conDiagonales3D,
-                                            conDiagonales: conDiagonales3D,
                       hLatPostes: hLatPostes,
                       hLatTravesanos: hLatTravesanos,
                       hLatDiagTipo: hLatDiagTipo,
