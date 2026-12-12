@@ -978,11 +978,12 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                                     : Colors.black87,
                                               ),
                                             ),
-                                            onPressed: () {
+                                              onSelected: (_) {
                                               setStateSheet(() {
                                                 subensambleSel = idTab;
                                               });
                                             },
+
                                           ),
                                         );
                                       }).toList(),
