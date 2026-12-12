@@ -130,6 +130,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
     required bool entrelazarSup,
     required bool entrelazarInf,
     required bool conDiagonales,
+    int hLatPostes = 3,
+    int hLatTravesanos = 3,
+    String hLatDiagTipo = 'En V (2 por lado)',
+    int hCabPostes = 2,
+    int hCabTravesanos = 3,
+    String hCabDiagTipo = '1 Diagonal (/)',
+    int hTapaTablas = 5,
   }) async {
     try {
       final repaintBoundary = RenderRepaintBoundary();
@@ -174,6 +181,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   entrelazarSup: entrelazarSup,
                   entrelazarInf: entrelazarInf,
                   conDiagonales: conDiagonales,
+                  hLatPostes: hLatPostes,
+                  hLatTravesanos: hLatTravesanos,
+                  hLatDiagTipo: hLatDiagTipo,
+                  hCabPostes: hCabPostes,
+                  hCabTravesanos: hCabTravesanos,
+                  hCabDiagTipo: hCabDiagTipo,
+                  hTapaTablas: hTapaTablas,
                   rotY: 0.65,
                   rotX: 0.42,
                 ),
@@ -196,10 +210,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
       return null;
     }
   }
-
   Future<void> _exportarPdfCon3D(
     Map<String, dynamic> cot, {
     bool compartirDirecto = false,
+    bool esInterna = false,
   }) async {
     final interno = _decodificarInterno(cot);
     final tipoLimpio = interno['tipo']?.toString() ?? 'Tarima de Tacón';
@@ -207,12 +221,20 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final ancho = numVal(cot, 'ancho_in', def: 40);
     final alto = numVal(cot, 'alto_in', def: 0);
 
+    final esHuacal = tipoLimpio.toLowerCase().contains('huacal') ||
+        tipoLimpio.toLowerCase().contains('caja');
+    final pisoPallet = interno['h_piso_pallet'] == true;
+
     final enlaceSup = intVal(interno, 'tablas_enlace_sup',
         def: intVal(interno, 'tablas_enlace', def: 3));
     final enlaceInf = intVal(interno, 'tablas_enlace_inf', def: 2);
-    final entSup = interno['entrelazar_sup'] ??
-        (interno['entrelazar_tacones'] != false);
-    final entInf = interno['entrelazar_inf'] != false;
+    final entSup = esHuacal && !pisoPallet
+        ? false
+        : (interno['entrelazar_sup'] ??
+            (interno['entrelazar_tacones'] != false));
+    final entInf = esHuacal && !pisoPallet
+        ? false
+        : (interno['entrelazar_inf'] != false);
     final conDiag = interno['con_diagonales'] != false;
 
     final imgBytes = await _capturarImagen3DOffscreen(
@@ -220,15 +242,29 @@ class _CotizadorPageState extends State<CotizadorPage> {
       largoIn: largo,
       anchoIn: ancho,
       altoIn: alto,
-      tablasSup: intVal(interno, 'tablas_sup', def: 6),
-      tablasInf: intVal(interno, 'tablas_inf', def: 3),
-      taconesFrontales: intVal(interno, 'tacones_frontales', def: 3),
+      tablasSup: esHuacal && !pisoPallet
+          ? intVal(interno, 'h_base_tablas', def: 6)
+          : intVal(interno, 'tablas_sup', def: 6),
+      tablasInf: esHuacal && !pisoPallet
+          ? 0
+          : intVal(interno, 'tablas_inf', def: 3),
+      taconesFrontales: esHuacal && !pisoPallet
+          ? intVal(interno, 'h_base_polines', def: 3)
+          : intVal(interno, 'tacones_frontales', def: 3),
       filasHaciaAtras: intVal(interno, 'filas_hacia_atras', def: 3),
       tablasEnlaceSup: enlaceSup,
       tablasEnlaceInf: enlaceInf,
       entrelazarSup: entSup == true,
       entrelazarInf: entInf == true,
       conDiagonales: conDiag,
+      hLatPostes: intVal(interno, 'h_lat_postes', def: 3),
+      hLatTravesanos: intVal(interno, 'h_lat_travesanos', def: 3),
+      hLatDiagTipo:
+          interno['h_lat_diag_tipo']?.toString() ?? 'En V (2 por lado)',
+      hCabPostes: intVal(interno, 'h_cab_postes', def: 2),
+      hCabTravesanos: intVal(interno, 'h_cab_travesanos', def: 3),
+      hCabDiagTipo: interno['h_cab_diag_tipo']?.toString() ?? '1 Diagonal (/)',
+      hTapaTablas: intVal(interno, 'h_tapa_tablas', def: 5),
     );
 
     final cotParaPdf = Map<String, dynamic>.from(cot);
@@ -237,12 +273,17 @@ class _CotizadorPageState extends State<CotizadorPage> {
     cotParaPdf['condiciones_pago'] = interno['condiciones_pago'] ?? '';
     cotParaPdf['transporte'] = interno['transporte'] ?? 0;
     cotParaPdf['certificacion'] = interno['certificacion'] ?? 0;
+    cotParaPdf['utilidad_pct'] = interno['utilidad_pct'] ?? 25.0;
+    cotParaPdf['costo_base_total'] = interno['costo_base_total'] ?? 0.0;
+    cotParaPdf['precio_propuesto'] =
+        interno['precio_propuesto'] ?? numVal(cot, 'precio_sin_iva');
     cotParaPdf['precio_1_99'] =
         interno['precio_1_99'] ?? numVal(cot, 'precio_sin_iva');
     cotParaPdf['precio_100_499'] =
         interno['precio_100_499'] ?? numVal(cot, 'precio_sin_iva');
     cotParaPdf['precio_500_mas'] =
         interno['precio_500_mas'] ?? numVal(cot, 'precio_sin_iva');
+    cotParaPdf['es_interna'] = esInterna;
 
     final listaItems = (interno['items'] as List? ?? [])
         .whereType<Map>()
@@ -300,7 +341,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
       if (mounted) setState(() => _accionEnCurso = false);
     }
   }
-
 
   Future<void> _aprobarYCrearModelo(Map<String, dynamic> cot) async {
     if (_accionEnCurso) return;
@@ -491,6 +531,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       if (mounted) setState(() => _accionEnCurso = false);
     }
   }
+
   Future<void> _abrirFormularioCotizacion({
     Map<String, dynamic>? cotExistente,
   }) async {
@@ -565,8 +606,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
       bool entrelazarInf3D = datosInternos['entrelazar_inf'] != false;
       bool conDiagonales3D = datosInternos['con_diagonales'] != false;
 
-      // --- Variables de Subensambles de Huacal (Base, Laterales, Cabeceras, Tapa) ---
+      // Subensambles de Huacal (Piso Armado vs Pallet + Claros de Diagonales)
       final int defMpId = materias.first['id'] as int;
+      bool hPisoPallet = datosInternos['h_piso_pallet'] == true;
       int hBasePolinMpId = intVal(datosInternos, 'h_base_polin_mp', def: defMpId);
       int hBaseTablaMpId = intVal(datosInternos, 'h_base_tabla_mp', def: defMpId);
       int hBasePolines = intVal(datosInternos, 'h_base_polines', def: 3);
@@ -579,6 +621,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
       int hLatTravesanos = intVal(datosInternos, 'h_lat_travesanos', def: 3);
       String hLatDiagTipo =
           datosInternos['h_lat_diag_tipo']?.toString() ?? 'En V (2 por lado)';
+      List<int> hLatClarosSel = (datosInternos['h_lat_claros'] as List? ??)
+          .map((e) => int.tryParse(e.toString()) ?? 0)
+          .toList();
 
       int hCabPosteMpId = intVal(datosInternos, 'h_cab_poste_mp', def: defMpId);
       int hCabTravMpId = intVal(datosInternos, 'h_cab_trav_mp', def: defMpId);
@@ -587,6 +632,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
       int hCabTravesanos = intVal(datosInternos, 'h_cab_travesanos', def: 3);
       String hCabDiagTipo =
           datosInternos['h_cab_diag_tipo']?.toString() ?? '1 Diagonal (/)';
+      List<int> hCabClarosSel = (datosInternos['h_cab_claros'] as List? ??)
+          .map((e) => int.tryParse(e.toString()) ?? 0)
+          .toList();
 
       int hTapaCargMpId = intVal(datosInternos, 'h_tapa_carg_mp', def: defMpId);
       int hTapaTablaMpId = intVal(datosInternos, 'h_tapa_tabla_mp', def: defMpId);
@@ -600,6 +648,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
         'En V (2 por lado)',
         'En X (Cruz)',
         'Todos los claros',
+        'Elegir claros',
       ];
       if (!opcionesDiagonales.contains(hLatDiagTipo)) {
         hLatDiagTipo = 'En V (2 por lado)';
@@ -690,7 +739,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
         };
       }
 
-      int contarDiagonalesPorCara(String tipoDiag, int postes) {
+      int contarDiagonalesPorCara(
+          String tipoDiag, int postes, List<int> clarosSel) {
         final claros = (postes - 1).clamp(1, 10);
         switch (tipoDiag) {
           case '1 Diagonal (/)':
@@ -701,12 +751,15 @@ class _CotizadorPageState extends State<CotizadorPage> {
             return 2;
           case 'Todos los claros':
             return claros;
+          case 'Elegir claros':
+            return clarosSel.where((c) => c >= 1 && c <= claros).length;
           default:
             return 0;
         }
       }
 
-      double largoDiagonalIn(String tipoDiag, double anchoCara, double altoCara, int postes) {
+      double largoDiagonalIn(
+          String tipoDiag, double anchoCara, double altoCara, int postes) {
         final claros = (postes - 1).clamp(1, 10);
         final tramoX = (tipoDiag == 'En V (2 por lado)' && claros == 1)
             ? (anchoCara / 2.0)
@@ -786,12 +839,13 @@ class _CotizadorPageState extends State<CotizadorPage> {
               largoIn: largo3D > 0 ? largo3D : 48,
               anchoIn: ancho3D > 0 ? ancho3D : 40,
               altoIn: alto3D > 0 ? alto3D : 30,
-              tablasSup: tablasSup3D,
-              tablasInf: tablasInf3D,
-              taconesFrontales: taconesFrontales3D,
+              tablasSup: esHuacal && !hPisoPallet ? hBaseTablas : tablasSup3D,
+              tablasInf: esHuacal && !hPisoPallet ? 0 : tablasInf3D,
+              taconesFrontales:
+                  esHuacal && !hPisoPallet ? hBasePolines : taconesFrontales3D,
               filasHaciaAtras: filasHaciaAtras3D,
-              entrelazarSup: entrelazarSup3D,
-              entrelazarInf: entrelazarInf3D,
+              entrelazarSup: esHuacal && !hPisoPallet ? false : entrelazarSup3D,
+              entrelazarInf: esHuacal && !hPisoPallet ? false : entrelazarInf3D,
               conDiagonales: conDiagonales3D,
               piesTablaresCotizados: ptAcumuladosCot,
               grosorPromedioIn:
@@ -830,6 +884,42 @@ class _CotizadorPageState extends State<CotizadorPage> {
                 onChanged: (v) {
                   if (v != null) alCambiar(v);
                 },
+              );
+            }
+
+            Widget selectorClarosChips({
+              required int postes,
+              required List<int> seleccionados,
+              required VoidCallback onUpdate,
+            }) {
+              final numClaros = (postes - 1).clamp(1, 8);
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: List.generate(numClaros, (i) {
+                    final claroNum = i + 1;
+                    final activo = seleccionados.contains(claroNum);
+                    return FilterChip(
+                      label: Text('Claro $claroNum',
+                          style: const TextStyle(fontSize: 11)),
+                      selected: activo,
+                      selectedColor: AppTheme.verdeMentaSuave,
+                      checkmarkColor: AppTheme.verdeBosque,
+                      onSelected: (sel) {
+                        if (sel) {
+                          if (!seleccionados.contains(claroNum)) {
+                            seleccionados.add(claroNum);
+                          }
+                        } else {
+                          seleccionados.remove(claroNum);
+                        }
+                        onUpdate();
+                      },
+                    );
+                  }),
+                ),
               );
             }
 
@@ -928,95 +1018,122 @@ class _CotizadorPageState extends State<CotizadorPage> {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.verdeMentaSuave.withOpacity(0.45),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: AppTheme.verdeEsmeralda.withOpacity(0.3),
+                    if (esHuacal) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<bool>(
+                        value: hPisoPallet,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo de Base del Huacal',
+                          prefixIcon: Icon(Icons.layers, size: 18),
                         ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: false,
+                            child: Text('Piso Armado (Polines + Tablas)'),
+                          ),
+                          DropdownMenuItem(
+                            value: true,
+                            child: Text('Piso tipo Pallet (Tarima completa)'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) {
+                            HapticFeedback.selectionClick();
+                            setStateSheet(() => hPisoPallet = v);
+                          }
+                        },
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.view_in_ar,
-                                  size: 16, color: AppTheme.verdeBosque),
-                              SizedBox(width: 6),
-                              Text(
-                                'Estructura y Armado 3D:',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: AppTheme.verdeBosque,
-                                ),
-                              ),
-                            ],
+                    ],
+                    if (!esHuacal || hPisoPallet) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.verdeMentaSuave.withOpacity(0.45),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppTheme.verdeEsmeralda.withOpacity(0.3),
                           ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _controlContador(
-                                  titulo: esHuacal
-                                      ? 'Tablas Piso Sup.'
-                                      : 'Tablas Sup.',
-                                  valor: tablasSup3D,
-                                  onMenos: () => setStateSheet(() =>
-                                      tablasSup3D =
-                                          (tablasSup3D - 1).clamp(2, 16)),
-                                  onMas: () => setStateSheet(() =>
-                                      tablasSup3D =
-                                          (tablasSup3D + 1).clamp(2, 16)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.view_in_ar,
+                                    size: 16, color: AppTheme.verdeBosque),
+                                const SizedBox(width: 6),
+                                Text(
+                                  esHuacal
+                                      ? 'Configuración de Base tipo Pallet:'
+                                      : 'Estructura y Armado 3D:',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: AppTheme.verdeBosque,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: _controlContador(
-                                  titulo: esHuacal
-                                      ? 'Tablas Base Inf.'
-                                      : 'Tablas Inf.',
-                                  valor: tablasInf3D,
-                                  onMenos: () => setStateSheet(() =>
-                                      tablasInf3D =
-                                          (tablasInf3D - 1).clamp(0, 8)),
-                                  onMas: () => setStateSheet(() =>
-                                      tablasInf3D =
-                                          (tablasInf3D + 1).clamp(0, 8)),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _controlContador(
-                                  titulo: (esTacon || esHuacal)
-                                      ? 'Tacones Frente'
-                                      : 'Barrotes Frente',
-                                  valor: taconesFrontales3D,
-                                  onMenos: () => setStateSheet(() =>
-                                      taconesFrontales3D =
-                                          (taconesFrontales3D - 1).clamp(2, 6)),
-                                  onMas: () => setStateSheet(() =>
-                                      taconesFrontales3D =
-                                          (taconesFrontales3D + 1).clamp(2, 6)),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              if (esTacon || esHuacal)
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
                                 Expanded(
                                   child: _controlContador(
-                                    titulo: 'Filas Atrás',
-                                    valor: filasHaciaAtras3D,
+                                    titulo: 'Tablas Sup.',
+                                    valor: tablasSup3D,
                                     onMenos: () => setStateSheet(() =>
-                                        filasHaciaAtras3D =
-                                            (filasHaciaAtras3D - 1)
-                                                .clamp(2, 6)),
+                                        tablasSup3D =
+                                            (tablasSup3D - 1).clamp(2, 16)),
+onMas: () => setStateSheet(() =>
+tablasSup3D =
+(tablasSup3D + 1).clamp(2, 16)),
+),
+),
+const SizedBox(width: 6),
+Expanded(
+child: _controlContador(
+titulo: 'Tablas Inf.',
+valor: tablasInf3D,
+onMenos: () => setStateSheet(() =>
+tablasInf3D =
+(tablasInf3D - 1).clamp(0, 8)),
+onMas: () => setStateSheet(() =>
+tablasInf3D =
+(tablasInf3D + 1).clamp(0, 8)),
+),
+),
+],
+),
+const SizedBox(height: 6),
+Row(
+children: [
+Expanded(
+child: _controlContador(
+titulo: (esTacon || esHuacal)
+? 'Tacones Frente'
+: 'Barrotes Frente',
+valor: taconesFrontales3D,
+onMenos: () => setStateSheet(() =>
+taconesFrontales3D =
+(taconesFrontales3D - 1)
+.clamp(2, 6)),
+onMas: () => setStateSheet(() =>
+taconesFrontales3D =
+(taconesFrontales3D + 1)
+.clamp(2, 6)),
+),
+),
+const SizedBox(width: 6),
+if (esTacon || esHuacal)
+Expanded(
+child: _controlContador(
+titulo: 'Filas Atrás',
+valor: filasHaciaAtras3D,
+onMenos: () => setStateSheet(() =>
+filasHaciaAtras3D =
+(filasHaciaAtras3D - 1)
+.clamp(2, 6)),
 onMas: () => setStateSheet(() =>
 filasHaciaAtras3D =
 (filasHaciaAtras3D + 1)
@@ -1027,107 +1144,91 @@ else
 const Expanded(child: SizedBox()),
 ],
 ),
-                                                    if (esTacon || esHuacal) ...[
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CheckboxListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    dense: true,
-                                    activeColor: AppTheme.verdeBosque,
-                                    title: const Text(
-                                      'Entrelazar tacones superior',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                    value: entrelazarSup3D,
-                                    onChanged: (v) {
-                                      HapticFeedback.selectionClick();
-                                      setStateSheet(
-                                          () => entrelazarSup3D = v ?? true);
-                                    },
-                                  ),
-                                ),
-                                if (entrelazarSup3D)
-                                  SizedBox(
-                                    width: 135,
-                                    child: _controlContador(
-                                      titulo: 'Amarre Sup.',
-                                      valor: tablasEnlaceSup3D,
-                                      onMenos: () => setStateSheet(() =>
-                                          tablasEnlaceSup3D =
-                                              (tablasEnlaceSup3D - 1)
-                                                  .clamp(2, 6)),
-                                      onMas: () => setStateSheet(() =>
-                                          tablasEnlaceSup3D =
-                                              (tablasEnlaceSup3D + 1)
-                                                  .clamp(2, 6)),
+                                                        if (esTacon || esHuacal) ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: CheckboxListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      dense: true,
+                                      activeColor: AppTheme.verdeBosque,
+                                      title: const Text(
+                                        'Entrelazar tacones superior',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                      value: entrelazarSup3D,
+                                      onChanged: (v) {
+                                        HapticFeedback.selectionClick();
+                                        setStateSheet(
+                                            () => entrelazarSup3D = v ?? true);
+                                      },
                                     ),
                                   ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CheckboxListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    dense: true,
-                                    activeColor: AppTheme.verdeBosque,
-                                    title: Text(
-                                      tablasEnlaceInf3D == 2
-                                          ? 'Entrelazar inf. (2 laterales)'
-                                          : 'Entrelazar tacones inferior',
-                                      style: const TextStyle(fontSize: 12),
+                                  if (entrelazarSup3D)
+                                    SizedBox(
+                                      width: 135,
+                                      child: _controlContador(
+                                        titulo: 'Amarre Sup.',
+                                        valor: tablasEnlaceSup3D,
+                                        onMenos: () => setStateSheet(() =>
+                                            tablasEnlaceSup3D =
+                                                (tablasEnlaceSup3D - 1)
+                                                    .clamp(2, 6)),
+                                        onMas: () => setStateSheet(() =>
+                                            tablasEnlaceSup3D =
+                                                (tablasEnlaceSup3D + 1)
+                                                    .clamp(2, 6)),
+                                      ),
                                     ),
-                                    value: entrelazarInf3D,
-                                    onChanged: (v) {
-                                      HapticFeedback.selectionClick();
-                                      setStateSheet(
-                                          () => entrelazarInf3D = v ?? true);
-                                    },
-                                  ),
-                                ),
-                                if (entrelazarInf3D)
-                                  SizedBox(
-                                    width: 135,
-                                    child: _controlContador(
-                                      titulo: tablasEnlaceInf3D == 2
-                                          ? 'Laterales Inf.'
-                                          : 'Amarre Inf.',
-                                      valor: tablasEnlaceInf3D,
-                                      onMenos: () => setStateSheet(() =>
-                                          tablasEnlaceInf3D =
-                                              (tablasEnlaceInf3D - 1)
-                                                  .clamp(2, 6)),
-                                      onMas: () => setStateSheet(() =>
-                                          tablasEnlaceInf3D =
-                                              (tablasEnlaceInf3D + 1)
-                                                  .clamp(2, 6)),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          if (esHuacal)
-                            CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              activeColor: AppTheme.verdeBosque,
-                              title: const Text(
-                                'Refuerzos diagonales a 45° (Anti-descuadre)',
-                                style: TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w600),
+                                ],
                               ),
-                              value: conDiagonales3D,
-                              onChanged: (v) {
-                                HapticFeedback.selectionClick();
-                                setStateSheet(
-                                    () => conDiagonales3D = v ?? true);
-                              },
-                            ),
-                        ],
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: CheckboxListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      dense: true,
+                                      activeColor: AppTheme.verdeBosque,
+                                      title: Text(
+                                        tablasEnlaceInf3D == 2
+                                            ? 'Entrelazar inf. (2 laterales)'
+                                            : 'Entrelazar tacones inferior',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      value: entrelazarInf3D,
+                                      onChanged: (v) {
+                                        HapticFeedback.selectionClick();
+                                        setStateSheet(
+                                            () => entrelazarInf3D = v ?? true);
+                                      },
+                                    ),
+                                  ),
+                                  if (entrelazarInf3D)
+                                    SizedBox(
+                                      width: 135,
+                                      child: _controlContador(
+                                        titulo: tablasEnlaceInf3D == 2
+                                            ? 'Laterales Inf.'
+                                            : 'Amarre Inf.',
+                                        valor: tablasEnlaceInf3D,
+                                        onMenos: () => setStateSheet(() =>
+                                            tablasEnlaceInf3D =
+                                                (tablasEnlaceInf3D - 1)
+                                                    .clamp(2, 6)),
+                                        onMas: () => setStateSheet(() =>
+                                            tablasEnlaceInf3D =
+                                                (tablasEnlaceInf3D + 1)
+                                                    .clamp(2, 6)),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                     if (esHuacal) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -1161,13 +1262,18 @@ const Expanded(child: SizedBox()),
                             const SizedBox(height: 4),
                             ExpansionTile(
                               tilePadding: EdgeInsets.zero,
-                              title: const Text('1. BASE (Tarima / Piso)',
-                                  style: TextStyle(
+                              title: Text(
+                                  hPisoPallet
+                                      ? '1. BASE (Materiales Pallet)'
+                                      : '1. BASE (Piso Armado)',
+                                  style: const TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.bold)),
                               children: [
                                 selectorMpPequeno(
-                                  label: 'Material Polines / Cargadores Base',
+                                  label: hPisoPallet
+                                      ? 'Material Tacones / Amarres Base'
+                                      : 'Material Polines / Cargadores Base',
                                   valorId: hBasePolinMpId,
                                   alCambiar: (v) =>
                                       setStateSheet(() => hBasePolinMpId = v),
@@ -1179,39 +1285,45 @@ const Expanded(child: SizedBox()),
                                   alCambiar: (v) =>
                                       setStateSheet(() => hBaseTablaMpId = v),
                                 ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _controlContador(
-                                        titulo: 'Polines Base',
-                                        valor: hBasePolines,
-                                        onMenos: () => setStateSheet(() =>
-                                            hBasePolines =
-                                                (hBasePolines - 1).clamp(2, 8)),
-                                        onMas: () => setStateSheet(() =>
-                                            hBasePolines =
-                                                (hBasePolines + 1).clamp(2, 8)),
+                                if (!hPisoPallet) ...[
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _controlContador(
+                                          titulo: 'Polines Base',
+                                          valor: hBasePolines,
+                                          onMenos: () => setStateSheet(() =>
+                                              hBasePolines =
+                                                  (hBasePolines - 1)
+                                                      .clamp(2, 8)),
+                                          onMas: () => setStateSheet(() =>
+                                              hBasePolines =
+                                                  (hBasePolines + 1)
+                                                      .clamp(2, 8)),
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: _controlContador(
-                                        titulo: 'Tablas Piso',
-                                        valor: hBaseTablas,
-                                        onMenos: () => setStateSheet(() =>
-                                            hBaseTablas =
-                                                (hBaseTablas - 1).clamp(2, 20)),
-                                        onMas: () => setStateSheet(() =>
-                                            hBaseTablas =
-                                                (hBaseTablas + 1).clamp(2, 20)),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: _controlContador(
+                                          titulo: 'Tablas Piso',
+                                          valor: hBaseTablas,
+                                          onMenos: () => setStateSheet(() =>
+                                              hBaseTablas =
+                                                  (hBaseTablas - 1)
+                                                      .clamp(2, 20)),
+                                          onMas: () => setStateSheet(() =>
+                                              hBaseTablas =
+                                                  (hBaseTablas + 1)
+                                                      .clamp(2, 20)),
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
+                                    ],
+                                  ),
+                                ],
                                 const SizedBox(height: 6),
-],
-),
+                              ],
+                            ),
 ExpansionTile(
 tilePadding: EdgeInsets.zero,
 title: const Text(
@@ -1298,6 +1410,12 @@ hCabDiagTipo !=
 });
 }
 },
+),
+if (hLatDiagTipo == 'Elegir claros')
+selectorClarosChips(
+postes: hLatPostes,
+seleccionados: hLatClarosSel,
+onUpdate: () => setStateSheet(() {}),
 ),
 const SizedBox(height: 6),
 ],
@@ -1389,6 +1507,12 @@ hLatDiagTipo !=
 }
 },
 ),
+if (hCabDiagTipo == 'Elegir claros')
+selectorClarosChips(
+postes: hCabPostes,
+seleccionados: hCabClarosSel,
+onUpdate: () => setStateSheet(() {}),
+),
 const SizedBox(height: 6),
 ],
 ),
@@ -1464,6 +1588,30 @@ final L = largo3D > 0 ? largo3D : 48.0;
 final W = ancho3D > 0 ? ancho3D : 40.0;
 final H = alto3D > 0 ? alto3D : 30.0;
 final nuevosItems = <Map<String, dynamic>>[];
+if (hPisoPallet) {
+final totalTacones =
+taconesFrontales3D * filasHaciaAtras3D;
+nuevosItems.add(crearItemCalculado(
+etiqueta: '[BASE Pallet Tacón]',
+mp: buscarMp(hBasePolinMpId),
+largoIn: 4.0,
+cantidad: totalTacones.toDouble(),
+));
+final totalTablasPallet = tablasSup3D +
+tablasInf3D +
+(entrelazarSup3D
+? tablasEnlaceSup3D
+: 0) +
+(entrelazarInf3D
+? tablasEnlaceInf3D
+: 0);
+nuevosItems.add(crearItemCalculado(
+etiqueta: '[BASE Pallet Tabla]',
+mp: buscarMp(hBaseTablaMpId),
+largoIn: W,
+cantidad: totalTablasPallet.toDouble(),
+));
+} else {
 if (hBasePolines > 0) {
 nuevosItems.add(crearItemCalculado(
 etiqueta: '[BASE Polín]',
@@ -1479,6 +1627,7 @@ mp: buscarMp(hBaseTablaMpId),
 largoIn: W,
 cantidad: hBaseTablas.toDouble(),
 ));
+}
 }
 if (hLatPostes > 0) {
 nuevosItems.add(crearItemCalculado(
@@ -1498,11 +1647,15 @@ cantidad:
 ));
 }
 final diagLatPorCara = contarDiagonalesPorCara(
-hLatDiagTipo, hLatPostes);
+hLatDiagTipo, hLatPostes, hLatClarosSel);
 if (diagLatPorCara > 0) {
+final descClarosLat =
+hLatDiagTipo == 'Elegir claros'
+? 'Claros ${hLatClarosSel.join(",")}'
+: hLatDiagTipo;
 nuevosItems.add(crearItemCalculado(
 etiqueta:
-'[LATERAL x2 Diag. $hLatDiagTipo]',
+'[LATERAL x2 Diag. $descClarosLat]',
 mp: buscarMp(hLatDiagMpId),
 largoIn: largoDiagonalIn(
 hLatDiagTipo, L, H, hLatPostes),
@@ -1528,11 +1681,15 @@ cantidad:
 ));
 }
 final diagCabPorCara = contarDiagonalesPorCara(
-hCabDiagTipo, hCabPostes);
+hCabDiagTipo, hCabPostes, hCabClarosSel);
 if (diagCabPorCara > 0) {
+final descClarosCab =
+hCabDiagTipo == 'Elegir claros'
+? 'Claros ${hCabClarosSel.join(",")}'
+: hCabDiagTipo;
 nuevosItems.add(crearItemCalculado(
 etiqueta:
-'[CABECERA x2 Diag. $hCabDiagTipo]',
+'[CABECERA x2 Diag. $descClarosCab]',
 mp: buscarMp(hCabDiagMpId),
 largoIn: largoDiagonalIn(
 hCabDiagTipo, W, H, hCabPostes),
@@ -1575,14 +1732,19 @@ materialesCot
                       largoIn: largo3D > 0 ? largo3D : 48,
                       anchoIn: ancho3D > 0 ? ancho3D : 40,
                       altoIn: alto3D > 0 ? alto3D : 30,
-                      tablasSup: tablasSup3D,
-                      tablasInf: tablasInf3D,
-                      taconesFrontales: taconesFrontales3D,
+                      tablasSup:
+                          esHuacal && !hPisoPallet ? hBaseTablas : tablasSup3D,
+                      tablasInf: esHuacal && !hPisoPallet ? 0 : tablasInf3D,
+                      taconesFrontales: esHuacal && !hPisoPallet
+                          ? hBasePolines
+                          : taconesFrontales3D,
                       filasHaciaAtras: filasHaciaAtras3D,
                       tablasEnlaceSup: tablasEnlaceSup3D,
                       tablasEnlaceInf: tablasEnlaceInf3D,
-                      entrelazarSup: entrelazarSup3D,
-                      entrelazarInf: entrelazarInf3D,
+                      entrelazarSup:
+                          esHuacal && !hPisoPallet ? false : entrelazarSup3D,
+                      entrelazarInf:
+                          esHuacal && !hPisoPallet ? false : entrelazarInf3D,
                       conDiagonales: conDiagonales3D,
                       hLatPostes: hLatPostes,
                       hLatTravesanos: hLatTravesanos,
@@ -1767,21 +1929,21 @@ materialesCot
                                 'costo_unitario': cUnitPreview,
                                 'subtotal': sub,
                               });
-                              largoCorteCtrl.clear();
-                              cantCtrl.text = '1';
-                            });
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Agregar'),
-                        ),
-                      ],
-                    ),
-                    if (materialesCot.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      ...materialesCot.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final it = entry.value;
-                        final subTxt =
+largoCorteCtrl.clear();
+cantCtrl.text = '1';
+});
+},
+icon: const Icon(Icons.add),
+label: const Text('Agregar'),
+),
+],
+),
+if (materialesCot.isNotEmpty) ...[
+const SizedBox(height: 8),
+...materialesCot.asMap().entries.map((entry) {
+final idx = entry.key;
+final it = entry.value;
+final subTxt =
 numVal(it, 'subtotal').toStringAsFixed(2);
 return Card(
 margin: const EdgeInsets.only(bottom: 6),
@@ -1867,7 +2029,7 @@ child: TextField(
 controller: precioFinalCtrl,
 keyboardType: TextInputType.number,
 decoration: const InputDecoration(
-labelText: 'Precio 1-99 pzas s/IVA ($)',
+labelText: 'Precio Elegido 1-99 s/IVA ($)',
 ),
 onChanged: (val) {
 precioManualActivo = true;
@@ -1898,6 +2060,53 @@ fontSize: 15,
 ],
 ),
 ],
+),
+const SizedBox(height: 8),
+Builder(
+builder: (_) {
+final diff =
+precioSinIvaFinal - precioCalculadoSugerido;
+final margenReal = costoBaseTotal > 0
+? ((precioSinIvaFinal - costoBaseTotal) /
+costoBaseTotal) *
+100
+: 0.0;
+final esMayorOIgual = diff >= -0.01;
+final colorComp = esMayorOIgual
+? AppTheme.verdeBosque
+: Colors.red.shade700;
+return Container(
+width: double.infinity,
+padding: const EdgeInsets.symmetric(
+horizontal: 10, vertical: 6),
+decoration: BoxDecoration(
+color: colorComp.withOpacity(0.1),
+borderRadius: BorderRadius.circular(8),
+border: Border.all(
+color: colorComp.withOpacity(0.4)),
+),
+child: Row(
+mainAxisAlignment:
+MainAxisAlignment.spaceBetween,
+children: [
+Text(
+'Propuesto: $${precioCalculadoSugerido.toStringAsFixed(2)}',
+style: const TextStyle(
+fontSize: 11.5,
+fontWeight: FontWeight.w600),
+),
+Text(
+'${diff >= 0 ? '+' : ''}$${diff.toStringAsFixed(2)} (Margen real: ${margenReal.toStringAsFixed(1)}%)',
+style: TextStyle(
+fontSize: 11.5,
+fontWeight: FontWeight.bold,
+color: colorComp,
+),
+),
+],
+),
+);
+},
 ),
 const Divider(height: 16),
 Row(
@@ -1993,6 +2202,7 @@ final paqueteInterno = {
 'entrelazar_sup': entrelazarSup3D,
 'entrelazar_inf': entrelazarInf3D,
 'con_diagonales': conDiagonales3D,
+'h_piso_pallet': hPisoPallet,
 'h_base_polin_mp': hBasePolinMpId,
 'h_base_tabla_mp': hBaseTablaMpId,
 'h_base_polines': hBasePolines,
@@ -2003,12 +2213,14 @@ final paqueteInterno = {
 'h_lat_postes': hLatPostes,
 'h_lat_travesanos': hLatTravesanos,
 'h_lat_diag_tipo': hLatDiagTipo,
+'h_lat_claros': hLatClarosSel,
 'h_cab_poste_mp': hCabPosteMpId,
 'h_cab_trav_mp': hCabTravMpId,
 'h_cab_diag_mp': hCabDiagMpId,
 'h_cab_postes': hCabPostes,
 'h_cab_travesanos': hCabTravesanos,
 'h_cab_diag_tipo': hCabDiagTipo,
+'h_cab_claros': hCabClarosSel,
 'h_tapa_carg_mp': hTapaCargMpId,
 'h_tapa_tabla_mp': hTapaTablaMpId,
 'h_tapa_cargadores': hTapaCargadores,
@@ -2019,6 +2231,9 @@ condicionesPagoCtrl.text.trim(),
 'transporte': transporte,
 'certificacion': certificacion,
 'utilidad_pct': margenPct,
+'costo_base_total': costoBaseTotal,
+'precio_propuesto':
+precioCalculadoSugerido,
 'desc_100_499_pct': desc100Pct,
 'desc_500_mas_pct': desc500Pct,
 'precio_1_99': precioSinIvaFinal,
@@ -2316,6 +2531,8 @@ backgroundColor: Colors.red.shade700,
 interno['modelo_codigo']?.toString() ?? '';
 final p1 = numVal(interno, 'precio_1_99',
 def: numVal(c, 'precio_sin_iva'));
+final pPropuesto =
+numVal(interno, 'precio_propuesto', def: p1);
 final p100 = numVal(interno, 'precio_100_499',
 def: p1 * 0.96);
 final p500 = numVal(interno, 'precio_500_mas',
@@ -2421,13 +2638,13 @@ mainAxisAlignment:
 MainAxisAlignment.spaceBetween,
 children: [
 Text(
-'1-99 pzas:$${p1.toStringAsFixed(2)}',
+'Elegido: $${p1.toStringAsFixed(2)} (Prop: $${pPropuesto.toStringAsFixed(2)})',
 style: const TextStyle(
-fontSize: 12.5,
+fontSize: 12,
 fontWeight: FontWeight.w600),
 ),
 Text(
-'Total c/IVA:$$totIvaTxt',
+'Total c/IVA: $$totIvaTxt',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 14.5,
@@ -2460,14 +2677,26 @@ icon: const Icon(Icons.edit, size: 16),
 label: const Text('Editar'),
 ),
 OutlinedButton.icon(
-onPressed: () => _exportarPdfCon3D(c),
+onPressed: () => _exportarPdfCon3D(c,
+esInterna: false),
 icon: const Icon(Icons.picture_as_pdf,
 size: 16),
-label: const Text('PDF 3D'),
+label: const Text('PDF Cliente'),
+),
+OutlinedButton.icon(
+style: OutlinedButton.styleFrom(
+foregroundColor: AppTheme.maderaAmbar,
+),
+onPressed: () => _exportarPdfCon3D(c,
+esInterna: true),
+icon: const Icon(Icons.analytics,
+size: 16),
+label: const Text('PDF Interna'),
 ),
 OutlinedButton.icon(
 onPressed: () => _exportarPdfCon3D(c,
-compartirDirecto: true),
+compartirDirecto: true,
+esInterna: false),
 icon: const Icon(Icons.share, size: 16),
 label: const Text('Compartir'),
 ),
