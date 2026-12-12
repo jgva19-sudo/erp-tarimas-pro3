@@ -871,7 +871,7 @@ class _Iso3DPainter extends CustomPainter {
         _drawBox(
             canvas, size, scale, hx - 0.75, py, -hz, 0.75, 3.5, w, madTabla);
       }
-      final nTapa = widget.hTapaTablas.clamp(2, 12);
+            final nTapa = widget.hTapaTablas.clamp(2, 12);
       final aTapa = (w * 0.85) / nTapa;
       for (int k = 0; k < nTapa; k++) {
         final pz = -hz + (k * (w - aTapa) / math.max(1, nTapa - 1));
@@ -884,6 +884,7 @@ class _Iso3DPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _Iso3DPainter oldDelegate) => true;
 }
+
 class _VistasAcotadasPainter extends CustomPainter {
   final Modelador3DTarima widget;
   _VistasAcotadasPainter({required this.widget});
@@ -1023,7 +1024,6 @@ class _VistasAcotadasPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.75;
 
-    // 1. PLANTA SUPERIOR (Respeta orientación Al Largo o Al Ancho y tablas de punta)
     _dibujarTituloVista(canvas, const Offset(36, 4), '1. PLANTA SUPERIOR');
     final plantaRect =
         Rect.fromLTWH(36, 28, size.width * 0.44, size.height * 0.37);
@@ -1037,8 +1037,10 @@ class _VistasAcotadasPainter extends CustomPainter {
       final anchosPx = List.generate(
           nSup, (i) => (i == 0 || i == nSup - 1) ? aPuntaPx : aBasePx);
       final sumaPx = anchosPx.fold<double>(0, (s, v) => s + v);
-      final gapPx =
-          nSup > 1 ? ((plantaRect.height - sumaPx) / (nSup - 1)).clamp(0.0, plantaRect.height) : 0.0;
+      final gapPx = nSup > 1
+          ? ((plantaRect.height - sumaPx) / (nSup - 1))
+              .clamp(0.0, plantaRect.height)
+          : 0.0;
       double yPos = plantaRect.top;
       for (int i = 0; i < nSup; i++) {
         final rDuela =
@@ -1055,8 +1057,10 @@ class _VistasAcotadasPainter extends CustomPainter {
       final anchosPx = List.generate(
           nSup, (i) => (i == 0 || i == nSup - 1) ? aPuntaPx : aBasePx);
       final sumaPx = anchosPx.fold<double>(0, (s, v) => s + v);
-      final gapPx =
-          nSup > 1 ? ((plantaRect.width - sumaPx) / (nSup - 1)).clamp(0.0, plantaRect.width) : 0.0;
+      final gapPx = nSup > 1
+          ? ((plantaRect.width - sumaPx) / (nSup - 1))
+              .clamp(0.0, plantaRect.width)
+          : 0.0;
       double xPos = plantaRect.left;
       for (int i = 0; i < nSup; i++) {
         final rDuela =
@@ -1101,7 +1105,6 @@ class _VistasAcotadasPainter extends CustomPainter {
       vertical: true,
     );
 
-    // 2. ELEVACIÓN FRONTAL (Sin huecos flotantes y con cota de entrada)
     _dibujarTituloVista(
         canvas, Offset(36, size.height * 0.50), '2. ELEVACIÓN FRONTAL');
     final frontRect = Rect.fromLTWH(
@@ -1150,14 +1153,13 @@ class _VistasAcotadasPainter extends CustomPainter {
             i *
                 ((rBase.width - 2 * alaFrontPx - tacW) /
                     math.max(1, nTacL - 1));
-        final rTac = Rect.fromLTWH(tx, yTop, tacW, tacH);
-        canvas.drawRect(rTac, fillPolin);
-        canvas.drawRect(rTac, strokeMad);
-      }
-
-      if (nTacL >= 2) {
-        final xCotaEntrada = rBase.left + (rBase.width * 0.28);
-        final altLibreIn = esTacon ? hTac : aBar;
+final rTac = Rect.fromLTWH(tx, yTop, tacW, tacH);
+canvas.drawRect(rTac, fillPolin);
+canvas.drawRect(rTac, strokeMad);
+}
+if (nTacL >= 2) {
+final xCotaEntrada = rBase.left + (rBase.width * 0.28);
+final altLibreIn = esTacon ? hTac : aBar;
 _dibujarCotaCad(
 canvas,
 Offset(xCotaEntrada, yTop),
@@ -1168,7 +1170,8 @@ vertical: true,
 }
 }
 if (!esHuacal && widget.accPostesEsquina) {
-final baseH = (frontRect.height * 0.36).clamp(16.0, 24.0);
+final propBase = (hBase / hTot).clamp(0.18, 0.45);
+final baseH = (frontRect.height * propBase).clamp(14.0, 24.0);
 dibujarBaseTarimaFrontal(Rect.fromLTWH(
 frontRect.left, frontRect.bottom - baseH, frontRect.width, baseH));
 final pIzq = Rect.fromLTWH(
@@ -1181,7 +1184,7 @@ canvas.drawRect(pDer, fillPolin);
 canvas.drawRect(pDer, strokeMad);
 if (widget.accLarguerosSup) {
 final topBar =
-Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width, 6);
+Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width, 5);
 canvas.drawRect(topBar, fillAmarre);
 canvas.drawRect(topBar, strokeMad);
 }
@@ -1203,7 +1206,6 @@ Offset(frontRect.right + 16, frontRect.bottom),
 'H: ${hTot.toStringAsFixed(1)}"',
 vertical: true,
 );
-// 3. VISTA LATERAL Y ESPECIFICACIÓN DE PIEZAS
 _dibujarTituloVista(
 canvas, Offset(size.width * 0.61, 10), '3. VISTA LATERAL');
 final latRect = Rect.fromLTWH(
@@ -1267,16 +1269,31 @@ profRect.left, profRect.bottom - tInfH, profRect.width, tInfH);
 canvas.drawRect(rPat, fillTabla);
 canvas.drawRect(rPat, strokeMad);
 }
+if (widget.accPostesEsquina) {
+const posteH = 26.0;
+final pLat1 =
+Rect.fromLTWH(profRect.left, profRect.top - posteH, 6, posteH);
+final pLat2 = Rect.fromLTWH(
+profRect.right - 6, profRect.top - posteH, 6, posteH);
+canvas.drawRect(pLat1, fillPolin);
+canvas.drawRect(pLat1, strokeMad);
+canvas.drawRect(pLat2, fillPolin);
+canvas.drawRect(pLat2, strokeMad);
+if (widget.accLarguerosSup) {
+final topLat = Rect.fromLTWH(
+profRect.left, profRect.top - posteH, profRect.width, 4.5);
+canvas.drawRect(topLat, fillAmarre);
+canvas.drawRect(topLat, strokeMad);
+}
+}
 _dibujarCotaCad(
 canvas,
 Offset(profRect.left, profRect.bottom + 13),
 Offset(profRect.right, profRect.bottom + 13),
 'A: ${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(0)} cm)',
 );
-final lSupTxt =
-(widget.supAlLargo ? l : w).toStringAsFixed(0);
-final lInfTxt =
-(widget.infAlLargo ? l : w).toStringAsFixed(0);
+final lSupTxt = (widget.supAlLargo ? l : w).toStringAsFixed(0);
+final lInfTxt = (widget.infAlLargo ? l : w).toStringAsFixed(0);
 final resumenSpec =
 'ESPECIFICACIÓN DE PIEZAS:\n'
 '• Cama Sup. (${widget.supAlLargo ? 'Largo' : 'Ancho'}): $nSup pzas (${gSup.toStringAsFixed(2)}"×${aSup.toStringAsFixed(1)}"×$lSupTxt")\n'
