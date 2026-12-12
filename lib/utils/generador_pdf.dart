@@ -52,7 +52,7 @@ class GeneradorPdf {
     required PdfColor colorPrimario,
   }) {
     return pw.Container(
-      padding: const pw.EdgeInsets.all(16),
+      padding: const pw.EdgeInsets.all(14),
       decoration: pw.BoxDecoration(
         color: colorPrimario,
         borderRadius: pw.BorderRadius.circular(8),
@@ -67,24 +67,24 @@ class GeneradorPdf {
                 pw.Text(empresa.toUpperCase(),
                     style: pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 15,
+                        fontSize: 14.5,
                         fontWeight: pw.FontWeight.bold)),
                 pw.Text(subtituloEmpresa,
                     style: pw.TextStyle(
-                        color: PdfColor.fromHex('#C8E6C9'), fontSize: 9.5)),
+                        color: PdfColor.fromHex('#C8E6C9'), fontSize: 9)),
                 pw.Text('RFC: $rfc',
                     style: pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 9,
+                        fontSize: 8.5,
                         fontWeight: pw.FontWeight.bold)),
                 pw.Text(direccion,
                     style: const pw.TextStyle(
-                        color: PdfColors.white, fontSize: 8.5)),
+                        color: PdfColors.white, fontSize: 8)),
               ],
             ),
           ),
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 11, vertical: 7),
             decoration: pw.BoxDecoration(
                 color: PdfColors.white,
                 borderRadius: pw.BorderRadius.circular(6)),
@@ -94,16 +94,16 @@ class GeneradorPdf {
                 pw.Text(etiquetaDoc,
                     style: pw.TextStyle(
                         color: colorPrimario,
-                        fontSize: 8,
+                        fontSize: 7.8,
                         fontWeight: pw.FontWeight.bold)),
                 pw.Text(tituloFolio,
                     style: pw.TextStyle(
                         color: PdfColors.black,
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: pw.FontWeight.bold)),
                 pw.Text('Fecha: $fecha',
                     style: pw.TextStyle(
-                        color: PdfColor.fromHex('#424242'), fontSize: 9)),
+                        color: PdfColor.fromHex('#424242'), fontSize: 8.5)),
               ],
             ),
           ),
@@ -118,6 +118,7 @@ class GeneradorPdf {
     Uint8List? imagen3d,
   ]) async {
     final cfg = await DBHelper.obtenerConfig();
+    final db = await DBHelper.database;
     final empresa = txt(cfg, 'nombre_negocio',
         def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
     final rfcEmpresa = txt(cfg, 'rfc', def: 'VAAG8208193D5');
@@ -137,16 +138,19 @@ class GeneradorPdf {
             ? (cot['planos_subensambles'] as Map<String, Uint8List>)
             : {};
 
-    final precioSinIva = numVal(cot, 'precio_sin_iva');
-    final precioPropuesto = numVal(cot, 'precio_propuesto', def: precioSinIva);
-    final p100 = numVal(cot, 'precio_100_499', def: precioSinIva);
-    final p500 = numVal(cot, 'precio_500_mas', def: precioSinIva);
-    final iva = numVal(cot, 'iva');
-    final totalConIva = numVal(cot, 'total_con_iva');
+    final cantLote =
+        numVal(cot, 'cantidad_lote', def: 1.0) > 0 ? numVal(cot, 'cantidad_lote', def: 1.0) : 1.0;
+    final precioUnitario = numVal(cot, 'precio_sin_iva');
+    final subtotalCotizacion = precioUnitario * cantLote;
+    final ivaTotal = subtotalCotizacion * 0.16;
+    final totalConIva = subtotalCotizacion + ivaTotal;
+
+    final precioPropuesto =
+        numVal(cot, 'precio_propuesto', def: precioUnitario);
     final transporte = numVal(cot, 'transporte');
     final certificacion = numVal(cot, 'certificacion');
     final manoObra = numVal(cot, 'mano_obra');
-    final utilidadPct = numVal(cot, 'utilidad_pct', def: 25.0);
+    final utilidadPct = numVal(cot, 'utilidad_pct', def: 30.0);
     final dirigidoA = txt(cot, 'dirigido_a');
     final condicionesPago = txt(cot, 'condiciones_pago',
         def: '50% anticipo al confirmar pedido y 50% contra entrega.');
@@ -155,8 +159,8 @@ class GeneradorPdf {
     final anchoIn = numVal(cot, 'ancho_in');
     final altoIn = numVal(cot, 'alto_in');
     final medidasTxt = altoIn > 0
-        ? '${largoIn.toStringAsFixed(0)}" x ${anchoIn.toStringAsFixed(0)}" x ${altoIn.toStringAsFixed(0)}"'
-        : '${largoIn.toStringAsFixed(0)}" x ${anchoIn.toStringAsFixed(0)}"';
+        ? '${largoIn.toStringAsFixed(1)}" x ${anchoIn.toStringAsFixed(1)}" x ${altoIn.toStringAsFixed(1)}"\n(${(largoIn * 2.54).toStringAsFixed(1)} x ${(anchoIn * 2.54).toStringAsFixed(1)} x ${(altoIn * 2.54).toStringAsFixed(1)} cm)'
+        : '${largoIn.toStringAsFixed(1)}" x ${anchoIn.toStringAsFixed(1)}"\n(${(largoIn * 2.54).toStringAsFixed(1)} x ${(anchoIn * 2.54).toStringAsFixed(1)} cm)';
 
     double costoMateriales = 0.0;
     double ptTotales = 0.0;
@@ -168,15 +172,75 @@ class GeneradorPdf {
     }
     final costoBaseTotal =
         costoMateriales + manoObra + transporte + certificacion;
-    final utilidadNeta = precioSinIva - costoBaseTotal;
+    final utilidadNeta = precioUnitario - costoBaseTotal;
     final margenRealPct =
         costoBaseTotal > 0 ? (utilidadNeta / costoBaseTotal) * 100 : 0.0;
-    final diferenciaPrecio = precioSinIva - precioPropuesto;
+    final diferenciaPrecio = precioUnitario - precioPropuesto;
+
+    // Calcular explosión de necesidades de almacén para el lote cotizado
+    final List<List<String>> filasNecesidades = [];
+    if (esInterna) {
+      final materiasDb = await db.query('materia_prima');
+      final Map<String, Map<String, dynamic>> stockPorCodigo = {
+        for (final m in materiasDb) txt(m, 'codigo').toUpperCase(): m
+      };
+      final Map<String, Map<String, dynamic>> acumulado = {};
+
+      for (final it in items) {
+        final cod = txt(it, 'mp_codigo').toUpperCase();
+        final nom = txt(it, 'mp_nombre');
+        final cantPzas = numVal(it, 'cantidad');
+        final ptItem = numVal(it, 'pt_total');
+        final mpInfo = stockPorCodigo[cod];
+        final ptPorMadre =
+            mpInfo != null ? numVal(mpInfo, 'pies_tablares_unidad') : 0.0;
+        final esMadera = mpInfo != null &&
+            txt(mpInfo, 'categoria').toLowerCase() == 'madera';
+
+        final consumoPorUnidad =
+            (esMadera && ptPorMadre > 0 && ptItem > 0)
+                ? (ptItem / ptPorMadre)
+                : cantPzas;
+        final consumoLote = consumoPorUnidad * cantLote;
+
+        if (!acumulado.containsKey(cod)) {
+          acumulado[cod] = {
+            'codigo': cod,
+            'nombre': nom,
+            'unidad': mpInfo != null ? txt(mpInfo, 'unidad', def: 'pza') : 'pza',
+            'req_unit': consumoPorUnidad,
+            'req_lote': consumoLote,
+            'stock': mpInfo != null ? numVal(mpInfo, 'stock') : 0.0,
+          };
+        } else {
+          acumulado[cod]!['req_unit'] =
+              (acumulado[cod]!['req_unit'] as double) + consumoPorUnidad;
+          acumulado[cod]!['req_lote'] =
+              (acumulado[cod]!['req_lote'] as double) + consumoLote;
+        }
+      }
+
+      for (final nec in acumulado.values) {
+        final reqLote = nec['req_lote'] as double;
+        final stk = nec['stock'] as double;
+        final faltante = (reqLote - stk).clamp(0.0, 999999.0);
+        filasNecesidades.add([
+          nec['codigo'].toString(),
+          nec['nombre'].toString(),
+          '${(nec['req_unit'] as double).toStringAsFixed(2)} ${nec['unidad']}',
+          '${reqLote.toStringAsFixed(2)} ${nec['unidad']}',
+          '${stk.toStringAsFixed(2)} ${nec['unidad']}',
+          faltante > 0.01
+              ? 'PEDIR ${faltante.toStringAsFixed(2)}'
+              : 'DISPONIBLE',
+        ]);
+      }
+    }
 
     final filasDespieceInterno = items.map((it) {
       final merma = numVal(it, 'pt_merma');
       final det = merma > 0
-          ? '${txt(it, 'detalle_corte')} (+${merma.toStringAsFixed(2)} PT merma)'
+          ? '${txt(it, 'detalle_corte')} (Merma: +${merma.toStringAsFixed(2)} PT)'
           : txt(it, 'detalle_corte');
       return <String>[
         txt(it, 'mp_codigo', def: '-'),
@@ -198,42 +262,62 @@ class GeneradorPdf {
             rfc: rfcEmpresa,
             direccion: direccion,
             subtituloEmpresa: esInterna
-                ? 'Ingeniería, Despiece de Taller y Análisis de Costos'
+                ? 'Ingeniería, Despiece de Taller, Necesidades y Costos'
                 : 'Fabricación de Tarimas, Huacales y Embalaje Industrial',
             etiquetaDoc:
-                esInterna ? 'HOJA INTERNA DE COSTOS' : 'PROPUESTA COMERCIAL',
+                esInterna ? 'HOJA INTERNA DE COSTOS' : 'COTIZACIÓN FORMAL',
             tituloFolio: 'COTIZACIÓN #${txt(cot, 'folio')}',
             fecha: txt(cot, 'fecha'),
             colorPrimario: colorPrimario,
           ),
           pw.SizedBox(height: 10),
-          pw.Text('CLIENTE: ${txt(cot, 'cliente_nombre').toUpperCase()}',
-              style:
-                  pw.TextStyle(fontSize: 11.5, fontWeight: pw.FontWeight.bold)),
-          if (dirigidoA.isNotEmpty)
-            pw.Text('DIRIGIDO A: $dirigidoA',
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                        'CLIENTE: ${txt(cot, 'cliente_nombre').toUpperCase()}',
+                        style: pw.TextStyle(
+                            fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                    if (dirigidoA.isNotEmpty)
+                      pw.Text('ATENCIÓN: $dirigidoA',
+                          style: pw.TextStyle(
+                              fontSize: 9,
+                              color: colorPrimario,
+                              fontWeight: pw.FontWeight.bold)),
+                  ],
+                ),
+              ),
+              pw.Text(
+                'CANTIDAD COTIZADA: ${cantLote.toStringAsFixed(0)} PZAS',
                 style: pw.TextStyle(
                     fontSize: 9.5,
-                    color: colorPrimario,
-                    fontWeight: pw.FontWeight.bold)),
+                    fontWeight: pw.FontWeight.bold,
+                    color: colorPrimario),
+              ),
+            ],
+          ),
           pw.SizedBox(height: 8),
           pw.TableHelper.fromTextArray(
             headers: esInterna
                 ? [
-                    'MODELO',
+                    'MODELO / PROYECTO',
                     'TIPO',
                     'MEDIDAS',
                     'PT (C/MERMA)',
                     'COSTO BASE',
-                    'P. ELEGIDO'
+                    'P. VENTA UNIT.'
                   ]
                 : [
-                    'MODELO',
+                    'DESCRIPCIÓN DEL PRODUCTO',
                     'TIPO',
-                    'MEDIDAS',
-                    '1-99 PZAS',
-                    '100-499 PZAS',
-                    '500+ PZAS'
+                    'DIMENSIONES',
+                    'CANT.',
+                    'P. UNITARIO',
+                    'IMPORTE S/IVA'
                   ],
             data: [
               esInterna
@@ -243,34 +327,53 @@ class GeneradorPdf {
                       medidasTxt,
                       '${ptTotales.toStringAsFixed(2)} PT',
                       _pesos(costoBaseTotal),
-                      _pesos(precioSinIva),
+                      _pesos(precioUnitario),
                     ]
                   : [
                       txt(cot, 'nombre_proyecto'),
                       txt(cot, 'tipo_producto'),
                       medidasTxt,
-                      _pesos(precioSinIva),
-                      _pesos(p100),
-                      _pesos(p500),
+                      cantLote.toStringAsFixed(0),
+                      _pesos(precioUnitario),
+                      _pesos(subtotalCotizacion),
                     ]
             ],
             headerStyle: pw.TextStyle(
                 color: PdfColors.white,
                 fontWeight: pw.FontWeight.bold,
                 fontSize: 8.5),
+            cellStyle: const pw.TextStyle(fontSize: 8.5),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
           if (!esInterna) ...[
-            pw.SizedBox(height: 6),
+            pw.SizedBox(height: 8),
             pw.Align(
               alignment: pw.Alignment.centerRight,
-              child: pw.Text(
-                'Precio Unitario Base (1-99 pzas): ${_pesos(precioSinIva)}  |  IVA 16%: ${_pesos(iva)}  |  TOTAL C/IVA: ${_pesos(totalConIva)}',
-                style: pw.TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: colorPrimario),
+              child: pw.Container(
+                width: 220,
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.grey100,
+                  border: pw.Border.all(color: colorBorde),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                        'Subtotal (${cantLote.toStringAsFixed(0)} pzas): ${_pesos(subtotalCotizacion)}',
+                        style: const pw.TextStyle(fontSize: 9)),
+                    pw.Text('IVA (16%): ${_pesos(ivaTotal)}',
+                        style: const pw.TextStyle(fontSize: 9)),
+                    pw.Divider(height: 6, color: colorBorde),
+                    pw.Text('TOTAL COTIZACIÓN: ${_pesos(totalConIva)} MXN',
+                        style: pw.TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: colorPrimario)),
+                  ],
+                ),
               ),
             ),
           ],
@@ -289,7 +392,7 @@ class GeneradorPdf {
                   pw.Image(
                     pw.MemoryImage(imagen3d),
                     width: 545,
-                    height: esInterna ? 205 : 230,
+                    height: esInterna ? 195 : 225,
                     fit: pw.BoxFit.contain,
                   ),
                   if (planosSub.isNotEmpty) ...[
@@ -313,11 +416,26 @@ class GeneradorPdf {
                                   border: pw.Border.all(color: colorBorde)),
                               child: pw.Image(
                                 pw.MemoryImage(planosSub['BASE_PALET']!),
-                                height: 95,
+                                height: 90,
                                 fit: pw.BoxFit.contain,
                               ),
                             ),
                           ),
+                        if (planosSub.containsKey('ACCESORIOS')) ...[
+                          pw.SizedBox(width: 6),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(3),
+                              decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: colorBorde)),
+                              child: pw.Image(
+                                pw.MemoryImage(planosSub['ACCESORIOS']!),
+                                height: 90,
+                                fit: pw.BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (planosSub.containsKey('LATERALES')) ...[
                           pw.SizedBox(width: 6),
                           pw.Expanded(
@@ -327,7 +445,7 @@ class GeneradorPdf {
                                   border: pw.Border.all(color: colorBorde)),
                               child: pw.Image(
                                 pw.MemoryImage(planosSub['LATERALES']!),
-                                height: 95,
+                                height: 90,
                                 fit: pw.BoxFit.contain,
                               ),
                             ),
@@ -335,47 +453,50 @@ class GeneradorPdf {
                         ],
                       ],
                     ),
-                    pw.SizedBox(height: 4),
-                    pw.Row(
-                      children: [
-                        if (planosSub.containsKey('CABECERAS'))
-                          pw.Expanded(
-                            child: pw.Container(
-                              padding: const pw.EdgeInsets.all(3),
-                              decoration: pw.BoxDecoration(
-                                  border: pw.Border.all(color: colorBorde)),
-                              child: pw.Image(
-                                pw.MemoryImage(planosSub['CABECERAS']!),
-                                height: 95,
-                                fit: pw.BoxFit.contain,
+                    if (planosSub.containsKey('CABECERAS') ||
+                        planosSub.containsKey('TAPA')) ...[
+                      pw.SizedBox(height: 4),
+                      pw.Row(
+                        children: [
+                          if (planosSub.containsKey('CABECERAS'))
+                            pw.Expanded(
+                              child: pw.Container(
+                                padding: const pw.EdgeInsets.all(3),
+                                decoration: pw.BoxDecoration(
+                                    border: pw.Border.all(color: colorBorde)),
+                                child: pw.Image(
+                                  pw.MemoryImage(planosSub['CABECERAS']!),
+                                  height: 90,
+                                  fit: pw.BoxFit.contain,
+                                ),
                               ),
                             ),
-                          ),
-                        if (planosSub.containsKey('TAPA')) ...[
-                          pw.SizedBox(width: 6),
-                          pw.Expanded(
-                            child: pw.Container(
-                              padding: const pw.EdgeInsets.all(3),
-                              decoration: pw.BoxDecoration(
-                                  border: pw.Border.all(color: colorBorde)),
-                              child: pw.Image(
-                                pw.MemoryImage(planosSub['TAPA']!),
-                                height: 95,
-                                fit: pw.BoxFit.contain,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          if (esInterna) ...[
+                          if (planosSub.containsKey('TAPA')) ...[
+                            pw.SizedBox(width: 6),
+                            pw.Expanded(
+                              child: pw.Container(
+                                padding: const pw.EdgeInsets.all(3),
+                                decoration: pw.BoxDecoration(
+                                    border: pw.Border.all(color: colorBorde)),
+                                child: pw.Image(
+                                  pw.MemoryImage(planosSub['TAPA']!),
+                                  height: 90,
+fit: pw.BoxFit.contain,
+),
+),
+),
+],
+],
+),
+],
+],
+],
+),
+),
+],
+                    if (esInterna) ...[
             pw.SizedBox(height: 10),
-            pw.Text('DESPIECE DETALLADO POR SUBENSAMBLE, CORTES Y MERMA:',
+            pw.Text('1. DESPIECE DETALLADO POR SUBENSAMBLE, CORTES Y MERMA:',
                 style: pw.TextStyle(
                     fontSize: 9.5,
                     fontWeight: pw.FontWeight.bold,
@@ -385,7 +506,7 @@ class GeneradorPdf {
               headers: [
                 'CÓD.',
                 'SECCIÓN / MATERIAL',
-                'CORTE / DESPERDICIO',
+                'CORTE / PIEZA MADRE / MERMA',
                 'CANT',
                 'PT TOT',
                 'C. UNIT',
@@ -395,11 +516,39 @@ class GeneradorPdf {
               headerStyle: pw.TextStyle(
                   color: PdfColors.white,
                   fontWeight: pw.FontWeight.bold,
-                  fontSize: 8),
-              cellStyle: const pw.TextStyle(fontSize: 8),
+                  fontSize: 7.8),
+              cellStyle: const pw.TextStyle(fontSize: 7.8),
               headerDecoration: pw.BoxDecoration(color: colorPrimario),
               border: pw.TableBorder.all(color: colorBorde),
             ),
+            if (filasNecesidades.isNotEmpty) ...[
+              pw.SizedBox(height: 10),
+              pw.Text(
+                  '2. EXPLOSIÓN DE NECESIDADES DE ALMACÉN (LOTE DE ${cantLote.toStringAsFixed(0)} PZAS):',
+                  style: pw.TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: colorPrimario)),
+              pw.SizedBox(height: 4),
+              pw.TableHelper.fromTextArray(
+                headers: [
+                  'CÓD.',
+                  'MATERIAL / INSUMO',
+                  'REQ. X UNIDAD',
+                  'REQ. LOTE',
+                  'STOCK ACTUAL',
+                  'ESTATUS ALMACÉN'
+                ],
+                data: filasNecesidades,
+                headerStyle: pw.TextStyle(
+                    color: PdfColors.white,
+                    fontWeight: pw.FontWeight.bold,
+                    fontSize: 7.8),
+                cellStyle: const pw.TextStyle(fontSize: 7.8),
+                headerDecoration: pw.BoxDecoration(color: colorPrimario),
+                border: pw.TableBorder.all(color: colorBorde),
+              ),
+            ],
             pw.SizedBox(height: 8),
             pw.Container(
               padding: const pw.EdgeInsets.all(9),
@@ -411,7 +560,7 @@ class GeneradorPdf {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('RESUMEN FINANCIERO INTERNO (POR PIEZA S/IVA):',
+                  pw.Text('3. ANÁLISIS FINANCIERO INTERNO (POR PIEZA S/IVA):',
                       style: pw.TextStyle(
                           fontSize: 9, fontWeight: pw.FontWeight.bold)),
                   pw.SizedBox(height: 3),
@@ -423,15 +572,15 @@ class GeneradorPdf {
                       style: const pw.TextStyle(fontSize: 8)),
                   pw.SizedBox(height: 3),
                   pw.Text(
-                      '• Precio Propuesto: ${_pesos(precioPropuesto)}   vs.   Precio Elegido: ${_pesos(precioSinIva)} (Dif: ${diferenciaPrecio >= 0 ? '+' : ''}${_pesos(diferenciaPrecio)})',
+                      '• Precio Propuesto: ${_pesos(precioPropuesto)}   vs.   Precio Elegido: ${_pesos(precioUnitario)} (Dif: ${diferenciaPrecio >= 0 ? '+' : ''}${_pesos(diferenciaPrecio)})',
                       style: pw.TextStyle(
                           fontSize: 8.5,
                           fontWeight: pw.FontWeight.bold,
                           color: colorPrimario)),
                   pw.Text(
-                      '• UTILIDAD NETA ESTIMADA: ${_pesos(utilidadNeta)} / pza (Margen Real: ${margenRealPct.toStringAsFixed(1)}%)',
+                      '• UTILIDAD NETA ESTIMADA: ${_pesos(utilidadNeta)} / pza  |  UTILIDAD LOTE (${cantLote.toStringAsFixed(0)} pzas): ${_pesos(utilidadNeta * cantLote)} (Margen Real: ${margenRealPct.toStringAsFixed(1)}%)',
                       style: pw.TextStyle(
-                          fontSize: 9,
+                          fontSize: 8.8,
                           fontWeight: pw.FontWeight.bold,
                           color: utilidadNeta >= 0
                               ? PdfColor.fromHex('#1B5E20')
@@ -442,13 +591,13 @@ class GeneradorPdf {
           ],
           if (!esInterna) ...[
             pw.SizedBox(height: 10),
-            pw.Text('CONDICIONES DE PAGO: $condicionesPago',
+            pw.Text('CONDICIONES COMERCIALES: $condicionesPago',
                 style:
                     pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
             pw.Text(
-                'Vigencia de cotización: 15 días naturales. Precios en MXN más IVA.',
+                'Vigencia de cotización: 15 días naturales. Precios expresados en Pesos Mexicanos (MXN).',
                 style: const pw.TextStyle(fontSize: 8.5)),
-            pw.SizedBox(height: 20),
+            pw.SizedBox(height: 22),
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
               children: [
@@ -991,7 +1140,7 @@ child: pw.Image(imgPdf, fit: pw.BoxFit.contain),
 }
 }
 final bytes = await pdf.save();
-await _entregarPdf(
+await entregarPdf(
 bytes,
 'Nota_Entrega${txt(nota, 'folio')}.pdf',
 compartirDirecto: compartirDirecto,
@@ -1087,7 +1236,7 @@ color: colorPrimario)),
 ),
 );
 final bytes = await pdf.save();
-await _entregarPdf(
+await entregarPdf(
 bytes,
 'Nota_Venta${txt(venta, 'folio')}.pdf',
 compartirDirecto: compartirDirecto,
