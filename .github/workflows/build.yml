@@ -43,6 +43,14 @@ jobs:
           patch = "\nsubprojects { val cfg: (Project) -> Unit = { x -> if (x.hasProperty(\"android\")) { val ext = x.extensions.getByName(\"android\"); ext.javaClass.methods.find { it.name == \"setCompileSdkVersion\" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }?.invoke(ext, 36) } }; if (project.state.executed) cfg(project) else project.afterEvaluate { cfg(this) } }\n"
           open(r, "w").write(open(r).read() + patch)
           '
+                - name: Escapar signos de pesos sueltos en Dart
+        shell: pwsh
+        run: |
+          $f = "lib/screens/cotizador_page.dart"
+          $t = Get-Content $f -Raw -Encoding UTF8
+          $t = [regex]::Replace($t, '(?<!\\)\$(?![a-zA-Z_{])', '\$')
+          Set-Content $f -Value $t -Encoding UTF8 -NoNewline
+
       - run: flutter pub get
       - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} || true
       - run: |
