@@ -9,6 +9,8 @@ import 'package:sqflite/sqflite.dart';
 import '../db/db_helper.dart';
 
 class GeneradorPdf {
+  static String _pesos(num val) => '\$${val.toStringAsFixed(2)}';
+
   static Future<void> _entregarPdf(
     Uint8List bytes,
     String nombreArchivo, {
@@ -109,7 +111,6 @@ class GeneradorPdf {
       ),
     );
   }
-
   static Future<void> imprimirCotizacion(
     Map<String, dynamic> cot, [
     List<Map<String, dynamic>> items = const [],
@@ -183,11 +184,10 @@ class GeneradorPdf {
         det,
         numVal(it, 'cantidad').toStringAsFixed(0),
         numVal(it, 'pt_total').toStringAsFixed(2),
-        '\$${numVal(it, 'costo_unitario').toStringAsFixed(2)}',
-        '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+        _pesos(numVal(it, 'costo_unitario')),
+        _pesos(numVal(it, 'subtotal')),
       ];
     }).toList();
-
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.letter,
@@ -242,16 +242,16 @@ class GeneradorPdf {
                       txt(cot, 'tipo_producto'),
                       medidasTxt,
                       '${ptTotales.toStringAsFixed(2)} PT',
-                      '\$${costoBaseTotal.toStringAsFixed(2)}',
-                      '\$${precioSinIva.toStringAsFixed(2)}',
+                      _pesos(costoBaseTotal),
+                      _pesos(precioSinIva),
                     ]
                   : [
                       txt(cot, 'nombre_proyecto'),
                       txt(cot, 'tipo_producto'),
                       medidasTxt,
-                      '\$${precioSinIva.toStringAsFixed(2)}',
-                      '\$${p100.toStringAsFixed(2)}',
-                      '\$${p500.toStringAsFixed(2)}',
+                      _pesos(precioSinIva),
+                      _pesos(p100),
+                      _pesos(p500),
                     ]
             ],
             headerStyle: pw.TextStyle(
@@ -261,214 +261,214 @@ class GeneradorPdf {
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             border: pw.TableBorder.all(color: colorBorde),
           ),
-if (!esInterna) ...[
-pw.SizedBox(height: 6),
-pw.Align(
-alignment: pw.Alignment.centerRight,
-child: pw.Text(
-'Precio Unitario Base (1-99 pzas): $${precioSinIva.toStringAsFixed(2)}  |  IVA 16%: $${iva.toStringAsFixed(2)}  |  TOTAL C/IVA: $${totalConIva.toStringAsFixed(2)}',
-style: pw.TextStyle(
-fontSize: 9.5,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario),
-),
-),
-],
-if (imagen3d != null) ...[
-pw.SizedBox(height: 10),
-pw.Container(
-width: double.infinity,
-padding: const pw.EdgeInsets.all(6),
-decoration: pw.BoxDecoration(
-border: pw.Border.all(color: colorBorde, width: 1.2),
-borderRadius: pw.BorderRadius.circular(6),
-),
-child: pw.Column(
-crossAxisAlignment: pw.CrossAxisAlignment.start,
-children: [
-pw.Image(
-pw.MemoryImage(imagen3d),
-width: 545,
-height: esInterna ? 205 : 230,
-fit: pw.BoxFit.contain,
-),
-if (planosSub.isNotEmpty) ...[
-pw.SizedBox(height: 6),
-pw.Text(
-'DESPIECE GRÁFICO ACOTADO POR SUBENSAMBLE:',
-style: pw.TextStyle(
-fontSize: 8.5,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario,
-),
-),
-pw.SizedBox(height: 4),
-pw.Row(
-children: [
-if (planosSub.containsKey('BASE_PALET'))
-pw.Expanded(
-child: pw.Container(
-padding: const pw.EdgeInsets.all(3),
-decoration: pw.BoxDecoration(
-border: pw.Border.all(color: colorBorde)),
-child: pw.Image(
-pw.MemoryImage(planosSub['BASE_PALET']!),
-height: 95,
-fit: pw.BoxFit.contain,
-),
-),
-),
-if (planosSub.containsKey('LATERALES')) ...[
-pw.SizedBox(width: 6),
-pw.Expanded(
-child: pw.Container(
-padding: const pw.EdgeInsets.all(3),
-decoration: pw.BoxDecoration(
-border: pw.Border.all(color: colorBorde)),
-child: pw.Image(
-pw.MemoryImage(planosSub['LATERALES']!),
-height: 95,
-fit: pw.BoxFit.contain,
-),
-),
-),
-],
-],
-),
-pw.SizedBox(height: 4),
-pw.Row(
-children: [
-if (planosSub.containsKey('CABECERAS'))
-pw.Expanded(
-child: pw.Container(
-padding: const pw.EdgeInsets.all(3),
-decoration: pw.BoxDecoration(
-border: pw.Border.all(color: colorBorde)),
-child: pw.Image(
-pw.MemoryImage(planosSub['CABECERAS']!),
-height: 95,
-fit: pw.BoxFit.contain,
-),
-),
-),
-if (planosSub.containsKey('TAPA')) ...[
-pw.SizedBox(width: 6),
-pw.Expanded(
-child: pw.Container(
-padding: const pw.EdgeInsets.all(3),
-decoration: pw.BoxDecoration(
-border: pw.Border.all(color: colorBorde)),
-child: pw.Image(
-pw.MemoryImage(planosSub['TAPA']!),
-height: 95,
-fit: pw.BoxFit.contain,
-),
-),
-),
-],
-],
-),
-],
-],
-),
-),
-],
-if (esInterna) ...[
-pw.SizedBox(height: 10),
-pw.Text('DESPIECE DETALLADO POR SUBENSAMBLE, CORTES Y MERMA:',
-style: pw.TextStyle(
-fontSize: 9.5,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-pw.SizedBox(height: 5),
-pw.TableHelper.fromTextArray(
-headers: [
-'CÓD.',
-'SECCIÓN / MATERIAL',
-'CORTE / DESPERDICIO',
-'CANT',
-'PT TOT',
-'C. UNIT',
-'IMPORTE'
-],
-data: filasDespieceInterno,
-headerStyle: pw.TextStyle(
-color: PdfColors.white,
-fontWeight: pw.FontWeight.bold,
-fontSize: 8),
-cellStyle: const pw.TextStyle(fontSize: 8),
-headerDecoration: pw.BoxDecoration(color: colorPrimario),
-border: pw.TableBorder.all(color: colorBorde),
-),
-pw.SizedBox(height: 8),
-pw.Container(
-padding: const pw.EdgeInsets.all(9),
-decoration: pw.BoxDecoration(
-color: PdfColors.grey100,
-border: pw.Border.all(color: colorBorde),
-borderRadius: pw.BorderRadius.circular(6),
-),
-child: pw.Column(
-crossAxisAlignment: pw.CrossAxisAlignment.start,
-children: [
-pw.Text('RESUMEN FINANCIERO INTERNO (POR PIEZA S/IVA):',
-style: pw.TextStyle(
-fontSize: 9, fontWeight: pw.FontWeight.bold)),
-pw.SizedBox(height: 3),
-pw.Text(
-'• Madera / Materiales: $${costoMateriales.toStringAsFixed(2)} (${ptTotales.toStringAsFixed(2)} PT totales, incl. ${ptMermaTotal.toStringAsFixed(2)} PT merma)   |   Mano Obra: $${manoObra.toStringAsFixed(2)}   |   Flete: $${transporte.toStringAsFixed(2)}   |   HT: $${certificacion.toStringAsFixed(2)}',
-style: const pw.TextStyle(fontSize: 8)),
-pw.Text(
-'• Costo Base Total: $${costoBaseTotal.toStringAsFixed(2)}   |   Margen Objetivo: ${utilidadPct.toStringAsFixed(1)}%',
-style: const pw.TextStyle(fontSize: 8)),
-pw.SizedBox(height: 3),
-pw.Text(
-'• Precio Propuesto: $${precioPropuesto.toStringAsFixed(2)}   vs.   Precio Elegido: $${precioSinIva.toStringAsFixed(2)} (Dif: ${diferenciaPrecio >= 0 ? '+' : ''}$${diferenciaPrecio.toStringAsFixed(2)})',
-style: pw.TextStyle(
-fontSize: 8.5,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-pw.Text(
-'• UTILIDAD NETA ESTIMADA: $${utilidadNeta.toStringAsFixed(2)} / pza (Margen Real: ${margenRealPct.toStringAsFixed(1)}%)',
-style: pw.TextStyle(
-fontSize: 9,
-fontWeight: pw.FontWeight.bold,
-color: utilidadNeta >= 0
-? PdfColor.fromHex('#1B5E20')
-: PdfColors.red800)),
-],
-),
-),
-],
-if (!esInterna) ...[
-pw.SizedBox(height: 10),
-pw.Text('CONDICIONES DE PAGO: $condicionesPago',
-style:
-pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-pw.Text(
-'Vigencia de cotización: 15 días naturales. Precios en MXN más IVA.',
-style: const pw.TextStyle(fontSize: 8.5)),
-pw.SizedBox(height: 20),
-pw.Row(
-mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
-children: [
-pw.Text('Atentamente: $empresa',
-style: const pw.TextStyle(fontSize: 9)),
-pw.Text(
-'Acepta: ${dirigidoA.isNotEmpty ? dirigidoA : txt(cot, 'cliente_nombre')}',
-style: const pw.TextStyle(fontSize: 9)),
-],
-),
-],
-],
-),
-);
-final bytes = await pdf.save();
-final prefijoArchivo = esInterna ? 'Cotizacion_Interna_' : 'Cotizacion_';
-await _entregarPdf(bytes, '$prefijoArchivo${txt(cot, 'folio')}.pdf',
-compartirDirecto: compartirDirecto);
-}
-    static Future<void> imprimirOrdenCompra(
+          if (!esInterna) ...[
+            pw.SizedBox(height: 6),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'Precio Unitario Base (1-99 pzas): ${_pesos(precioSinIva)}  |  IVA 16%: ${_pesos(iva)}  |  TOTAL C/IVA: ${_pesos(totalConIva)}',
+                style: pw.TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: colorPrimario),
+              ),
+            ),
+          ],
+          if (imagen3d != null) ...[
+            pw.SizedBox(height: 10),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(6),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: colorBorde, width: 1.2),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Image(
+                    pw.MemoryImage(imagen3d),
+                    width: 545,
+                    height: esInterna ? 205 : 230,
+                    fit: pw.BoxFit.contain,
+                  ),
+                  if (planosSub.isNotEmpty) ...[
+                    pw.SizedBox(height: 6),
+                    pw.Text(
+                      'DESPIECE GRÁFICO ACOTADO POR SUBENSAMBLE:',
+                      style: pw.TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorPrimario,
+                      ),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Row(
+                      children: [
+                        if (planosSub.containsKey('BASE_PALET'))
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(3),
+                              decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: colorBorde)),
+                              child: pw.Image(
+                                pw.MemoryImage(planosSub['BASE_PALET']!),
+                                height: 95,
+                                fit: pw.BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        if (planosSub.containsKey('LATERALES')) ...[
+                          pw.SizedBox(width: 6),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(3),
+                              decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: colorBorde)),
+                              child: pw.Image(
+                                pw.MemoryImage(planosSub['LATERALES']!),
+                                height: 95,
+                                fit: pw.BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Row(
+                      children: [
+                        if (planosSub.containsKey('CABECERAS'))
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(3),
+                              decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: colorBorde)),
+                              child: pw.Image(
+                                pw.MemoryImage(planosSub['CABECERAS']!),
+                                height: 95,
+                                fit: pw.BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        if (planosSub.containsKey('TAPA')) ...[
+                          pw.SizedBox(width: 6),
+                          pw.Expanded(
+                            child: pw.Container(
+                              padding: const pw.EdgeInsets.all(3),
+                              decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: colorBorde)),
+                              child: pw.Image(
+                                pw.MemoryImage(planosSub['TAPA']!),
+                                height: 95,
+                                fit: pw.BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (esInterna) ...[
+            pw.SizedBox(height: 10),
+            pw.Text('DESPIECE DETALLADO POR SUBENSAMBLE, CORTES Y MERMA:',
+                style: pw.TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: colorPrimario)),
+            pw.SizedBox(height: 5),
+            pw.TableHelper.fromTextArray(
+              headers: [
+                'CÓD.',
+                'SECCIÓN / MATERIAL',
+                'CORTE / DESPERDICIO',
+                'CANT',
+                'PT TOT',
+                'C. UNIT',
+                'IMPORTE'
+              ],
+              data: filasDespieceInterno,
+              headerStyle: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 8),
+              cellStyle: const pw.TextStyle(fontSize: 8),
+              headerDecoration: pw.BoxDecoration(color: colorPrimario),
+              border: pw.TableBorder.all(color: colorBorde),
+            ),
+            pw.SizedBox(height: 8),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(9),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                border: pw.Border.all(color: colorBorde),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text('RESUMEN FINANCIERO INTERNO (POR PIEZA S/IVA):',
+                      style: pw.TextStyle(
+                          fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                      '• Madera / Materiales: ${_pesos(costoMateriales)} (${ptTotales.toStringAsFixed(2)} PT totales, incl. ${ptMermaTotal.toStringAsFixed(2)} PT merma)   |   Mano Obra: ${_pesos(manoObra)}   |   Flete: ${_pesos(transporte)}   |   HT: ${_pesos(certificacion)}',
+                      style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text(
+                      '• Costo Base Total: ${_pesos(costoBaseTotal)}   |   Margen Objetivo: ${utilidadPct.toStringAsFixed(1)}%',
+                      style: const pw.TextStyle(fontSize: 8)),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                      '• Precio Propuesto: ${_pesos(precioPropuesto)}   vs.   Precio Elegido: ${_pesos(precioSinIva)} (Dif: ${diferenciaPrecio >= 0 ? '+' : ''}${_pesos(diferenciaPrecio)})',
+                      style: pw.TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: colorPrimario)),
+                  pw.Text(
+                      '• UTILIDAD NETA ESTIMADA: ${_pesos(utilidadNeta)} / pza (Margen Real: ${margenRealPct.toStringAsFixed(1)}%)',
+                      style: pw.TextStyle(
+                          fontSize: 9,
+                          fontWeight: pw.FontWeight.bold,
+                          color: utilidadNeta >= 0
+                              ? PdfColor.fromHex('#1B5E20')
+                              : PdfColors.red800)),
+                ],
+              ),
+            ),
+          ],
+          if (!esInterna) ...[
+            pw.SizedBox(height: 10),
+            pw.Text('CONDICIONES DE PAGO: $condicionesPago',
+                style:
+                    pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+            pw.Text(
+                'Vigencia de cotización: 15 días naturales. Precios en MXN más IVA.',
+                style: const pw.TextStyle(fontSize: 8.5)),
+            pw.SizedBox(height: 20),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+              children: [
+                pw.Text('Atentamente: $empresa',
+                    style: const pw.TextStyle(fontSize: 9)),
+                pw.Text(
+                    'Acepta: ${dirigidoA.isNotEmpty ? dirigidoA : txt(cot, 'cliente_nombre')}',
+                    style: const pw.TextStyle(fontSize: 9)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+    final bytes = await pdf.save();
+    final prefijoArchivo = esInterna ? 'Cotizacion_Interna_' : 'Cotizacion_';
+    await _entregarPdf(bytes, '$prefijoArchivo${txt(cot, 'folio')}.pdf',
+        compartirDirecto: compartirDirecto);
+  }
+  static Future<void> imprimirOrdenCompra(
     Map<String, dynamic> compra,
     List<Map<String, dynamic>> items, {
     bool compartirDirecto = false,
@@ -489,9 +489,9 @@ compartirDirecto: compartirDirecto);
               txt(it, 'mp_codigo', def: '-'),
               txt(it, 'mp_nombre'),
               numVal(it, 'cantidad').toStringAsFixed(2),
-              '\$${numVal(it, 'costo_pie_tablar').toStringAsFixed(2)}',
-              '\$${numVal(it, 'costo_unitario').toStringAsFixed(2)}',
-              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+              _pesos(numVal(it, 'costo_pie_tablar')),
+              _pesos(numVal(it, 'costo_unitario')),
+              _pesos(numVal(it, 'subtotal')),
             ])
         .toList();
 
@@ -546,11 +546,10 @@ compartirDirecto: compartirDirecto);
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
                 pw.Text(
-                    'Subtotal (s/IVA): \$${numVal(compra, 'subtotal').toStringAsFixed(2)}'),
+                    'Subtotal (s/IVA): ${_pesos(numVal(compra, 'subtotal'))}'),
+                pw.Text('IVA Incluido (16%): ${_pesos(numVal(compra, 'iva'))}'),
                 pw.Text(
-                    'IVA Incluido (16%): \$${numVal(compra, 'iva').toStringAsFixed(2)}'),
-                pw.Text(
-                    'TOTAL ORDEN (c/IVA): \$${numVal(compra, 'total').toStringAsFixed(2)}',
+                    'TOTAL ORDEN (c/IVA): ${_pesos(numVal(compra, 'total'))}',
                     style: pw.TextStyle(
                         fontSize: 13,
                         fontWeight: pw.FontWeight.bold,
@@ -676,7 +675,6 @@ compartirDirecto: compartirDirecto);
     await _entregarPdf(bytes, '${txt(orden, 'folio')}.pdf',
         compartirDirecto: compartirDirecto);
   }
-
   static Future<void> imprimirVenta(
     Map<String, dynamic> venta,
     List<Map<String, dynamic>> items, {
@@ -696,8 +694,8 @@ compartirDirecto: compartirDirecto);
         .map((it) => <String>[
               txt(it, 'descripcion'),
               numVal(it, 'cantidad').toStringAsFixed(0),
-              '\$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
-              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+              _pesos(numVal(it, 'precio_unitario')),
+              _pesos(numVal(it, 'subtotal')),
             ])
         .toList();
 
@@ -724,206 +722,210 @@ compartirDirecto: compartirDirecto);
           pw.Text(
               'RFC: ${txt(venta, 'cliente_rfc')} | C.P.: ${txt(venta, 'cliente_cp')} | ESTATUS: ${txt(venta, 'estatus')}',
               style: const pw.TextStyle(fontSize: 9.5)),
-pw.Text('Dirección de Entrega: ${txt(venta, 'direccion_entrega')}',
-style: const pw.TextStyle(fontSize: 9.5)),
-pw.SizedBox(height: 12),
-pw.TableHelper.fromTextArray(
-headers: ['PRODUCTO / MODELO', 'CANT.', 'P. UNITARIO', 'IMPORTE'],
-data: filas,
-headerStyle: pw.TextStyle(
-color: PdfColors.white,
-fontWeight: pw.FontWeight.bold,
-fontSize: 9),
-headerDecoration: pw.BoxDecoration(color: colorPrimario),
-border: pw.TableBorder.all(color: colorBorde),
-),
-pw.SizedBox(height: 14),
-pw.Align(
-alignment: pw.Alignment.centerRight,
-child: pw.Column(
-crossAxisAlignment: pw.CrossAxisAlignment.end,
-children: [
-pw.Text(
-'Subtotal: $${numVal(venta, 'subtotal').toStringAsFixed(2)}'),
-pw.Text(
-'IVA (16%): $${numVal(venta, 'iva').toStringAsFixed(2)}'),
-pw.Text(
-'TOTAL A PAGAR: $${numVal(venta, 'total').toStringAsFixed(2)}',
-style: pw.TextStyle(
-fontSize: 13,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-],
-),
-),
-],
-),
-);
-final bytes = await pdf.save();
-await entregarPdf(bytes, 'Nota_Venta${txt(venta, 'folio')}.pdf',
-compartirDirecto: compartirDirecto);
-}
-static Future imprimirNotaEmbalaje({
-required Map<String, dynamic> nota,
-required List<Map<String, dynamic>> partidas,
-Map<String, dynamic>? clienteEmisor,
-String? rutaCertificadoPdf,
-String? nombreCertificado,
-bool compartirDirecto = false,
-}) async {
-final cfg = await DBHelper.obtenerConfig();
-final usarCliente = clienteEmisor != null;
-final empresa = usarCliente
-? txt(clienteEmisor, 'nombre')
-: txt(cfg, 'nombre_negocio',
-def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
-final rfcEmisor = usarCliente
-? txt(clienteEmisor, 'rfc', def: 'N/A')
-: txt(cfg, 'rfc', def: 'VAAG8208193D5');
-final dirEmisor = usarCliente
-? '${txt(clienteEmisor, 'direccion_fiscal')} ${txt(clienteEmisor, 'cp').isNotEmpty ? 'CP ${txt(clienteEmisor, 'cp')}' : ''}'
-: txt(cfg, 'direccion',
-def:
-'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
-final pdf = pw.Document();
-final colorPrimario = PdfColor.fromHex('#1B5E20');
-final colorBorde = PdfColor.fromHex('#C8E6C9');
-final colorTextoGris = PdfColor.fromHex('#424242');
-int idx = 1;
-final filas = partidas
-.map((p) => [
-'${idx++}',
-txt(p, 'codigo', def: '-'),
-txt(p, 'descripcion'),
-txt(p, 'unidad', def: 'PZA'),
-numVal(p, 'cantidad').toStringAsFixed(0),
-])
-.toList();
-final receptor = txt(nota, 'receptor_nombre');
-final dirEntrega = txt(nota, 'receptor_direccion');
-final horaSalida = txt(nota, 'hora_salida');
-final horaArribo = txt(nota, 'hora_arribo');
-final obs = txt(nota, 'observaciones');
-final deParteDe = txt(nota, 'de_parte_de');
-pdf.addPage(
-pw.MultiPage(
-pageFormat: PdfPageFormat.letter,
-margin: const pw.EdgeInsets.all(28),
-build: (context) => [
-encabezadoEjecutivo(
-empresa: empresa,
-rfc: rfcEmisor,
-direccion: dirEmisor,
-subtituloEmpresa:
-'Embalaje Industrial, Tarimas y Remisión de Mercancía',
-etiquetaDoc: 'REMISIÓN / ENTREGA',
-tituloFolio: 'ENTREGA #${txt(nota, 'folio')}',
-fecha: txt(nota, 'fecha'),
-colorPrimario: colorPrimario,
-),
-pw.SizedBox(height: 16),
-pw.Container(
-width: double.infinity,
-padding: const pw.EdgeInsets.all(12),
-decoration: pw.BoxDecoration(
-color: PdfColors.grey100,
-border: pw.Border(
-left: pw.BorderSide(color: colorPrimario, width: 4)),
-),
-child: pw.Column(
-crossAxisAlignment: pw.CrossAxisAlignment.start,
-children: [
-if (deParteDe.isNotEmpty) ...[
-pw.Text(
-'DE PARTE DE: ${deParteDe.toUpperCase()}',
-style: pw.TextStyle(
-fontSize: 10,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario,
-),
-),
-pw.SizedBox(height: 4),
-],
-pw.Text('DATOS DE ENTREGA / DESTINATARIO:',
-style: pw.TextStyle(
-fontSize: 8,
-fontWeight: pw.FontWeight.bold,
-color: colorTextoGris)),
-pw.SizedBox(height: 2),
-pw.Text(
-receptor.isNotEmpty
-? receptor.toUpperCase()
-: 'ENTREGA GENERAL',
-style: pw.TextStyle(
-fontSize: 13,
-fontWeight: pw.FontWeight.bold,
-color: PdfColors.black)),
-if (dirEntrega.isNotEmpty)
-pw.Text('Lugar de Entrega: $dirEntrega',
-style:
-pw.TextStyle(fontSize: 9.5, color: colorTextoGris)),
-pw.SizedBox(height: 4),
-pw.Row(
-children: [
-pw.Text(
-'Hora de Salida: ${horaSalida.isNotEmpty ? horaSalida : ''}',
-style: pw.TextStyle(
-fontSize: 9.5,
-fontWeight: pw.FontWeight.bold,
-color: PdfColors.black),
-),
-pw.SizedBox(width: 24),
-pw.Text(
-'Hora de Arribo: ${horaArribo.isNotEmpty ? horaArribo : ''}',
-style: pw.TextStyle(
-fontSize: 9.5,
-fontWeight: pw.FontWeight.bold,
-color: PdfColors.black),
-),
-],
-),
-if (obs.isNotEmpty) ...[
-pw.SizedBox(height: 3),
-pw.Text('Observaciones: $obs',
-style: pw.TextStyle(
-fontSize: 9.5,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-],
-if (nombreCertificado != null &&
-nombreCertificado.isNotEmpty) ...[
-pw.SizedBox(height: 3),
-pw.Text(
-'Certificado de Tratamiento Adjunto: $nombreCertificado',
-style: pw.TextStyle(
-fontSize: 9.5,
-fontWeight: pw.FontWeight.bold,
-color: PdfColors.blue900)),
-],
-],
-),
-),
-pw.SizedBox(height: 14),
-pw.Text('RELACIÓN DE MATERIAL Y EMBALAJE ENTREGADO:',
-style: pw.TextStyle(
-fontSize: 10,
-fontWeight: pw.FontWeight.bold,
-color: colorPrimario)),
-pw.SizedBox(height: 8),
-pw.TableHelper.fromTextArray(
-headers: [
-'PART.',
-'CÓDIGO',
-'DESCRIPCIÓN DEL PRODUCTO',
-'UNIDAD',
-'CANTIDAD'
-],
-data: filas,
-headerStyle: pw.TextStyle(
-color: PdfColors.white,
-fontWeight: pw.FontWeight.bold,
-fontSize: 9),
-headerDecoration: pw.BoxDecoration(color: colorPrimario),
+          pw.Text('Dirección de Entrega: ${txt(venta, 'direccion_entrega')}',
+              style: const pw.TextStyle(fontSize: 9.5)),
+          pw.SizedBox(height: 12),
+          pw.TableHelper.fromTextArray(
+            headers: ['PRODUCTO / MODELO', 'CANT.', 'P. UNITARIO', 'IMPORTE'],
+            data: filas,
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
+            headerDecoration: pw.BoxDecoration(color: colorPrimario),
+            border: pw.TableBorder.all(color: colorBorde),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Text('Subtotal: ${_pesos(numVal(venta, 'subtotal'))}'),
+                pw.Text('IVA (16%): ${_pesos(numVal(venta, 'iva'))}'),
+                pw.Text(
+                    'TOTAL A PAGAR: ${_pesos(numVal(venta, 'total'))}',
+                    style: pw.TextStyle(
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorPrimario)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    final bytes = await pdf.save();
+    await _entregarPdf(bytes, 'Nota_Venta_${txt(venta, 'folio')}.pdf',
+        compartirDirecto: compartirDirecto);
+  }
+
+  static Future<void> imprimirNotaEmbalaje({
+    required Map<String, dynamic> nota,
+    required List<Map<String, dynamic>> partidas,
+    Map<String, dynamic>? clienteEmisor,
+    String? rutaCertificadoPdf,
+    String? nombreCertificado,
+    bool compartirDirecto = false,
+  }) async {
+    final cfg = await DBHelper.obtenerConfig();
+    final usarCliente = clienteEmisor != null;
+
+    final empresa = usarCliente
+        ? txt(clienteEmisor, 'nombre')
+        : txt(cfg, 'nombre_negocio',
+            def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+    final rfcEmisor = usarCliente
+        ? txt(clienteEmisor, 'rfc', def: 'N/A')
+        : txt(cfg, 'rfc', def: 'VAAG8208193D5');
+    final dirEmisor = usarCliente
+        ? '${txt(clienteEmisor, 'direccion_fiscal')} ${txt(clienteEmisor, 'cp').isNotEmpty ? 'CP ${txt(clienteEmisor, 'cp')}' : ''}'
+        : txt(cfg, 'direccion',
+            def:
+                'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.');
+
+    final pdf = pw.Document();
+    final colorPrimario = PdfColor.fromHex('#1B5E20');
+    final colorBorde = PdfColor.fromHex('#C8E6C9');
+    final colorTextoGris = PdfColor.fromHex('#424242');
+
+    int idx = 1;
+    final filas = partidas
+        .map((p) => <String>[
+              '${idx++}',
+              txt(p, 'codigo', def: '-'),
+              txt(p, 'descripcion'),
+              txt(p, 'unidad', def: 'PZA'),
+              numVal(p, 'cantidad').toStringAsFixed(0),
+            ])
+        .toList();
+
+    final receptor = txt(nota, 'receptor_nombre');
+    final dirEntrega = txt(nota, 'receptor_direccion');
+    final horaSalida = txt(nota, 'hora_salida');
+    final horaArribo = txt(nota, 'hora_arribo');
+    final obs = txt(nota, 'observaciones');
+    final deParteDe = txt(nota, 'de_parte_de');
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => [
+          _encabezadoEjecutivo(
+            empresa: empresa,
+            rfc: rfcEmisor,
+            direccion: dirEmisor,
+            subtituloEmpresa:
+                'Embalaje Industrial, Tarimas y Remisión de Mercancía',
+            etiquetaDoc: 'REMISIÓN / ENTREGA',
+            tituloFolio: 'ENTREGA #${txt(nota, 'folio')}',
+            fecha: txt(nota, 'fecha'),
+            colorPrimario: colorPrimario,
+          ),
+          pw.SizedBox(height: 16),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.grey100,
+              border: pw.Border(
+                  left: pw.BorderSide(color: colorPrimario, width: 4)),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                if (deParteDe.isNotEmpty) ...[
+                  pw.Text(
+                    'DE PARTE DE: ${deParteDe.toUpperCase()}',
+                    style: pw.TextStyle(
+                      fontSize: 10,
+                      fontWeight: pw.FontWeight.bold,
+                      color: colorPrimario,
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                ],
+                pw.Text('DATOS DE ENTREGA / DESTINATARIO:',
+                    style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: colorTextoGris)),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                    receptor.isNotEmpty
+                        ? receptor.toUpperCase()
+                        : 'ENTREGA GENERAL',
+                    style: pw.TextStyle(
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.black)),
+                if (dirEntrega.isNotEmpty)
+                  pw.Text('Lugar de Entrega: $dirEntrega',
+                      style:
+                          pw.TextStyle(fontSize: 9.5, color: colorTextoGris)),
+                pw.SizedBox(height: 4),
+                pw.Row(
+                  children: [
+                    pw.Text(
+                      'Hora de Salida: ${horaSalida.isNotEmpty ? horaSalida : '___________'}',
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.black),
+                    ),
+                    pw.SizedBox(width: 24),
+                    pw.Text(
+                      'Hora de Arribo: ${horaArribo.isNotEmpty ? horaArribo : '___________'}',
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.black),
+                    ),
+                  ],
+                ),
+                if (obs.isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
+                  pw.Text('Observaciones: $obs',
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: colorPrimario)),
+                ],
+                if (nombreCertificado != null &&
+                    nombreCertificado.isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                      'Certificado de Tratamiento Adjunto: $nombreCertificado',
+                      style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.blue900)),
+                ],
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Text('RELACIÓN DE MATERIAL Y EMBALAJE ENTREGADO:',
+              style: pw.TextStyle(
+                  fontSize: 10,
+                  fontWeight: pw.FontWeight.bold,
+                  color: colorPrimario)),
+          pw.SizedBox(height: 8),
+          pw.TableHelper.fromTextArray(
+            headers: [
+              'PART.',
+              'CÓDIGO',
+              'DESCRIPCIÓN DEL PRODUCTO',
+              'UNIDAD',
+              'CANTIDAD'
+            ],
+            data: filas,
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9),
+            headerDecoration: pw.BoxDecoration(color: colorPrimario),
 cellStyle: const pw.TextStyle(fontSize: 10),
 cellPadding:
 const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
@@ -976,10 +978,11 @@ final bytesCert = await archCert.readAsBytes();
 await for (final page in Printing.raster(bytesCert, dpi: 150)) {
 final imgBytes = await page.toPng();
 final imgPdf = pw.MemoryImage(imgBytes);
-pdf.addPage(pw.Page(
+pdf.addPage(
+pw.Page(
 pageFormat: PdfPageFormat.letter,
 margin: const pw.EdgeInsets.all(14),
-build: () => pw.Center(
+build: (_) => pw.Center(
 child: pw.Image(imgPdf, fit: pw.BoxFit.contain),
 ),
 ),
@@ -1012,8 +1015,8 @@ final filas = items
 .map((it) => [
 numVal(it, 'cantidad').toStringAsFixed(0),
 txt(it, 'descripcion'),
-'$${numVal(it, 'precio_unitario').toStringAsFixed(2)}',
-'$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+_pesos(numVal(it, 'precio_unitario')),
+_pesos(numVal(it, 'subtotal')),
 ])
 .toList();
 pdf.addPage(
@@ -1060,14 +1063,11 @@ alignment: pw.Alignment.centerRight,
 child: pw.Column(
 crossAxisAlignment: pw.CrossAxisAlignment.end,
 children: [
-pw.Text(
-'Subtotal: $${numVal(venta, 'subtotal').toStringAsFixed(2)}',
+pw.Text('Subtotal: ${_pesos(numVal(venta, 'subtotal'))}',
 style: const pw.TextStyle(fontSize: 10)),
-pw.Text(
-'IVA (16%): $${numVal(venta, 'iva').toStringAsFixed(2)}',
+pw.Text('IVA (16%): ${_pesos(numVal(venta, 'iva'))}',
 style: const pw.TextStyle(fontSize: 10)),
-pw.Text(
-'TOTAL: $${numVal(venta, 'total').toStringAsFixed(2)}',
+pw.Text('TOTAL: ${_pesos(numVal(venta, 'total'))}',
 style: pw.TextStyle(
 fontSize: 12,
 fontWeight: pw.FontWeight.bold,
