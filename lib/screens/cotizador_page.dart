@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,9 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../theme/app_theme.dart';
-import '../utils/codigos_productos.dart';
 import '../utils/generador_pdf.dart';
-import '../utils/ingenieria_tarimas.dart';
 import '../utils/nube_sync.dart';
 import '../widgets/modelador_3d_tarima.dart';
 
@@ -81,6 +78,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       }
     }
   }
+
   double _calcularPieTablar({
     required double grosorIn,
     required double anchoIn,
@@ -100,40 +98,32 @@ class _CotizadorPageState extends State<CotizadorPage> {
     return 'pza';
   }
 
-  Future<Map<String, String>> _obtenerEmpresa() async {
+  Future<List<Map<String, dynamic>>> _obtenerItemsCotizacion(
+      Map<String, dynamic> cot) async {
+    final db = await DBHelper.database;
+    final cotId = intVal(cot, 'id');
     try {
-      final db = await DBHelper.database;
-      final emp = await db.query('empresa', limit: 1);
-      if (emp.isNotEmpty) {
-        final e = emp.first;
-        return {
-          'nombre': e['nombre']?.toString() ?? 'TARIMAS Y EMBALAJES',
-          'rfc': e['rfc']?.toString() ?? '',
-          'telefono': e['telefono']?.toString() ?? '',
-          'direccion': e['direccion']?.toString() ?? '',
-          'correo': e['correo']?.toString() ?? '',
-          'logo_base64': e['logo_base64']?.toString() ?? '',
-        };
+      final rows = await db.query(
+        'cotizacion_items',
+        where: 'cotizacion_id = ?',
+        whereArgs: [cotId],
+      );
+      if (rows.isNotEmpty) {
+        return rows.map((e) => Map<String, dynamic>.from(e)).toList();
       }
     } catch (_) {}
-    return {
-      'nombre': 'TARIMAS Y EMBALAJES',
-      'rfc': '',
-      'telefono': '',
-      'direccion': '',
-      'correo': '',
-      'logo_base64': '',
-    };
+    return [];
   }
 
   Future<void> _capturarYExportarPdf(
     Map<String, dynamic> cotizacion, {
     bool compartir = false,
+    bool esInterna = false,
   }) async {
     if (_accionEnCurso) return;
     setState(() => _accionEnCurso = true);
     try {
-      final empresa = await _obtenerEmpresa();
+      final items = await _obtenerItemsCotizacion(cotizacion);
       final planoKey = GlobalKey();
       final largo = numVal(cotizacion, 'largo_in', def: 48);
       final ancho = numVal(cotizacion, 'ancho_in', def: 40);
@@ -149,28 +139,25 @@ class _CotizadorPageState extends State<CotizadorPage> {
             top: -2000,
             child: Material(
               color: Colors.white,
-              child: RepaintBoundary(
-                key: planoKey,
-                child: SizedBox(
-                  width: 680,
-                  height: 360,
-                  child: Modelador3DTarima(
-                    largoIn: largo,
-                    anchoIn: ancho,
-                    altoIn: alto,
-                    tipoProducto: tipo,
-                    modoPlanoTecnico: true,
-                  ),
+              child: SizedBox(
+                width: 680,
+                height: 360,
+                child: Modelador3DTarima(
+                  boundaryKey: planoKey,
+                  largoIn: largo,
+                  anchoIn: ancho,
+                  altoIn: alto,
+                  tipoProducto: tipo,
                 ),
               ),
             ),
           ),
         );
         overlay.insert(entry);
-        await Future.delayed(const Duration(milliseconds: 120));
+        await Future.delayed(const Duration(milliseconds: 140));
         try {
-          final boundary =
-              planoKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+          final boundary = planoKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
           if (boundary != null) {
             final image = await boundary.toImage(pixelRatio: 2.0);
             final byteData =
@@ -181,19 +168,15 @@ class _CotizadorPageState extends State<CotizadorPage> {
         entry.remove();
       }
 
-      if (compartir) {
-        await GeneradorPdf.compartirCotizacion(
-          cotizacion: cotizacion,
-          empresa: empresa,
-          planoBytes: planoBytes,
-        );
-      } else {
-        await GeneradorPdf.imprimirOVerCotizacion(
-          cotizacion: cotizacion,
-          empresa: empresa,
-          planoBytes: planoBytes,
-        );
-      }
+      final cotMapa = Map<String, dynamic>.from(cotizacion);
+      cotMapa['es_interna'] = esInterna;
+
+      await GeneradorPdf.imprimirCotizacion(
+        cotMapa,
+        items,
+        compartir,
+        planoBytes,
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -204,14 +187,14 @@ class _CotizadorPageState extends State<CotizadorPage> {
       if (mounted) setState(() => _accionEnCurso = false);
     }
   }
-
   Future<void> _convertirAOrdenDeTrabajo(Map<String, dynamic> c) async {
+    final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Generar Orden de Producción'),
+        title: const Text('Generar Orden de Fabricación'),
         content: Text(
-          '¿Deseas crear una Orden de Producción a partir de la cotización #${txt(c, 'folio')} (${txt(c, 'cliente')})?',
+          '¿Crear Orden de Fabricación a partir de la cotización #${txt(c, 'folio')} ($clienteNombre)?',
         ),
         actions: [
           TextButton(
@@ -229,24 +212,26 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
     try {
       final db = await DBHelper.database;
-      final folio =
-          'OP-${DateFormat('yyMMddHHmm').format(DateTime.now())}';
-      await db.insert('ordenes_trabajo', {
+      final folio = 'OF-${DateFormat('yyMMddHHmm').format(DateTime.now())}';
+      await db.insert('ordenes_fabricacion', {
         'folio': folio,
-        'cliente': txt(c, 'cliente'),
+        'cliente': clienteNombre,
         'producto': txt(c, 'nombre_proyecto'),
         'tipo_producto': txt(c, 'tipo_producto', def: 'TARIMA'),
         'largo_in': numVal(c, 'largo_in'),
         'ancho_in': numVal(c, 'ancho_in'),
         'alto_in': numVal(c, 'alto_in'),
         'cantidad': 1,
-        'precio_unitario': numVal(c, 'precio_elegido'),
-        'materiales_json': txt(c, 'materiales_json', def: '[]'),
+        'precio_unitario': numVal(
+          c,
+          'precio_sin_iva',
+          def: numVal(c, 'precio_elegido'),
+        ),
         'estatus': 'PENDIENTE',
         'fecha': DateFormat('yyyy-MM-dd').format(DateTime.now()),
         'notas': 'Generada desde Cotización #${txt(c, 'folio')}',
       });
-      await NubeSync.sincronizarTodo();
+      await NubeSync.sincronizarAhora();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Orden $folio creada correctamente')),
@@ -260,6 +245,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       }
     }
   }
+
   Future<void> _eliminarCotizacion(int id) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -281,6 +267,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
     );
     if (ok != true) return;
     final db = await DBHelper.database;
+    await db.delete('cotizacion_items',
+        where: 'cotizacion_id = ?', whereArgs: [id]);
     await db.delete('cotizaciones', where: 'id = ?', whereArgs: [id]);
     await _cargarCotizaciones();
   }
@@ -302,7 +290,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
           : 'COT-${DateFormat('yyMMddHHmm').format(DateTime.now())}',
     );
     final clienteCtrl = TextEditingController(
-      text: esEdicion ? txt(cotizacionEditar, 'cliente') : '',
+      text: esEdicion
+          ? txt(cotizacionEditar, 'cliente_nombre',
+              def: txt(cotizacionEditar, 'cliente'))
+          : '',
     );
     final proyectoCtrl = TextEditingController(
       text: esEdicion ? txt(cotizacionEditar, 'nombre_proyecto') : '',
@@ -328,43 +319,44 @@ class _CotizadorPageState extends State<CotizadorPage> {
     );
     final fleteCtrl = TextEditingController(
       text: esEdicion
-          ? numVal(cotizacionEditar, 'flete').toStringAsFixed(2)
+          ? numVal(cotizacionEditar, 'transporte').toStringAsFixed(2)
           : '0.00',
     );
     final certificadoCtrl = TextEditingController(
       text: esEdicion
-          ? numVal(cotizacionEditar, 'certificado_ht').toStringAsFixed(2)
-          : '0.00',
-    );
-    final otrosGastosCtrl = TextEditingController(
-      text: esEdicion
-          ? numVal(cotizacionEditar, 'otros_gastos').toStringAsFixed(2)
+          ? numVal(cotizacionEditar, 'certificacion').toStringAsFixed(2)
           : '0.00',
     );
     final margenCtrl = TextEditingController(
       text: esEdicion
-          ? numVal(cotizacionEditar, 'margen_pct', def: 30).toStringAsFixed(1)
+          ? numVal(cotizacionEditar, 'utilidad_pct', def: 30).toStringAsFixed(1)
           : '30.0',
     );
     final precioElegidoCtrl = TextEditingController(
       text: esEdicion
-          ? numVal(cotizacionEditar, 'precio_elegido').toStringAsFixed(2)
+          ? numVal(cotizacionEditar, 'precio_sin_iva').toStringAsFixed(2)
           : '',
     );
     final notasCtrl = TextEditingController(
-      text: esEdicion ? txt(cotizacionEditar, 'notas') : '',
+      text: esEdicion ? txt(cotizacionEditar, 'condiciones_pago') : '',
     );
 
     List<Map<String, dynamic>> itemsMateriales = [];
     if (esEdicion) {
-      try {
-        final raw = txt(cotizacionEditar, 'materiales_json', def: '[]');
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          itemsMateriales =
-              decoded.map((e) => Map<String, dynamic>.from(e)).toList();
-        }
-      } catch (_) {}
+      final cargados = await _obtenerItemsCotizacion(cotizacionEditar);
+      itemsMateriales = cargados
+          .map((e) => {
+                'mp_codigo': txt(e, 'mp_codigo'),
+                'mp_nombre': txt(e, 'mp_nombre'),
+                'unidad': numVal(e, 'pt_total') > 0 ? 'PT' : 'pza',
+                'subensamble': 'GENERAL',
+                'detalle_corte': txt(e, 'detalle_corte'),
+                'cantidad': intVal(e, 'cantidad'),
+                'pie_tablar': numVal(e, 'pt_total'),
+                'costo_unitario': numVal(e, 'costo_unitario'),
+                'subtotal': numVal(e, 'subtotal'),
+              })
+          .toList();
     }
 
     int? mpSeleccionadaId =
@@ -395,9 +387,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
             final manoObra = double.tryParse(manoObraCtrl.text) ?? 0.0;
             final flete = double.tryParse(fleteCtrl.text) ?? 0.0;
             final certificado = double.tryParse(certificadoCtrl.text) ?? 0.0;
-            final otros = double.tryParse(otrosGastosCtrl.text) ?? 0.0;
             final costoTotal =
-                costoMateriales + manoObra + flete + certificado + otros;
+                costoMateriales + manoObra + flete + certificado;
 
             final margenPct = double.tryParse(margenCtrl.text) ?? 30.0;
             final factorMargen =
@@ -405,8 +396,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
             final precioPropuesto =
                 factorMargen > 0 ? costoTotal / factorMargen : costoTotal;
 
-            final precio1 = double.tryParse(precioElegidoCtrl.text) != null &&
-                    (double.tryParse(precioElegidoCtrl.text) ?? 0) > 0
+            final precio1 = (double.tryParse(precioElegidoCtrl.text) ?? 0) > 0
                 ? double.parse(precioElegidoCtrl.text)
                 : precioPropuesto;
             final precio100 = precio1 * 0.96;
@@ -446,19 +436,22 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
               final costoUnit = numVal(mpActual, 'costo_unitario');
               final pt = esMaderaPT ? ptPreview : 0.0;
-              final subtotal = esMaderaPT ? (pt * costoUnit) : (cant * costoUnit);
+              final subtotal =
+                  esMaderaPT ? (pt * costoUnit) : (cant * costoUnit);
+              final prefijoSub =
+                  tipoProducto == 'HUACAL' ? '[$subensambleSel] ' : '';
+              final detalle = esMaderaPT
+                  ? '$prefijoSub${grosorMatCtrl.text}" x ${anchoMatCtrl.text}" x ${largoMatCtrl.text}"'
+                  : '$prefijoSub$unidadActual';
 
               setStateSheet(() {
                 itemsMateriales.add({
-                  'mp_id': intVal(mpActual!, 'id'),
                   'mp_codigo': txt(mpActual!, 'codigo'),
                   'mp_nombre': txt(mpActual!, 'nombre'),
                   'unidad': unidadActual,
                   'subensamble':
                       tipoProducto == 'HUACAL' ? subensambleSel : 'GENERAL',
-                  'grosor_in': gPreview,
-                  'ancho_in': aPreview,
-                  'largo_in': lPreview,
+                  'detalle_corte': detalle,
                   'cantidad': cant,
                   'pie_tablar': pt,
                   'costo_unitario': costoUnit,
@@ -466,6 +459,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                 });
               });
             }
+
             return Container(
               height: MediaQuery.of(ctx).size.height * 0.94,
               decoration: const BoxDecoration(
@@ -477,7 +471,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                   Container(
                     padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
                     decoration: const BoxDecoration(
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.verdeBosque,
                       borderRadius:
                           BorderRadius.vertical(top: Radius.circular(24)),
                     ),
@@ -522,7 +516,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                         controller: folioCtrl,
                                         decoration: const InputDecoration(
                                           labelText: 'Folio',
-                                          border: OutlineInputBorder(),
                                           isDense: true,
                                         ),
                                       ),
@@ -534,7 +527,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                         value: tipoProducto,
                                         decoration: const InputDecoration(
                                           labelText: 'Tipo de Estructura',
-                                          border: OutlineInputBorder(),
                                           isDense: true,
                                         ),
                                         items: const [
@@ -570,8 +562,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                   DropdownButtonFormField<String>(
                                     decoration: const InputDecoration(
                                       labelText:
-                                          'Seleccionar Cliente Registrado (Opcional)',
-                                      border: OutlineInputBorder(),
+                                          'Cliente Registrado (Opcional)',
                                       isDense: true,
                                     ),
                                     items: clientes
@@ -587,33 +578,31 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                         setStateSheet(
                                             () => clienteCtrl.text = val);
                                       }
-                                    },
-                                  ),
-                                if (clientes.isNotEmpty)
-                                  const SizedBox(height: 10),
-                                TextField(
-                                  controller: clienteCtrl,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Nombre del Cliente *',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: proyectoCtrl,
-                                  decoration: const InputDecoration(
-                                    labelText:
-                                        'Nombre del Modelo / Proyecto *',
-                                    hintText: 'Ej. Tarima 48x40 / Huacal Moto',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
+},
+),
+if (clientes.isNotEmpty)
+const SizedBox(height: 10),
+TextField(
+controller: clienteCtrl,
+decoration: const InputDecoration(
+labelText: 'Nombre del Cliente *',
+isDense: true,
+),
+),
+const SizedBox(height: 10),
+TextField(
+controller: proyectoCtrl,
+decoration: const InputDecoration(
+labelText:
+'Nombre del Modelo / Proyecto *',
+hintText: 'Ej. Tarima 48x40 / Huacal Moto',
+isDense: true,
+),
+),
+],
+),
+),
+                                                    const SizedBox(height: 14),
                           _seccionCard(
                             titulo: '2. Medidas Generales y Modelo 3D',
                             icono: Icons.view_in_ar,
@@ -624,10 +613,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                     Expanded(
                                       child: TextField(
                                         controller: largoCtrl,
-                                        keyboardType: TextInputType.text,
                                         decoration: const InputDecoration(
                                           labelText: 'Largo (in)',
-                                          border: OutlineInputBorder(),
                                           isDense: true,
                                         ),
                                         onChanged: (_) => setStateSheet(() {}),
@@ -637,10 +624,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                     Expanded(
                                       child: TextField(
                                         controller: anchoCtrl,
-                                        keyboardType: TextInputType.text,
                                         decoration: const InputDecoration(
                                           labelText: 'Ancho (in)',
-                                          border: OutlineInputBorder(),
                                           isDense: true,
                                         ),
                                         onChanged: (_) => setStateSheet(() {}),
@@ -650,10 +635,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                     Expanded(
                                       child: TextField(
                                         controller: altoCtrl,
-                                        keyboardType: TextInputType.text,
                                         decoration: const InputDecoration(
                                           labelText: 'Alto (in)',
-                                          border: OutlineInputBorder(),
                                           isDense: true,
                                         ),
                                         onChanged: (_) => setStateSheet(() {}),
@@ -698,7 +681,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                     value: subensambleSel,
                                     decoration: const InputDecoration(
                                       labelText: 'Subensamble del Huacal',
-                                      border: OutlineInputBorder(),
                                       isDense: true,
                                     ),
                                     items: const [
@@ -730,7 +712,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                 ],
                                 if (materiasPrimas.isEmpty)
                                   const Text(
-                                    'No hay materias primas registradas en inventario.',
+                                    'No hay materias primas registradas.',
                                     style: TextStyle(color: Colors.red),
                                   )
                                 else
@@ -739,7 +721,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                     isExpanded: true,
                                     decoration: const InputDecoration(
                                       labelText: 'Materia Prima',
-                                      border: OutlineInputBorder(),
                                       isDense: true,
                                     ),
                                     items: materiasPrimas.map((m) {
@@ -764,7 +745,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                           decoration: const InputDecoration(
                                             labelText: 'Grosor (in)',
                                             hintText: '3/4',
-                                            border: OutlineInputBorder(),
                                             isDense: true,
                                           ),
                                           onChanged: (_) =>
@@ -778,64 +758,295 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                           decoration: const InputDecoration(
                                             labelText: 'Ancho (in)',
                                             hintText: '3 1/2',
-                                            border: OutlineInputBorder(),
                                             isDense: true,
                                           ),
                                           onChanged: (_) =>
                                               setStateSheet(() {}),
                                         ),
                                       ),
-const SizedBox(width: 6),
-Expanded(
-child: TextField(
-controller: largoMatCtrl,
-decoration: const InputDecoration(
-labelText: 'Largo (in)',
-hintText: '40',
-border: OutlineInputBorder(),
-isDense: true,
-),
-onChanged: (_) =>
-setStateSheet(() {}),
-),
-),
-],
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: largoMatCtrl,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Largo (in)',
+                                            hintText: '40',
+                                            isDense: true,
+                                          ),
+                                          onChanged: (_) =>
+                                              setStateSheet(() {}),
+                                        ),
+                                      ),
+                                    ],
 ),
 const SizedBox(height: 8),
 ],
-                                                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
-                          blurRadius: 8,
-                          offset: const Offset(0, -2),
-                        ),
-                      ],
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 110,
+                                      child: TextField(
+                                        controller: cantMatCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Piezas / Cant',
+                                          isDense: true,
+                                        ),
+                                        onChanged: (_) => setStateSheet(() {}),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        esMaderaPT
+                                            ? 'Consumo: ${ptPreview.toStringAsFixed(3)} PT'
+                                            : 'Unidad directa: $unidadActual',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.verdeBosque,
+                                        ),
+                                      ),
+                                    ),
+                                    ElevatedButton.icon(
+                                      onPressed: agregarMaterialALista,
+                                      icon: const Icon(Icons.add, size: 18),
+                                      label: const Text('Agregar'),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 22),
+                                if (itemsMateriales.isEmpty)
+                                  const Center(
+                                    child: Padding(
+                                      padding: EdgeInsets.all(10),
+                                      child: Text(
+                                        'Agrega maderas, clavos o insumos para calcular el costo.',
+                                        style: TextStyle(color: Colors.grey),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  ...itemsMateriales.asMap().entries.map((entry) {
+                                    final idx = entry.key;
+                                    final it = entry.value;
+                                    return Card(
+                                      margin: const EdgeInsets.only(bottom: 6),
+                                      child: ListTile(
+                                        dense: true,
+                                        title: Text(
+                                          '${intVal(it, 'cantidad')}x ${txt(it, 'mp_nombre')}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold),
+                                        ),
+                                        subtitle: Text(
+                                          '${txt(it, 'detalle_corte')} • ${numVal(it, 'pie_tablar').toStringAsFixed(2)} PT',
+                                        ),
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '\$${numVal(it, 'subtotal').toStringAsFixed(2)}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: AppTheme.verdeBosque,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                color: Colors.red,
+                                                size: 20,
+                                              ),
+                                              onPressed: () {
+                                                setStateSheet(() {
+                                                  itemsMateriales.removeAt(idx);
+                                                });
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.verdeMentaSuave
+                                        .withOpacity(0.5),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'Total Madera: ${totalPieTablar.toStringAsFixed(2)} PT',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                      Text(
+                                        'Materiales: \$${costoMateriales.toStringAsFixed(2)}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.verdeBosque,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _seccionCard(
+                            titulo: '4. Mano de Obra, Transporte y Certificado',
+                            icono: Icons.local_shipping,
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: manoObraCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Mano de Obra (\$)',
+                                          isDense: true,
+                                        ),
+                                        onChanged: (_) => setStateSheet(() {}),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: fleteCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Transporte / Flete (\$)',
+                                          isDense: true,
+                                        ),
+                                        onChanged: (_) => setStateSheet(() {}),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: certificadoCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Certificado NIMF-15 / HT (\$)',
+                                    isDense: true,
+                                  ),
+                                  onChanged: (_) => setStateSheet(() {}),
+                                ),
+                              ],
+                            ),
+                          ),
+                            const SizedBox(height: 14),
+                          _seccionCard(
+                            titulo: '5. Margen Deseado y Precios por Volumen',
+                            icono: Icons.price_check,
+                            child: Column(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.maderaCrema,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Text(
+                                        'Costo Total de Producción:',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                      Text(
+                                        '\$${costoTotal.toStringAsFixed(2)}',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.maderaAmbar,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: margenCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Margen Deseado (%)',
+                                          isDense: true,
+                                        ),
+                                        onChanged: (_) => setStateSheet(() {}),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: precioElegidoCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: InputDecoration(
+                                          labelText: 'Precio Venta Elegido (\$)',
+                                          hintText: precioPropuesto
+                                              .toStringAsFixed(2),
+                                          isDense: true,
+                                        ),
+                                        onChanged: (_) => setStateSheet(() {}),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    _precioVolumenChip(
+                                        '1-99 pzas', precio1, Colors.green),
+                                    const SizedBox(width: 6),
+                                    _precioVolumenChip(
+                                        '100-499 pzas', precio100, Colors.blue),
+                                    const SizedBox(width: 6),
+                                    _precioVolumenChip(
+                                        '500+ pzas', precio500, Colors.indigo),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: notasCtrl,
+                                  maxLines: 2,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Condiciones de Pago / Notas',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
                     ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    color: Colors.white,
                     child: SizedBox(
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton.icon(
                         icon: const Icon(Icons.save),
-                        label: Text(
-                          esEdicion
-                              ? 'Actualizar Cotización'
-                              : 'Guardar Cotización',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryDark,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
+                        label: Text(esEdicion
+                            ? 'Actualizar Cotización'
+                            : 'Guardar Cotización'),
                         onPressed: () async {
                           if (clienteCtrl.text.trim().isEmpty ||
                               proyectoCtrl.text.trim().isEmpty) {
@@ -847,45 +1058,53 @@ const SizedBox(height: 8),
                             );
                             return;
                           }
-
+                          final ivaCalc = precio1 * 0.16;
                           final data = {
                             'folio': folioCtrl.text.trim(),
                             'fecha': DateFormat('yyyy-MM-dd')
                                 .format(DateTime.now()),
-                            'cliente': clienteCtrl.text.trim(),
+                            'cliente_nombre': clienteCtrl.text.trim(),
                             'nombre_proyecto': proyectoCtrl.text.trim(),
                             'tipo_producto': tipoProducto,
                             'largo_in': largoIn > 0 ? largoIn : 48.0,
                             'ancho_in': anchoIn > 0 ? anchoIn : 40.0,
                             'alto_in': altoIn > 0 ? altoIn : 6.0,
-                            'total_pie_tablar': totalPieTablar,
-                            'costo_materiales': costoMateriales,
-                            'mano_obra': manoObra,
-                            'flete': flete,
-                            'certificado_ht': certificado,
-                            'otros_gastos': otros,
-                            'costo_total': costoTotal,
-                            'margen_pct': margenPct,
+                            'transporte': flete,
+                            'certificacion': certificado,
+                            'utilidad_pct': margenPct,
                             'precio_propuesto': precioPropuesto,
-                            'precio_elegido': precio1,
-                            'precio_100': precio100,
-                            'precio_500': precio500,
-                            'materiales_json': jsonEncode(itemsMateriales),
-                            'notas': notasCtrl.text.trim(),
+                            'precio_sin_iva': precio1,
+                            'precio_100_499': precio100,
+                            'precio_500_mas': precio500,
+                            'iva': ivaCalc,
+                            'total_con_iva': precio1 + ivaCalc,
+                            'condiciones_pago': notasCtrl.text.trim().isEmpty
+                                ? '50% anticipo al confirmar pedido y 50% contra entrega.'
+                                : notasCtrl.text.trim(),
                           };
-
+                          int cotId;
                           if (esEdicion) {
-                            await db.update(
-                              'cotizaciones',
-                              data,
-                              where: 'id = ?',
-                              whereArgs: [intVal(cotizacionEditar, 'id')],
-                            );
+                            cotId = intVal(cotizacionEditar, 'id');
+                            await db.update('cotizaciones', data,
+                                where: 'id = ?', whereArgs: [cotId]);
+                            await db.delete('cotizacion_items',
+                                where: 'cotizacion_id = ?', whereArgs: [cotId]);
                           } else {
-                            await db.insert('cotizaciones', data);
+                            cotId = await db.insert('cotizaciones', data);
                           }
-
-                          await NubeSync.sincronizarTodo();
+                          for (final it in itemsMateriales) {
+                            await db.insert('cotizacion_items', {
+                              'cotizacion_id': cotId,
+                              'mp_codigo': txt(it, 'mp_codigo'),
+                              'mp_nombre': txt(it, 'mp_nombre'),
+                              'detalle_corte': txt(it, 'detalle_corte'),
+                              'cantidad': intVal(it, 'cantidad'),
+                              'pt_total': numVal(it, 'pie_tablar'),
+                              'costo_unitario': numVal(it, 'costo_unitario'),
+                              'subtotal': numVal(it, 'subtotal'),
+                            });
+                          }
+                          await NubeSync.sincronizarAhora();
                           if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                           await _cargarCotizaciones();
                         },
@@ -918,7 +1137,7 @@ const SizedBox(height: 8),
         children: [
           Row(
             children: [
-              Icon(icono, size: 19, color: AppTheme.primaryDark),
+              Icon(icono, size: 19, color: AppTheme.verdeBosque),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -926,240 +1145,153 @@ const SizedBox(height: 8),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
-                    color: AppTheme.primaryDark,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 18),
-          child,
-        ],
-      ),
-    );
-  }
-
-  Widget _precioVolumenChip(String rango, double precio, Color color) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.4)),
-        ),
-        child: Column(
-          children: [
-            Text(
-              rango,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '\$${precio.toStringAsFixed(2)}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cotizador Técnico'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Actualizar',
-            onPressed: _cargarCotizaciones,
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _abrirFormularioCotizacion(),
-        backgroundColor: AppTheme.primaryDark,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Nueva Cotización'),
-      ),
-      body: _cargando
-          ? const Center(child: CircularProgressIndicator())
-          : _cotizaciones.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.request_quote_outlined,
-                          size: 64, color: Colors.grey.shade400),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Aún no hay cotizaciones registradas',
-                        style: TextStyle(fontSize: 16, color: Colors.grey),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Toca "Nueva Cotización" para calcular desde cero',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
-                  itemCount: _cotizaciones.length,
-                  itemBuilder: (ctx, i) {
-                    final c = _cotizaciones[i];
-                    final p1 = numVal(c, 'precio_elegido');
-                    final p100 = numVal(c, 'precio_100');
-                    final p500 = numVal(c, 'precio_500');
-                    final pt = numVal(c, 'total_pie_tablar');
-                    final tipo = txt(c, 'tipo_producto', def: 'TARIMA');
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primaryDark.withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    tipo,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.primaryDark,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.edit,
-                                      size: 20, color: Colors.blueGrey),
-                                  tooltip: 'Editar',
-                                  onPressed: () => _abrirFormularioCotizacion(
-                                      cotizacionEditar: c),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline,
-                                      size: 20, color: Colors.red),
-                                  tooltip: 'Eliminar',
-                                  onPressed: () =>
-                                      _eliminarCotizacion(intVal(c, 'id')),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              txt(c, 'cliente'),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              '${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}" x ${numVal(c, 'alto_in')}") • ${pt.toStringAsFixed(2)} PT',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey.shade700,
-                              ),
-                            ),
-                            const Divider(height: 18),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '1-99 pzas: \$${p1.toStringAsFixed(2)}',
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.green,
-                                      ),
-                                    ),
-                                    Text(
-                                      '100-499: \$${p100.toStringAsFixed(2)} • 500+: \$${p500.toStringAsFixed(2)} (s/IVA)',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.blueGrey,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                OutlinedButton.icon(
-                                  icon: const Icon(Icons.picture_as_pdf,
-                                      size: 17),
-                                  label: const Text('Ver PDF'),
-                                  onPressed: () => _capturarYExportarPdf(c),
-                                ),
-                                OutlinedButton.icon(
-                                  icon: const Icon(Icons.share, size: 17),
-                                  label: const Text('Compartir'),
-                                  onPressed: () => _capturarYExportarPdf(
-                                    c,
-                                    compartir: true,
-                                  ),
-                                ),
-                                ElevatedButton.icon(
-                                  icon: const Icon(Icons.precision_manufacturing,
-                                      size: 17),
-                                  label: const Text('A Producción'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.primaryDark,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                  onPressed: () => _convertirAOrdenDeTrabajo(c),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-    );
-  }
+                    color: AppTheme.verdeBosque,
+),
+),
+),
+],
+),
+const Divider(height: 18),
+child,
+],
+),
+);
+}
+Widget _precioVolumenChip(String rango, double precio, Color color) {
+return Expanded(
+child: Container(
+padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+decoration: BoxDecoration(
+color: color.withOpacity(0.1),
+borderRadius: BorderRadius.circular(8),
+),
+child: Column(
+children: [
+Text(rango,
+style: TextStyle(
+fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+Text('$${precio.toStringAsFixed(2)}',
+style: TextStyle(
+fontSize: 13, fontWeight: FontWeight.bold, color: color)),
+],
+),
+),
+);
+}
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+appBar: AppBar(
+title: const Text('Cotizador Técnico'),
+actions: [
+IconButton(
+icon: const Icon(Icons.refresh), onPressed: _cargarCotizaciones),
+],
+),
+floatingActionButton: FloatingActionButton.extended(
+onPressed: () => _abrirFormularioCotizacion(),
+icon: const Icon(Icons.add),
+label: const Text('Nueva Cotización'),
+),
+body: _cargando
+? const Center(child: CircularProgressIndicator())
+: _cotizaciones.isEmpty
+? const Center(child: Text('Aún no hay cotizaciones registradas'))
+: ListView.builder(
+padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
+itemCount: _cotizaciones.length,
+itemBuilder: (ctx, i) {
+final c = _cotizaciones[i];
+final p1 = numVal(c, 'precio_sin_iva');
+final p100 = numVal(c, 'precio_100_499');
+final p500 = numVal(c, 'precio_500_mas');
+final cliente = txt(c, 'cliente_nombre',
+def: txt(c, 'cliente'));
+return Card(
+margin: const EdgeInsets.only(bottom: 12),
+child: Padding(
+padding: const EdgeInsets.all(14),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Row(
+children: [
+Expanded(
+child: Text(
+'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
+style: const TextStyle(
+fontSize: 12, color: Colors.grey),
+),
+),
+IconButton(
+icon: const Icon(Icons.edit, size: 20),
+onPressed: () => _abrirFormularioCotizacion(
+cotizacionEditar: c),
+),
+IconButton(
+icon: const Icon(Icons.delete_outline,
+size: 20, color: Colors.red),
+onPressed: () =>
+_eliminarCotizacion(intVal(c, 'id')),
+),
+],
+),
+Text(cliente,
+style: const TextStyle(
+fontSize: 16, fontWeight: FontWeight.bold)),
+Text(
+'${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')}" x ${numVal(c, 'ancho_in')}" x ${numVal(c, 'alto_in')}")',
+style: TextStyle(color: Colors.grey.shade700),
+),
+const Divider(height: 18),
+Text('1-99 pzas: $${p1.toStringAsFixed(2)}',
+style: const TextStyle(
+fontSize: 15,
+fontWeight: FontWeight.bold,
+color: Colors.green)),
+Text(
+'100-499: $${p100.toStringAsFixed(2)} • 500+: $${p500.toStringAsFixed(2)} (s/IVA)',
+style: const TextStyle(
+fontSize: 12, color: Colors.blueGrey),
+),
+const SizedBox(height: 10),
+Wrap(
+spacing: 8,
+runSpacing: 6,
+children: [
+OutlinedButton.icon(
+icon: const Icon(Icons.picture_as_pdf,
+size: 17),
+label: const Text('PDF Cliente'),
+onPressed: () => _capturarYExportarPdf(c),
+),
+OutlinedButton.icon(
+icon: const Icon(Icons.analytics_outlined,
+size: 17),
+label: const Text('Hoja Costos'),
+onPressed: () => _capturarYExportarPdf(c,
+esInterna: true),
+),
+OutlinedButton.icon(
+icon: const Icon(Icons.share, size: 17),
+label: const Text('Compartir'),
+onPressed: () => _capturarYExportarPdf(c,
+compartir: true),
+),
+ElevatedButton.icon(
+icon: const Icon(Icons.precision_manufacturing,
+size: 17),
+label: const Text('A Producción'),
+onPressed: () => _convertirAOrdenDeTrabajo(c),
+),
+],
+),
+],
+),
+),
+);
+},
+),
+);
+}
 }
