@@ -237,19 +237,22 @@ class GeneradorPdf {
       }
     }
 
-    final filasDespieceInterno = items.map((it) {
-      final merma = numVal(it, 'pt_merma');
-      final det = merma > 0
-          ? '${txt(it, 'detalle_corte')} (Merma: +${merma.toStringAsFixed(2)} PT)'
-          : txt(it, 'detalle_corte');
+        final filasDespieceInterno = items.map((it) {
+      final cantIt = numVal(it, 'cantidad');
+      final ptIt = numVal(it, 'pt_total');
+      final cUnitIt = numVal(it, 'costo_unitario');
+      final subIt = numVal(it, 'subtotal');
+      final detalleLimpio = txt(it, 'detalle_corte', def: '-')
+          .replaceAll(RegExp(r'\s*\([^)]*madre[^)]*\)', caseSensitive: false), '')
+          .trim();
       return <String>[
         txt(it, 'mp_codigo', def: '-'),
         txt(it, 'mp_nombre'),
-        det,
-        numVal(it, 'cantidad').toStringAsFixed(0),
-        numVal(it, 'pt_total').toStringAsFixed(2),
-        _pesos(numVal(it, 'costo_unitario')),
-        _pesos(numVal(it, 'subtotal')),
+        detalleLimpio,
+        cantIt.toStringAsFixed(0),
+        ptIt > 0 ? ptIt.toStringAsFixed(2) : '-',
+        _pesos(cUnitIt),
+        _pesos(subIt),
       ];
     }).toList();
     pdf.addPage(
