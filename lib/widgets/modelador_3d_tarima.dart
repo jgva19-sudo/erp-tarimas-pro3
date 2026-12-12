@@ -23,9 +23,8 @@ class Modelador3DTarima extends StatefulWidget {
   final int hCabTravesanos;
   final String hCabDiagTipo;
   final int hTapaTablas;
-  // Subensambles y vistas profesionales
-  final String subensambleActivo; // TODO, BASE_PALET, BASE_SENCILLA, LATERALES, CABECERAS, TAPA
-  final bool modoLaminaPdf; // True = 3D + Vistas Ortogonales Acotadas juntas
+  final String subensambleActivo;
+  final bool modoLaminaPdf;
   final bool accPostesEsquina;
   final double accAlturaPosteIn;
   final bool accLarguerosSup;
@@ -70,6 +69,11 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
   double _rotY = 0.65;
   double _rotX = 0.42;
 
+  String _fmtCota(double pulg) {
+    final cm = pulg * 2.54;
+    return '${pulg.toStringAsFixed(1)}" (${cm.toStringAsFixed(1)} cm)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = widget.largoIn > 0 ? widget.largoIn : 48.0;
@@ -89,7 +93,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
         child: Column(
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: const Color(0xFF1B4332),
                 borderRadius: BorderRadius.circular(6),
@@ -98,18 +102,18 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'PLANO TÉCNICO Y MODELO 3D — ${widget.tipoProducto.toUpperCase()}',
+                    'PLANO TÉCNICO ACOTADO — ${widget.tipoProducto.toUpperCase()}',
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 10.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
-                    'COTAS GENERALES: ${l.toStringAsFixed(1)}" L × ${w.toStringAsFixed(1)}" A × ${hTotal.toStringAsFixed(1)}" H',
+                    'L: ${_fmtCota(l)} | A: ${_fmtCota(w)} | H: ${_fmtCota(hTotal)}',
                     style: const TextStyle(
                       color: Color(0xFFD8F3DC),
-                      fontSize: 10,
+                      fontSize: 9.2,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -127,13 +131,30 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                         border: Border.all(color: Colors.grey.shade300),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: CustomPaint(
-                        painter: _Iso3DPainter(
-                          widget: widget,
-                          rotY: 0.62,
-                          rotX: 0.40,
-                        ),
-                        child: Container(),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _Iso3DPainter(
+                                widget: widget,
+                                rotY: 0.62,
+                                rotX: 0.40,
+                              ),
+                            ),
+                          ),
+                          const Positioned(
+                            top: 4,
+                            left: 6,
+                            child: Text(
+                              'VISTA ISOMÉTRICA 3D',
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1B4332),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -193,7 +214,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.65),
+                    color: Colors.black.withOpacity(0.68),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -214,7 +235,6 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
     return contenido;
   }
 }
-
 class _Iso3DPainter extends CustomPainter {
   final Modelador3DTarima widget;
   final double rotY;
@@ -238,7 +258,7 @@ class _Iso3DPainter extends CustomPainter {
 
     return Offset(
       size.width * 0.5 + x1 * scale,
-      size.height * 0.56 - y2 * scale,
+      size.height * 0.58 - y2 * scale,
     );
   }
 
@@ -268,7 +288,7 @@ class _Iso3DPainter extends CustomPainter {
     final stroke = Paint()
       ..color = const Color(0xFF4A3520)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.9;
+      ..strokeWidth = 0.85;
 
     void face(List<int> idx, Color c) {
       final path = Path()..moveTo(pts[idx[0]].dx, pts[idx[0]].dy);
@@ -300,16 +320,16 @@ class _Iso3DPainter extends CustomPainter {
         : hBase;
 
     final maxDim = math.max(l, math.max(w, hTotal));
-    final scale = (math.min(size.width, size.height) * 0.58) / maxDim;
+    final scale = (math.min(size.width, size.height) * 0.56) / maxDim;
 
     final hx = l / 2;
     final hz = w / 2;
-    final madTabla = const Color(0xFFD9A05B);
-    final madPolin = const Color(0xFFB57838);
-    final madRefuerzo = const Color(0xFF9E6229);
+    const madTabla = Color(0xFFD9A05B);
+    const madPolin = Color(0xFFB57838);
+    const madRefuerzo = Color(0xFF9E6229);
 
     final altBase = esHuacal ? 5.5 : hBase;
-    final tGrosor = 0.75;
+    const tGrosor = 0.75;
     final pAlt = (altBase - 2 * tGrosor).clamp(2.5, 6.0);
 
     final nInf = widget.tablasInf.clamp(0, 8);
@@ -351,7 +371,7 @@ class _Iso3DPainter extends CustomPainter {
 
     if (!esHuacal && widget.accPostesEsquina) {
       final hPoste = widget.accAlturaPosteIn.clamp(12.0, 84.0);
-      final sec = 3.5;
+      const sec = 3.5;
       final esquinas = [
         [-hx, -hz],
         [hx - sec, -hz],
@@ -438,7 +458,7 @@ class _VistasAcotadasPainter extends CustomPainter {
         text: texto,
         style: const TextStyle(
           color: Color(0xFF1B4332),
-          fontSize: 8.5,
+          fontSize: 7.5,
           fontWeight: FontWeight.bold,
           backgroundColor: Colors.white,
         ),
@@ -448,6 +468,21 @@ class _VistasAcotadasPainter extends CustomPainter {
     final mid = Offset((a.dx + b.dx) / 2 - tp.width / 2,
         (a.dy + b.dy) / 2 - tp.height / 2);
     tp.paint(canvas, mid);
+  }
+
+  void _dibujarTituloVista(Canvas canvas, Offset pos, String titulo) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: titulo,
+        style: const TextStyle(
+          color: Color(0xFF374151),
+          fontSize: 7.2,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, pos);
   }
 
   @override
@@ -462,51 +497,81 @@ class _VistasAcotadasPainter extends CustomPainter {
         : hBase;
 
     final fillMad = Paint()..color = const Color(0xFFE9C496);
+    final fillRef = Paint()..color = const Color(0xFFB57838);
     final strokeMad = Paint()
       ..color = const Color(0xFF5C4024)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
+    // 1. VISTA EN PLANTA (SUPERIOR)
+    _dibujarTituloVista(canvas, const Offset(28, 4), 'PLANTA SUPERIOR');
     final plantaRect =
-        Rect.fromLTWH(26, 26, size.width * 0.42, size.height * 0.42);
+        Rect.fromLTWH(28, 24, size.width * 0.42, size.height * 0.38);
     canvas.drawRect(plantaRect, fillMad);
     canvas.drawRect(plantaRect, strokeMad);
-    for (int i = 1; i < widget.tablasSup.clamp(2, 10); i++) {
-      final x = plantaRect.left +
-          (plantaRect.width * i / widget.tablasSup.clamp(2, 10));
+    final nSup = widget.tablasSup.clamp(2, 10);
+    for (int i = 1; i < nSup; i++) {
+      final x = plantaRect.left + (plantaRect.width * i / nSup);
       canvas.drawLine(
           Offset(x, plantaRect.top), Offset(x, plantaRect.bottom), strokeMad);
     }
     _dibujarCota(
         canvas,
-        Offset(plantaRect.left, plantaRect.top - 10),
-        Offset(plantaRect.right, plantaRect.top - 10),
-        'L: ${l.toStringAsFixed(1)}"');
+        Offset(plantaRect.left, plantaRect.top - 9),
+        Offset(plantaRect.right, plantaRect.top - 9),
+        'L: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(0)}cm)');
     _dibujarCota(
         canvas,
-        Offset(plantaRect.left - 12, plantaRect.top),
-        Offset(plantaRect.left - 12, plantaRect.bottom),
+        Offset(plantaRect.left - 13, plantaRect.top),
+        Offset(plantaRect.left - 13, plantaRect.bottom),
         'A: ${w.toStringAsFixed(1)}"');
 
+    // 2. ELEVACIÓN FRONTAL
+    _dibujarTituloVista(
+        canvas, Offset(28, size.height * 0.51), 'ELEVACIÓN FRONTAL');
     final frontRect = Rect.fromLTWH(
-        26, size.height * 0.62, size.width * 0.42, size.height * 0.25);
-    canvas.drawRect(frontRect, fillMad);
-    canvas.drawRect(frontRect, strokeMad);
+        28, size.height * 0.61, size.width * 0.42, size.height * 0.28);
+    if (!esHuacal && widget.accPostesEsquina) {
+      final baseRect = Rect.fromLTWH(
+          frontRect.left, frontRect.bottom - 12, frontRect.width, 12);
+      canvas.drawRect(baseRect, fillMad);
+      canvas.drawRect(baseRect, strokeMad);
+      final pIzq = Rect.fromLTWH(
+          frontRect.left, frontRect.top, 8, frontRect.height - 12);
+      final pDer = Rect.fromLTWH(
+          frontRect.right - 8, frontRect.top, 8, frontRect.height - 12);
+      canvas.drawRect(pIzq, fillRef);
+      canvas.drawRect(pIzq, strokeMad);
+      canvas.drawRect(pDer, fillRef);
+      canvas.drawRect(pDer, strokeMad);
+      if (widget.accLarguerosSup) {
+        final topBar =
+            Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width, 7);
+        canvas.drawRect(topBar, fillRef);
+        canvas.drawRect(topBar, strokeMad);
+      }
+    } else {
+      canvas.drawRect(frontRect, fillMad);
+      canvas.drawRect(frontRect, strokeMad);
+    }
     _dibujarCota(
         canvas,
-        Offset(frontRect.right + 12, frontRect.top),
-        Offset(frontRect.right + 12, frontRect.bottom),
+        Offset(frontRect.right + 14, frontRect.top),
+        Offset(frontRect.right + 14, frontRect.bottom),
         'H: ${hTot.toStringAsFixed(1)}"');
 
+    // 3. VISTA LATERAL
+    _dibujarTituloVista(
+        canvas, Offset(size.width * 0.62, 16), 'VISTA LATERAL');
     final latRect = Rect.fromLTWH(
-        size.width * 0.62, 34, size.width * 0.28, size.height * 0.53);
+        size.width * 0.62, 32, size.width * 0.28, size.height * 0.54);
     canvas.drawRect(latRect, fillMad);
     canvas.drawRect(latRect, strokeMad);
     _dibujarCota(
         canvas,
         Offset(latRect.left, latRect.bottom + 10),
         Offset(latRect.right, latRect.bottom + 10),
-        'ANCHO: ${w.toStringAsFixed(1)}"');
+        '${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(0)}cm)');
   }
 
   @override
@@ -537,8 +602,8 @@ class _SubensamblePainter extends CustomPainter {
     String cotaY = '';
 
     if (sub == 'BASE_PALET') {
-      titulo = 'SUBENSAMBLE 1: BASE TIPO PALET (CON TACONES Y PATINES)';
-      cotaX = 'Largo: ${l.toStringAsFixed(1)}"';
+      titulo = 'SUBENSAMBLE 1: BASE TIPO PALET (TACONES / BARROTES)';
+      cotaX = 'Largo: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
       cotaY = 'Ancho: ${w.toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
@@ -551,18 +616,24 @@ class _SubensamblePainter extends CustomPainter {
           canvas.drawRect(rTac, stroke);
         }
       }
-    } else if (sub == 'BASE_SENCILLA') {
-      titulo = 'SUBENSAMBLE 1: BASE SENCILLA (BASTIDOR PERIMETRAL)';
-      cotaX = 'Largo: ${l.toStringAsFixed(1)}"';
-      cotaY = 'Ancho: ${w.toStringAsFixed(1)}"';
-      canvas.drawRect(rect, fillMad);
-      canvas.drawRect(rect, stroke);
-      canvas.drawRect(rect.deflate(14), Paint()..color = const Color(0xFFFAF9F5));
-      canvas.drawRect(rect.deflate(14), stroke);
+    } else if (sub == 'ACCESORIOS') {
+      final hPoste = widget.accAlturaPosteIn.clamp(12.0, 84.0);
+      titulo = 'REFUERZOS CAJA CARTÓN: 4 POSTES + MARCO TECHO + GRAPAS';
+      cotaX = 'Marco Techo: ${l.toStringAsFixed(1)}" × ${w.toStringAsFixed(1)}"';
+      cotaY = 'Poste: ${hPoste.toStringAsFixed(1)}"';
+      final pIzq = Rect.fromLTWH(rect.left + 12, rect.top + 10, 18, rect.height - 10);
+      final pDer = Rect.fromLTWH(rect.right - 30, rect.top + 10, 18, rect.height - 10);
+      final techo = Rect.fromLTWH(rect.left + 8, rect.top, rect.width - 16, 14);
+      canvas.drawRect(pIzq, fillPolin);
+      canvas.drawRect(pIzq, stroke);
+      canvas.drawRect(pDer, fillPolin);
+      canvas.drawRect(pDer, stroke);
+      canvas.drawRect(techo, fillMad);
+      canvas.drawRect(techo, stroke);
     } else if (sub == 'LATERALES') {
       titulo = 'SUBENSAMBLE 2: COSTADOS / LATERALES (×2 PIEZAS)';
-      cotaX = 'Largo Lateral: ${l.toStringAsFixed(1)}"';
-      cotaY = 'Alto Libre: ${(h - 5.5).toStringAsFixed(1)}"';
+      cotaX = 'Largo Lateral: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
+      cotaY = 'Alto: ${(h - 5.5).toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
       if (widget.hLatDiagTipo.contains('V')) {
@@ -573,8 +644,8 @@ class _SubensamblePainter extends CustomPainter {
       }
     } else if (sub == 'CABECERAS') {
       titulo = 'SUBENSAMBLE 3: FRENTES / CABECERAS (×2 PIEZAS)';
-      cotaX = 'Ancho Cabecera: ${w.toStringAsFixed(1)}"';
-      cotaY = 'Alto Libre: ${(h - 5.5).toStringAsFixed(1)}"';
+      cotaX = 'Ancho Cabecera: ${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(1)} cm)';
+      cotaY = 'Alto: ${(h - 5.5).toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
       if (!widget.hCabDiagTipo.contains('Sin')) {
@@ -582,8 +653,8 @@ class _SubensamblePainter extends CustomPainter {
       }
     } else {
       titulo = 'SUBENSAMBLE 4: TAPA SUPERIOR (×1 PIEZA)';
-      cotaX = 'Largo Tapa: ${l.toStringAsFixed(1)}"';
-      cotaY = 'Ancho Tapa: ${w.toStringAsFixed(1)}"';
+      cotaX = 'Largo Tapa: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
+      cotaY = 'Ancho: ${w.toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
       final n = widget.hTapaTablas.clamp(2, 10);
@@ -593,7 +664,7 @@ class _SubensamblePainter extends CustomPainter {
       }
     }
 
-    void texto(String t, Offset pos, {double fs = 10.5}) {
+    void texto(String t, Offset pos, {double fs = 9.5}) {
       final tp = TextPainter(
         text: TextSpan(
           text: t,
@@ -608,9 +679,9 @@ class _SubensamblePainter extends CustomPainter {
       tp.paint(canvas, pos);
     }
 
-    texto(titulo, const Offset(12, 10), fs: 10);
-    texto(cotaX, Offset(rect.center.dx - 45, rect.bottom + 8));
-    texto(cotaY, Offset(8, rect.center.dy - 6), fs: 9.5);
+    texto(titulo, const Offset(12, 10), fs: 9.2);
+    texto(cotaX, Offset(rect.center.dx - 55, rect.bottom + 8));
+    texto(cotaY, Offset(6, rect.center.dy - 6), fs: 9.0);
   }
 
   @override
