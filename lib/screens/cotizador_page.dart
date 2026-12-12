@@ -1099,8 +1099,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
                                             hintText: '40',
 isDense: true,
 ),
-onChanged: () =>
-setStateSheet(() {}),
+onChanged: (v) => setStateSheet(() {}),
 ),
 ),
 ],
