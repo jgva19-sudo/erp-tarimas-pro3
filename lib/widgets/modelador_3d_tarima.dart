@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../utils/calculos_madera.dart';
 
 class Modelador3DTarima extends StatefulWidget {
   final GlobalKey? boundaryKey;
@@ -29,6 +30,7 @@ class Modelador3DTarima extends StatefulWidget {
   final double accAlturaPosteIn;
   final bool accLarguerosSup;
   final bool accGrapas;
+  final List<Map<String, dynamic>> itemsDespiece;
 
   const Modelador3DTarima({
     super.key,
@@ -42,7 +44,7 @@ class Modelador3DTarima extends StatefulWidget {
     this.taconesFrontales = 3,
     this.filasHaciaAtras = 3,
     this.tablasEnlaceSup = 3,
-    this.tablasEnlaceInf = 2,
+    this.tablasEnlaceInf = 3,
     this.entrelazarSup = true,
     this.entrelazarInf = true,
     this.conDiagonales = true,
@@ -59,12 +61,78 @@ class Modelador3DTarima extends StatefulWidget {
     this.accAlturaPosteIn = 30.0,
     this.accLarguerosSup = false,
     this.accGrapas = false,
+    this.itemsDespiece = const [],
   });
+
+  static Map<String, double> extraerEscalaReal(Modelador3DTarima w) {
+    double gSup = 0.75, aSup = 3.5, cantSup = w.tablasSup.toDouble();
+    double gInf = 0.75, aInf = 3.5, cantInf = w.tablasInf.toDouble();
+    double gAmSup = 0.75, aAmSup = 3.5, cantAmSup = w.tablasEnlaceSup.toDouble();
+    double gAmInf = 0.75, aAmInf = 3.5, cantAmInf = w.tablasEnlaceInf.toDouble();
+    double gTac = 3.5, aTac = 3.5, hTac = 4.0;
+    double gBar = 1.75, aBar = 3.5;
+
+    final reg = RegExp(r'([0-9./\s]+)"\s*x\s*([0-9./\s]+)"\s*x\s*([0-9./\s]+)"');
+    for (final it in w.itemsDespiece) {
+      final det = (it['detalle_corte']?.toString() ?? '').toLowerCase();
+      final cant = double.tryParse(it['cantidad']?.toString() ?? '') ?? 0;
+      final m = reg.firstMatch(det);
+      if (m == null) continue;
+      final g = CalculosMadera.parsearFraccion(m.group(1) ?? '');
+      final a = CalculosMadera.parsearFraccion(m.group(2) ?? '');
+      final l = CalculosMadera.parsearFraccion(m.group(3) ?? '');
+      if (g <= 0 || a <= 0) continue;
+
+      if (det.contains('cama superior') || det.contains('duela sup')) {
+        gSup = g;
+        aSup = a;
+        if (cant > 0) cantSup = cant;
+      } else if (det.contains('patín inferior') || det.contains('patin inferior')) {
+        gInf = g;
+        aInf = a;
+        if (cant > 0) cantInf = cant;
+      } else if (det.contains('amarre superior') || det.contains('enlace superior')) {
+        gAmSup = g;
+        aAmSup = a;
+        if (cant > 0) cantAmSup = cant;
+      } else if (det.contains('amarre inferior') || det.contains('enlace inferior')) {
+        gAmInf = g;
+        aAmInf = a;
+        if (cant > 0) cantAmInf = cant;
+      } else if (det.contains('tacón') || det.contains('tacon')) {
+        gTac = g;
+        aTac = a;
+        if (l > 0) hTac = l;
+      } else if (det.contains('barrote') || det.contains('larguero corrido')) {
+        gBar = g;
+        aBar = a;
+      }
+    }
+
+    return {
+      'gSup': gSup,
+      'aSup': aSup,
+      'cantSup': cantSup,
+      'gInf': gInf,
+      'aInf': aInf,
+      'cantInf': cantInf,
+      'gAmSup': gAmSup,
+      'aAmSup': aAmSup,
+      'cantAmSup': cantAmSup,
+      'gAmInf': gAmInf,
+      'aAmInf': aAmInf,
+      'cantAmInf': cantAmInf,
+      'gTac': gTac,
+      'aTac': aTac,
+      'hTac': hTac,
+      'gBar': gBar,
+      'aBar': aBar,
+    };
+  }
 
   @override
   State<Modelador3DTarima> createState() => _Modelador3DTarimaState();
 }
-
 class _Modelador3DTarimaState extends State<Modelador3DTarima> {
   double _rotY = 0.65;
   double _rotX = 0.42;
@@ -102,7 +170,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'PLANO TÉCNICO ACOTADO — ${widget.tipoProducto.toUpperCase()}',
+                    'PLANO TÉCNICO A ESCALA — ${widget.tipoProducto.toUpperCase()}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10,
@@ -146,7 +214,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                             top: 4,
                             left: 6,
                             child: Text(
-                              'VISTA ISOMÉTRICA 3D',
+                              'VISTA ISOMÉTRICA 3D (ESCALA)',
                               style: TextStyle(
                                 fontSize: 8.5,
                                 fontWeight: FontWeight.bold,
@@ -218,7 +286,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '${l.toStringAsFixed(1)}" × ${w.toStringAsFixed(1)}" × ${hTotal.toStringAsFixed(1)}"  •  Arrastra para girar 3D',
+                    '${l.toStringAsFixed(1)}" × ${w.toStringAsFixed(1)}" × ${hTotal.toStringAsFixed(1)}"  •  Escala Real (Arrastra 3D)',
                     style: const TextStyle(color: Colors.white, fontSize: 10.5),
                   ),
                 ),
@@ -235,6 +303,7 @@ class _Modelador3DTarimaState extends State<Modelador3DTarima> {
     return contenido;
   }
 }
+
 class _Iso3DPainter extends CustomPainter {
   final Modelador3DTarima widget;
   final double rotY;
@@ -258,7 +327,7 @@ class _Iso3DPainter extends CustomPainter {
 
     return Offset(
       size.width * 0.5 + x1 * scale,
-      size.height * 0.58 - y2 * scale,
+      size.height * 0.60 - y2 * scale,
     );
   }
 
@@ -272,8 +341,9 @@ class _Iso3DPainter extends CustomPainter {
     double dx,
     double dy,
     double dz,
-    Color baseColor,
-  ) {
+    Color baseColor, {
+    bool conSelloHt = false,
+  }) {
     final pts = [
       _proj(x0, y0, z0, size, scale),
       _proj(x0 + dx, y0, z0, size, scale),
@@ -286,9 +356,9 @@ class _Iso3DPainter extends CustomPainter {
     ];
 
     final stroke = Paint()
-      ..color = const Color(0xFF4A3520)
+      ..color = const Color(0xFF5A3E24)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.85;
+      ..strokeWidth = 0.75;
 
     void face(List<int> idx, Color c) {
       final path = Path()..moveTo(pts[idx[0]].dx, pts[idx[0]].dy);
@@ -300,11 +370,41 @@ class _Iso3DPainter extends CustomPainter {
       canvas.drawPath(path, stroke);
     }
 
-    face([0, 1, 5, 4], baseColor.withOpacity(0.88));
-    face([1, 2, 6, 5], baseColor.withOpacity(0.75));
-    face([2, 3, 7, 6], baseColor.withOpacity(0.92));
-    face([3, 0, 4, 7], baseColor.withOpacity(0.80));
-    face([4, 5, 6, 7], baseColor);
+    final hsl = HSLColor.fromColor(baseColor);
+    final cTop =
+        hsl.withLightness((hsl.lightness + 0.09).clamp(0.0, 0.92)).toColor();
+    final cFront =
+        hsl.withLightness((hsl.lightness - 0.03).clamp(0.0, 0.90)).toColor();
+    final cSide =
+        hsl.withLightness((hsl.lightness - 0.14).clamp(0.0, 0.85)).toColor();
+
+    face([0, 1, 5, 4], cFront);
+    face([1, 2, 6, 5], cSide);
+    face([2, 3, 7, 6], cFront);
+    face([3, 0, 4, 7], cSide);
+    face([4, 5, 6, 7], cTop);
+
+    if (conSelloHt) {
+      final pCenter = Offset(
+        (pts[1].dx + pts[2].dx + pts[5].dx + pts[6].dx) / 4,
+        (pts[1].dy + pts[2].dy + pts[5].dy + pts[6].dy) / 4,
+      );
+      final selloRect = Rect.fromCenter(center: pCenter, width: 12, height: 6);
+      canvas.drawRect(
+        selloRect,
+        Paint()
+          ..color = const Color(0xFF3E2723).withOpacity(0.75)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8,
+      );
+    }
+  }
+
+  void _drawClavos(
+      Canvas canvas, Size size, double scale, double x, double y, double z) {
+    final pt = _proj(x, y, z, size, scale);
+    canvas.drawCircle(
+        pt, 0.9, Paint()..color = const Color(0xFF3E2723).withOpacity(0.65));
   }
 
   @override
@@ -314,60 +414,126 @@ class _Iso3DPainter extends CustomPainter {
     final tipoLow = widget.tipoProducto.toLowerCase();
     final esHuacal = tipoLow.contains('huacal') || tipoLow.contains('caja');
     final esTacon = tipoLow.contains('tacon') || tipoLow.contains('tacón');
-    final hBase = widget.altoIn > 0 ? widget.altoIn : (esHuacal ? 36.0 : 5.5);
+
+    final esc = Modelador3DTarima.extraerEscalaReal(widget);
+    final gSup = esc['gSup']!;
+    final aSup = esc['aSup']!.clamp(1.5, l * 0.45);
+    final gInf = esc['gInf']!;
+    final aInf = esc['aInf']!.clamp(1.5, w * 0.45);
+    final gAmSup = esc['gAmSup']!;
+    final aAmSup = esc['aAmSup']!.clamp(1.5, l * 0.45);
+    final gAmInf = esc['gAmInf']!;
+    final aAmInf = esc['aAmInf']!.clamp(1.5, w * 0.45);
+    final gTac = esc['gTac']!.clamp(2.0, 6.0);
+    final aTac = esc['aTac']!.clamp(2.0, 6.0);
+    final hTac = esc['hTac']!.clamp(2.5, 6.5);
+    final gBar = esc['gBar']!.clamp(1.0, 4.0);
+    final aBar = esc['aBar']!.clamp(2.5, 6.0);
+
+    final altCalculadaBase = esTacon
+        ? (gInf +
+            (widget.entrelazarInf ? gAmInf : 0.0) +
+            hTac +
+            (widget.entrelazarSup ? gAmSup : 0.0) +
+            gSup)
+        : (gInf + aBar + gSup);
+    final altBase = esHuacal
+        ? 5.5
+        : (widget.altoIn > 0 ? widget.altoIn : altCalculadaBase);
+    final hBase =
+        esHuacal ? (widget.altoIn > 0 ? widget.altoIn : 36.0) : altBase;
     final hTotal = (!esHuacal && widget.accPostesEsquina)
         ? (hBase + widget.accAlturaPosteIn)
         : hBase;
 
     final maxDim = math.max(l, math.max(w, hTotal));
-    final scale = (math.min(size.width, size.height) * 0.56) / maxDim;
+    final scale = (math.min(size.width, size.height) * 0.68) / maxDim;
 
     final hx = l / 2;
     final hz = w / 2;
-    const madTabla = Color(0xFFD9A05B);
-    const madPolin = Color(0xFFB57838);
-    const madRefuerzo = Color(0xFF9E6229);
+    const madTabla = Color(0xFFD9A362);
+    const madPolin = Color(0xFFC28644);
+    const madAmarre = Color(0xFFCE9452);
 
-    final altBase = esHuacal ? 5.5 : hBase;
-    const tGrosor = 0.75;
-    final pAlt = (altBase - 2 * tGrosor).clamp(2.5, 6.0);
+    double yCursor = 0.0;
 
     final nInf = widget.tablasInf.clamp(0, 8);
     if (nInf > 0) {
-      final anchoInf = (l * 0.65) / nInf;
-      for (int i = 0; i < nInf; i++) {
-        final px = -hx + (i * (l - anchoInf) / math.max(1, nInf - 1));
+      for (int j = 0; j < nInf; j++) {
+        final pz = -hz + (j * (w - aInf) / math.max(1, nInf - 1));
         _drawBox(
-            canvas, size, scale, px, 0, -hz, anchoInf, tGrosor, w, madTabla);
+            canvas, size, scale, -hx, yCursor, pz, l, gInf, aInf, madTabla);
       }
+      yCursor += gInf;
+    }
+
+    if (esTacon && widget.entrelazarInf && nInf > 0) {
+      final nEnlInf = widget.tablasEnlaceInf.clamp(2, 5);
+      for (int i = 0; i < nEnlInf; i++) {
+        final px = -hx + (i * (l - aAmInf) / math.max(1, nEnlInf - 1));
+        _drawBox(canvas, size, scale, px, yCursor, -hz, aAmInf, gAmInf, w,
+            madAmarre);
+      }
+      yCursor += gAmInf;
     }
 
     final nTac = widget.taconesFrontales.clamp(2, 5);
+    final hBloque = esTacon ? hTac : aBar;
     if (esTacon) {
       final nFilas = widget.filasHaciaAtras.clamp(2, 5);
       for (int i = 0; i < nTac; i++) {
-        final px = -hx + (i * (l - 4.0) / (nTac - 1));
+        final px = -hx + (i * (l - gTac) / math.max(1, nTac - 1));
         for (int j = 0; j < nFilas; j++) {
-          final pz = -hz + (j * (w - 4.0) / (nFilas - 1));
+          final pz = -hz + (j * (w - aTac) / math.max(1, nFilas - 1));
+          final esEsquinaFrente = (i == nTac - 1 && j == nFilas - 1);
           _drawBox(
-              canvas, size, scale, px, tGrosor, pz, 4.0, pAlt, 4.0, madPolin);
+            canvas,
+            size,
+            scale,
+            px,
+            yCursor,
+            pz,
+            gTac,
+            hBloque,
+            aTac,
+            madPolin,
+            conSelloHt: esEsquinaFrente,
+          );
         }
       }
     } else {
       for (int i = 0; i < nTac; i++) {
-        final px = -hx + (i * (l - 1.75) / (nTac - 1));
-        _drawBox(
-            canvas, size, scale, px, tGrosor, -hz, 1.75, pAlt, w, madPolin);
+        final px = -hx + (i * (l - gBar) / math.max(1, nTac - 1));
+        _drawBox(canvas, size, scale, px, yCursor, -hz, gBar, hBloque, w,
+            madPolin);
       }
     }
+    yCursor += hBloque;
 
-    final nSup = widget.tablasSup.clamp(2, 14);
-    final anchoSup = (l * 0.78) / nSup;
-    for (int i = 0; i < nSup; i++) {
-      final px = -hx + (i * (l - anchoSup) / (nSup - 1));
-      _drawBox(canvas, size, scale, px, altBase - tGrosor, -hz, anchoSup,
-          tGrosor, w, madTabla);
+    if (esTacon && widget.entrelazarSup) {
+      final nEnlSup = widget.tablasEnlaceSup.clamp(2, 5);
+      for (int i = 0; i < nEnlSup; i++) {
+        final px = -hx + (i * (l - aAmSup) / math.max(1, nEnlSup - 1));
+        _drawBox(canvas, size, scale, px, yCursor, -hz, aAmSup, gAmSup, w,
+            madAmarre);
+      }
+      yCursor += gAmSup;
     }
+
+    final nSup = widget.tablasSup.clamp(2, 16);
+    for (int i = 0; i < nSup; i++) {
+      final px = -hx + (i * (l - aSup) / math.max(1, nSup - 1));
+      _drawBox(canvas, size, scale, px, yCursor, -hz, aSup, gSup, w, madTabla);
+
+      for (int j = 0; j < 3; j++) {
+        final pzClavo = -hz + (aTac * 0.5) + j * ((w - aTac) / 2);
+        _drawClavos(canvas, size, scale, px + aSup * 0.3, yCursor + gSup,
+            pzClavo - 0.6);
+        _drawClavos(canvas, size, scale, px + aSup * 0.7, yCursor + gSup,
+            pzClavo + 0.6);
+      }
+    }
+    yCursor += gSup;
 
     if (!esHuacal && widget.accPostesEsquina) {
       final hPoste = widget.accAlturaPosteIn.clamp(12.0, 84.0);
@@ -379,49 +545,49 @@ class _Iso3DPainter extends CustomPainter {
         [hx - sec, hz - sec],
       ];
       for (final sq in esquinas) {
-        _drawBox(canvas, size, scale, sq[0], altBase, sq[1], sec, hPoste, sec,
+        _drawBox(canvas, size, scale, sq[0], yCursor, sq[1], sec, hPoste, sec,
             madPolin);
         if (widget.accGrapas) {
           _drawBox(
-              canvas,
-              size,
-              scale,
-              sq[0] - 0.1,
-              altBase + 0.5,
-              sq[1] - 0.1,
-              sec + 0.2,
-              1.2,
-              sec + 0.2,
-              Colors.blueGrey.shade700);
+            canvas,
+            size,
+            scale,
+            sq[0] - 0.1,
+            yCursor + 0.5,
+            sq[1] - 0.1,
+            sec + 0.2,
+            1.2,
+            sec + 0.2,
+            Colors.blueGrey.shade700,
+          );
         }
       }
       if (widget.accLarguerosSup) {
-        final yTop = altBase + hPoste - 3.5;
+        final yTop = yCursor + hPoste - 3.5;
         _drawBox(
-            canvas, size, scale, -hx, yTop, -hz, l, 3.5, 1.5, madRefuerzo);
+            canvas, size, scale, -hx, yTop, -hz, l, 3.5, 1.5, madAmarre);
         _drawBox(canvas, size, scale, -hx, yTop, hz - 1.5, l, 3.5, 1.5,
-            madRefuerzo);
+            madAmarre);
         _drawBox(
-            canvas, size, scale, -hx, yTop, -hz, 1.5, 3.5, w, madRefuerzo);
+            canvas, size, scale, -hx, yTop, -hz, 1.5, 3.5, w, madAmarre);
         _drawBox(canvas, size, scale, hx - 1.5, yTop, -hz, 1.5, 3.5, w,
-            madRefuerzo);
+            madAmarre);
       }
     }
 
     if (esHuacal) {
-      final hCuerpo = (hBase - altBase).clamp(12.0, 96.0);
+      final hCuerpo = (hBase - yCursor).clamp(12.0, 96.0);
       final nPostes = widget.hLatPostes.clamp(2, 5);
       for (int i = 0; i < nPostes; i++) {
-        final px = -hx + (i * (l - 2.0) / (nPostes - 1));
-        _drawBox(canvas, size, scale, px, altBase, -hz, 2.0, hCuerpo, 2.0,
+        final px = -hx + (i * (l - 2.0) / math.max(1, nPostes - 1));
+        _drawBox(canvas, size, scale, px, yCursor, -hz, 2.0, hCuerpo, 2.0,
             madPolin);
-        _drawBox(canvas, size, scale, px, altBase, hz - 2.0, 2.0, hCuerpo, 2.0,
+        _drawBox(canvas, size, scale, px, yCursor, hz - 2.0, 2.0, hCuerpo, 2.0,
             madPolin);
       }
-
       final nTrav = widget.hLatTravesanos.clamp(2, 8);
       for (int t = 0; t < nTrav; t++) {
-        final py = altBase + (t * (hCuerpo - 3.5) / (nTrav - 1));
+        final py = yCursor + (t * (hCuerpo - 3.5) / math.max(1, nTrav - 1));
         _drawBox(canvas, size, scale, -hx, py, -hz, l, 3.5, 0.75, madTabla);
         _drawBox(
             canvas, size, scale, -hx, py, hz - 0.75, l, 3.5, 0.75, madTabla);
@@ -429,11 +595,10 @@ class _Iso3DPainter extends CustomPainter {
         _drawBox(
             canvas, size, scale, hx - 0.75, py, -hz, 0.75, 3.5, w, madTabla);
       }
-
       final nTapa = widget.hTapaTablas.clamp(2, 12);
       final aTapa = (w * 0.85) / nTapa;
       for (int k = 0; k < nTapa; k++) {
-        final pz = -hz + (k * (w - aTapa) / (nTapa - 1));
+        final pz = -hz + (k * (w - aTapa) / math.max(1, nTapa - 1));
         _drawBox(
             canvas, size, scale, -hx, hBase, pz, l, 0.75, aTapa, madTabla);
       }
@@ -448,26 +613,66 @@ class _VistasAcotadasPainter extends CustomPainter {
   final Modelador3DTarima widget;
   _VistasAcotadasPainter({required this.widget});
 
-  void _dibujarCota(Canvas canvas, Offset a, Offset b, String texto) {
-    final p = Paint()
+  void _dibujarCotaCad(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    String texto, {
+    bool vertical = false,
+  }) {
+    final pLinea = Paint()
       ..color = const Color(0xFF1B4332)
-      ..strokeWidth = 1.0;
-    canvas.drawLine(a, b, p);
+      ..strokeWidth = 0.9;
+    final pTope = Paint()
+      ..color = const Color(0xFF1B4332)
+      ..strokeWidth = 1.4;
+
+    canvas.drawLine(a, b, pLinea);
+    if (vertical) {
+      canvas.drawLine(Offset(a.dx - 3, a.dy), Offset(a.dx + 3, a.dy), pTope);
+      canvas.drawLine(Offset(b.dx - 3, b.dy), Offset(b.dx + 3, b.dy), pTope);
+    } else {
+      canvas.drawLine(Offset(a.dx, a.dy - 3), Offset(a.dx, a.dy + 3), pTope);
+      canvas.drawLine(Offset(b.dx, b.dy - 3), Offset(b.dx, b.dy + 3), pTope);
+    }
+
     final tp = TextPainter(
       text: TextSpan(
-        text: texto,
+        text: ' $texto ',
         style: const TextStyle(
           color: Color(0xFF1B4332),
-          fontSize: 7.5,
+          fontSize: 7.2,
           fontWeight: FontWeight.bold,
           backgroundColor: Colors.white,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    final mid = Offset((a.dx + b.dx) / 2 - tp.width / 2,
-        (a.dy + b.dy) / 2 - tp.height / 2);
+
+    final mid = Offset(
+      (a.dx + b.dx) / 2 - tp.width / 2,
+      (a.dy + b.dy) / 2 - tp.height / 2,
+    );
     tp.paint(canvas, mid);
+  }
+
+  void _dibujarLineaPunteada(Canvas canvas, Offset a, Offset b, Paint p) {
+    const dash = 3.0;
+    const gap = 2.5;
+    final dist = (b - a).distance;
+    if (dist <= 0) return;
+    final dx = (b.dx - a.dx) / dist;
+    final dy = (b.dy - a.dy) / dist;
+    double d = 0;
+    while (d < dist) {
+      final seg = math.min(dash, dist - d);
+      canvas.drawLine(
+        Offset(a.dx + dx * d, a.dy + dy * d),
+        Offset(a.dx + dx * (d + seg), a.dy + dy * (d + seg)),
+        p,
+      );
+      d += dash + gap;
+    }
   }
 
   void _dibujarTituloVista(Canvas canvas, Offset pos, String titulo) {
@@ -475,9 +680,10 @@ class _VistasAcotadasPainter extends CustomPainter {
       text: TextSpan(
         text: titulo,
         style: const TextStyle(
-          color: Color(0xFF374151),
-          fontSize: 7.2,
+          color: Color(0xFF1F2937),
+          fontSize: 7.5,
           fontWeight: FontWeight.bold,
+          letterSpacing: 0.3,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -491,87 +697,231 @@ class _VistasAcotadasPainter extends CustomPainter {
     final w = widget.anchoIn > 0 ? widget.anchoIn : 40.0;
     final tipoLow = widget.tipoProducto.toLowerCase();
     final esHuacal = tipoLow.contains('huacal') || tipoLow.contains('caja');
+    final esTacon = tipoLow.contains('tacon') || tipoLow.contains('tacón');
+
+    final esc = Modelador3DTarima.extraerEscalaReal(widget);
+    final gSup = esc['gSup']!;
+    final aSup = esc['aSup']!.clamp(1.5, l * 0.45);
+    final gInf = esc['gInf']!;
+    final gAmSup = esc['gAmSup']!;
+    final gAmInf = esc['gAmInf']!;
+    final gTac = esc['gTac']!.clamp(2.0, 6.0);
+    final aTac = esc['aTac']!.clamp(2.0, 6.0);
+    final gBar = esc['gBar']!.clamp(1.0, 4.0);
+
     final hBase = widget.altoIn > 0 ? widget.altoIn : (esHuacal ? 36.0 : 5.5);
     final hTot = (!esHuacal && widget.accPostesEsquina)
         ? (hBase + widget.accAlturaPosteIn)
         : hBase;
 
-    final fillMad = Paint()..color = const Color(0xFFE9C496);
-    final fillRef = Paint()..color = const Color(0xFFB57838);
+    final fillTabla = Paint()..color = const Color(0xFFE9C496);
+    final fillPolin = Paint()..color = const Color(0xFFB57838);
+    final fillAmarre = Paint()..color = const Color(0xFFC98E4B);
     final strokeMad = Paint()
-      ..color = const Color(0xFF5C4024)
+      ..color = const Color(0xFF4A3520)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
+      ..strokeWidth = 0.9;
+    final strokeOculto = Paint()
+      ..color = const Color(0xFF6B7280)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7;
 
-    // 1. VISTA EN PLANTA (SUPERIOR)
-    _dibujarTituloVista(canvas, const Offset(28, 4), 'PLANTA SUPERIOR');
+    _dibujarTituloVista(canvas, const Offset(34, 4), '1. PLANTA SUPERIOR');
     final plantaRect =
-        Rect.fromLTWH(28, 24, size.width * 0.42, size.height * 0.38);
-    canvas.drawRect(plantaRect, fillMad);
-    canvas.drawRect(plantaRect, strokeMad);
-    final nSup = widget.tablasSup.clamp(2, 10);
-    for (int i = 1; i < nSup; i++) {
-      final x = plantaRect.left + (plantaRect.width * i / nSup);
-      canvas.drawLine(
-          Offset(x, plantaRect.top), Offset(x, plantaRect.bottom), strokeMad);
-    }
-    _dibujarCota(
-        canvas,
-        Offset(plantaRect.left, plantaRect.top - 9),
-        Offset(plantaRect.right, plantaRect.top - 9),
-        'L: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(0)}cm)');
-    _dibujarCota(
-        canvas,
-        Offset(plantaRect.left - 13, plantaRect.top),
-        Offset(plantaRect.left - 13, plantaRect.bottom),
-        'A: ${w.toStringAsFixed(1)}"');
+        Rect.fromLTWH(34, 29, size.width * 0.43, size.height * 0.36);
+    final escXPlanta = plantaRect.width / l;
+    canvas.drawRect(plantaRect, strokeOculto);
 
-    // 2. ELEVACIÓN FRONTAL
+    final nSup = widget.tablasSup.clamp(2, 16);
+    final tablaPx = (aSup * escXPlanta).clamp(3.0, plantaRect.width / nSup);
+    final espacioLibrePx =
+        (plantaRect.width - (tablaPx * nSup)) / math.max(1, nSup - 1);
+    for (int i = 0; i < nSup; i++) {
+      final rx = plantaRect.left + i * (tablaPx + espacioLibrePx);
+      final rDuela =
+          Rect.fromLTWH(rx, plantaRect.top, tablaPx, plantaRect.height);
+      canvas.drawRect(rDuela, fillTabla);
+      canvas.drawRect(rDuela, strokeMad);
+    }
+
+    final nTac = widget.taconesFrontales.clamp(2, 5);
+    final tacPxPlanta =
+        ((esTacon ? gTac : gBar) * escXPlanta).clamp(4.0, 14.0);
+    for (int i = 0; i < nTac; i++) {
+      final tx = plantaRect.left +
+          i * ((plantaRect.width - tacPxPlanta) / math.max(1, nTac - 1));
+      _dibujarLineaPunteada(canvas, Offset(tx, plantaRect.top),
+          Offset(tx, plantaRect.bottom), strokeOculto);
+      _dibujarLineaPunteada(
+          canvas,
+          Offset(tx + tacPxPlanta, plantaRect.top),
+          Offset(tx + tacPxPlanta, plantaRect.bottom),
+          strokeOculto);
+    }
+
+    _dibujarCotaCad(
+      canvas,
+      Offset(plantaRect.left, plantaRect.top - 9),
+      Offset(plantaRect.right, plantaRect.top - 9),
+      'L: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(0)} cm)',
+    );
+    _dibujarCotaCad(
+      canvas,
+      Offset(plantaRect.left - 15, plantaRect.top),
+      Offset(plantaRect.left - 15, plantaRect.bottom),
+      'A: ${w.toStringAsFixed(1)}"',
+      vertical: true,
+    );
+
+
     _dibujarTituloVista(
-        canvas, Offset(28, size.height * 0.51), 'ELEVACIÓN FRONTAL');
+        canvas, Offset(34, size.height * 0.50), '2. ELEVACIÓN FRONTAL');
     final frontRect = Rect.fromLTWH(
-        28, size.height * 0.61, size.width * 0.42, size.height * 0.28);
+        34, size.height * 0.61, size.width * 0.43, size.height * 0.28);
+
+    void dibujarBaseTarimaFrontal(Rect rBase) {
+      final escY = rBase.height / hBase;
+      final tSupH = (gSup * escY).clamp(2.5, 6.0);
+      final tInfH = (gInf * escY).clamp(2.5, 6.0);
+      final tAmSupH = (gAmSup * escY).clamp(2.0, 5.0);
+      final tAmInfH = (gAmInf * escY).clamp(2.0, 5.0);
+
+      final rSup = Rect.fromLTWH(rBase.left, rBase.top, rBase.width, tSupH);
+      canvas.drawRect(rSup, fillTabla);
+      canvas.drawRect(rSup, strokeMad);
+
+      double yTop = rBase.top + tSupH;
+      if (esTacon && widget.entrelazarSup) {
+        final rAmS = Rect.fromLTWH(rBase.left, yTop, rBase.width, tAmSupH);
+        canvas.drawRect(rAmS, fillAmarre);
+        canvas.drawRect(rAmS, strokeMad);
+        yTop += tAmSupH;
+      }
+
+      double yBot = rBase.bottom;
+      if (widget.tablasInf > 0) {
+        yBot -= tInfH;
+        final rInf = Rect.fromLTWH(rBase.left, yBot, rBase.width, tInfH);
+        canvas.drawRect(rInf, fillTabla);
+        canvas.drawRect(rInf, strokeMad);
+        if (esTacon && widget.entrelazarInf) {
+          yBot -= tAmInfH;
+          final rAmI = Rect.fromLTWH(rBase.left, yBot, rBase.width, tAmInfH);
+          canvas.drawRect(rAmI, fillAmarre);
+          canvas.drawRect(rAmI, strokeMad);
+        }
+      }
+
+      final tacW =
+          ((esTacon ? gTac : gBar) * (rBase.width / l)).clamp(5.0, 14.0);
+      final tacH = (yBot - yTop).clamp(6.0, 32.0);
+      for (int i = 0; i < nTac; i++) {
+        final tx = rBase.left +
+            i * ((rBase.width - tacW) / math.max(1, nTac - 1));
+        final rTac = Rect.fromLTWH(tx, yTop, tacW, tacH);
+        canvas.drawRect(rTac, fillPolin);
+        canvas.drawRect(rTac, strokeMad);
+      }
+    }
+
     if (!esHuacal && widget.accPostesEsquina) {
-      final baseRect = Rect.fromLTWH(
-          frontRect.left, frontRect.bottom - 12, frontRect.width, 12);
-      canvas.drawRect(baseRect, fillMad);
-      canvas.drawRect(baseRect, strokeMad);
+      final baseH = (frontRect.height * 0.34).clamp(14.0, 22.0);
+      dibujarBaseTarimaFrontal(Rect.fromLTWH(
+          frontRect.left, frontRect.bottom - baseH, frontRect.width, baseH));
       final pIzq = Rect.fromLTWH(
-          frontRect.left, frontRect.top, 8, frontRect.height - 12);
+          frontRect.left, frontRect.top, 7, frontRect.height - baseH);
       final pDer = Rect.fromLTWH(
-          frontRect.right - 8, frontRect.top, 8, frontRect.height - 12);
-      canvas.drawRect(pIzq, fillRef);
+          frontRect.right - 7, frontRect.top, 7, frontRect.height - baseH);
+      canvas.drawRect(pIzq, fillPolin);
       canvas.drawRect(pIzq, strokeMad);
-      canvas.drawRect(pDer, fillRef);
+      canvas.drawRect(pDer, fillPolin);
       canvas.drawRect(pDer, strokeMad);
       if (widget.accLarguerosSup) {
         final topBar =
-            Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width, 7);
-        canvas.drawRect(topBar, fillRef);
+            Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width, 6);
+        canvas.drawRect(topBar, fillAmarre);
         canvas.drawRect(topBar, strokeMad);
       }
+    } else if (!esHuacal) {
+      dibujarBaseTarimaFrontal(frontRect);
     } else {
-      canvas.drawRect(frontRect, fillMad);
-      canvas.drawRect(frontRect, strokeMad);
+      final baseH = (frontRect.height * 0.24).clamp(11.0, 16.0);
+      dibujarBaseTarimaFrontal(Rect.fromLTWH(
+          frontRect.left, frontRect.bottom - baseH, frontRect.width, baseH));
+      canvas.drawRect(
+          Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width,
+              frontRect.height - baseH),
+          strokeMad);
     }
-    _dibujarCota(
-        canvas,
-        Offset(frontRect.right + 14, frontRect.top),
-        Offset(frontRect.right + 14, frontRect.bottom),
-        'H: ${hTot.toStringAsFixed(1)}"');
 
-    // 3. VISTA LATERAL
+    _dibujarCotaCad(
+      canvas,
+      Offset(frontRect.right + 16, frontRect.top),
+      Offset(frontRect.right + 16, frontRect.bottom),
+      'H: ${hTot.toStringAsFixed(1)}"',
+      vertical: true,
+    );
+
     _dibujarTituloVista(
-        canvas, Offset(size.width * 0.62, 16), 'VISTA LATERAL');
+        canvas, Offset(size.width * 0.61, 14), '3. VISTA LATERAL');
     final latRect = Rect.fromLTWH(
-        size.width * 0.62, 32, size.width * 0.28, size.height * 0.54);
-    canvas.drawRect(latRect, fillMad);
-    canvas.drawRect(latRect, strokeMad);
-    _dibujarCota(
+        size.width * 0.61, 30, size.width * 0.30, size.height * 0.56);
+
+    if (!esHuacal) {
+      final profRect = Rect.fromLTWH(
+          latRect.left, latRect.center.dy - 18, latRect.width, 36);
+      final escYLat = profRect.height / hBase;
+      final tSupH = (gSup * escYLat).clamp(3.0, 6.0);
+      final tInfH = (gInf * escYLat).clamp(3.0, 6.0);
+
+      final rSupLat =
+          Rect.fromLTWH(profRect.left, profRect.top, profRect.width, tSupH);
+      canvas.drawRect(rSupLat, fillTabla);
+      canvas.drawRect(rSupLat, strokeMad);
+
+      final yTacT = profRect.top + tSupH;
+      final tacH =
+          profRect.height - tSupH - (widget.tablasInf > 0 ? tInfH : 0);
+      if (esTacon) {
+        final nFilas = widget.filasHaciaAtras.clamp(2, 5);
+        final tacW = (aTac * (profRect.width / w)).clamp(5.0, 14.0);
+        for (int j = 0; j < nFilas; j++) {
+          final tx = profRect.left +
+              j * ((profRect.width - tacW) / math.max(1, nFilas - 1));
+          final rTac = Rect.fromLTWH(tx, yTacT, tacW, tacH);
+          canvas.drawRect(rTac, fillPolin);
+          canvas.drawRect(rTac, strokeMad);
+        }
+      } else {
+        final rBar =
+            Rect.fromLTWH(profRect.left, yTacT, profRect.width, tacH);
+        canvas.drawRect(rBar, fillPolin);
+        canvas.drawRect(rBar, strokeMad);
+      }
+
+      if (widget.tablasInf > 0) {
+        final rPat = Rect.fromLTWH(
+            profRect.left, profRect.bottom - tInfH, profRect.width, tInfH);
+        canvas.drawRect(rPat, fillTabla);
+        canvas.drawRect(rPat, strokeMad);
+      }
+
+      _dibujarCotaCad(
         canvas,
-        Offset(latRect.left, latRect.bottom + 10),
-        Offset(latRect.right, latRect.bottom + 10),
-        '${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(0)}cm)');
+        Offset(profRect.left, profRect.bottom + 14),
+        Offset(profRect.right, profRect.bottom + 14),
+        'A: ${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(0)} cm)',
+      );
+    } else {
+      canvas.drawRect(latRect, fillTabla);
+      canvas.drawRect(latRect, strokeMad);
+      _dibujarCotaCad(
+        canvas,
+        Offset(latRect.left, latRect.bottom + 12),
+        Offset(latRect.right, latRect.bottom + 12),
+        'A: ${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(0)} cm)',
+      );
+    }
   }
 
   @override
@@ -602,8 +952,9 @@ class _SubensamblePainter extends CustomPainter {
     String cotaY = '';
 
     if (sub == 'BASE_PALET') {
-      titulo = 'SUBENSAMBLE 1: BASE TIPO PALET (TACONES / BARROTES)';
-      cotaX = 'Largo: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
+      titulo = 'SUBENSAMBLE 1: BASE TIPO PALET (TACONES Y AMARRES)';
+      cotaX =
+          'Largo: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
       cotaY = 'Ancho: ${w.toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
@@ -619,11 +970,15 @@ class _SubensamblePainter extends CustomPainter {
     } else if (sub == 'ACCESORIOS') {
       final hPoste = widget.accAlturaPosteIn.clamp(12.0, 84.0);
       titulo = 'REFUERZOS CAJA CARTÓN: 4 POSTES + MARCO TECHO + GRAPAS';
-      cotaX = 'Marco Techo: ${l.toStringAsFixed(1)}" × ${w.toStringAsFixed(1)}"';
+      cotaX =
+          'Marco Techo: ${l.toStringAsFixed(1)}" × ${w.toStringAsFixed(1)}"';
       cotaY = 'Poste: ${hPoste.toStringAsFixed(1)}"';
-      final pIzq = Rect.fromLTWH(rect.left + 12, rect.top + 10, 18, rect.height - 10);
-      final pDer = Rect.fromLTWH(rect.right - 30, rect.top + 10, 18, rect.height - 10);
-      final techo = Rect.fromLTWH(rect.left + 8, rect.top, rect.width - 16, 14);
+      final pIzq =
+          Rect.fromLTWH(rect.left + 12, rect.top + 10, 18, rect.height - 10);
+      final pDer =
+          Rect.fromLTWH(rect.right - 30, rect.top + 10, 18, rect.height - 10);
+      final techo =
+          Rect.fromLTWH(rect.left + 8, rect.top, rect.width - 16, 14);
       canvas.drawRect(pIzq, fillPolin);
       canvas.drawRect(pIzq, stroke);
       canvas.drawRect(pDer, fillPolin);
@@ -632,19 +987,23 @@ class _SubensamblePainter extends CustomPainter {
       canvas.drawRect(techo, stroke);
     } else if (sub == 'LATERALES') {
       titulo = 'SUBENSAMBLE 2: COSTADOS / LATERALES (×2 PIEZAS)';
-      cotaX = 'Largo Lateral: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
+      cotaX =
+          'Largo Lateral: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
       cotaY = 'Alto: ${(h - 5.5).toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
       if (widget.hLatDiagTipo.contains('V')) {
-        canvas.drawLine(rect.bottomLeft, Offset(rect.center.dx, rect.top), stroke);
-        canvas.drawLine(Offset(rect.center.dx, rect.top), rect.bottomRight, stroke);
+        canvas.drawLine(
+            rect.bottomLeft, Offset(rect.center.dx, rect.top), stroke);
+        canvas.drawLine(
+            Offset(rect.center.dx, rect.top), rect.bottomRight, stroke);
       } else if (!widget.hLatDiagTipo.contains('Sin')) {
         canvas.drawLine(rect.bottomLeft, rect.topRight, stroke);
       }
     } else if (sub == 'CABECERAS') {
       titulo = 'SUBENSAMBLE 3: FRENTES / CABECERAS (×2 PIEZAS)';
-      cotaX = 'Ancho Cabecera: ${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(1)} cm)';
+      cotaX =
+          'Ancho Cabecera: ${w.toStringAsFixed(1)}" (${(w * 2.54).toStringAsFixed(1)} cm)';
       cotaY = 'Alto: ${(h - 5.5).toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
@@ -653,7 +1012,8 @@ class _SubensamblePainter extends CustomPainter {
       }
     } else {
       titulo = 'SUBENSAMBLE 4: TAPA SUPERIOR (×1 PIEZA)';
-      cotaX = 'Largo Tapa: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
+      cotaX =
+          'Largo Tapa: ${l.toStringAsFixed(1)}" (${(l * 2.54).toStringAsFixed(1)} cm)';
       cotaY = 'Ancho: ${w.toStringAsFixed(1)}"';
       canvas.drawRect(rect, fillMad);
       canvas.drawRect(rect, stroke);
@@ -670,20 +1030,18 @@ class _SubensamblePainter extends CustomPainter {
           text: t,
           style: TextStyle(
             color: const Color(0xFF1B4332),
-            fontSize: fs,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, pos);
-    }
-
-    texto(titulo, const Offset(12, 10), fs: 9.2);
-    texto(cotaX, Offset(rect.center.dx - 55, rect.bottom + 8));
-    texto(cotaY, Offset(6, rect.center.dy - 6), fs: 9.0);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SubensamblePainter oldDelegate) => true;
+fontSize: fs,
+fontWeight: FontWeight.bold,
+),
+),
+textDirection: TextDirection.ltr,
+)..layout();
+tp.paint(canvas, pos);
+}
+texto(titulo, const Offset(12, 10), fs: 9.2);
+texto(cotaX, Offset(rect.center.dx - 55, rect.bottom + 8));
+texto(cotaY, Offset(6, rect.center.dy - 6), fs: 9.0);
+}
+@override
+bool shouldRepaint(covariant _SubensamblePainter oldDelegate) => true;
 }
