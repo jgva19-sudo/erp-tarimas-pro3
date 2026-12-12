@@ -663,8 +663,10 @@ class _Iso3DPainter extends CustomPainter {
         ? (hBase + widget.accAlturaPosteIn)
         : hBase;
 
-    final maxDim = math.max(l, math.max(w, hTotal));
-    final factorEscala = widget.modoLaminaPdf ? 0.96 : 0.84;
+       final maxDim = math.max(l, math.max(w, hTotal));
+    final factorEscala = widget.modoLaminaPdf
+        ? (hTotal > 15 ? 0.76 : 0.90)
+        : (hTotal > 15 ? 0.74 : 0.84);
     final scale = (math.min(size.width, size.height) * factorEscala) / maxDim;
 
     final hx = l / 2;
@@ -815,33 +817,26 @@ class _Iso3DPainter extends CustomPainter {
     yCursor += gSup;
 
     // 6. ACCESORIOS CAJA CARTÓN
-    if (!esHuacal && widget.accPostesEsquina) {
-      final hPoste = widget.accAlturaPosteIn.clamp(12.0, 84.0);
-      const sec = 3.5;
-      final esquinas = [
-        [-hx, -hz],
-        [hx - sec, -hz],
-        [-hx, hz - sec],
-        [hx - sec, hz - sec],
-      ];
-      for (final sq in esquinas) {
-        _drawBox(canvas, size, scale, sq[0], yCursor, sq[1], sec, hPoste, sec,
-            madPolin);
-        if (widget.accGrapas) {
-          _drawBox(
-            canvas,
-            size,
-            scale,
-            sq[0] - 0.1,
-            yCursor + 0.5,
-            sq[1] - 0.1,
-            sec + 0.2,
-            1.2,
-            sec + 0.2,
-            Colors.blueGrey.shade700,
-          );
-        }
+       if (!esHuacal && widget.accPostesEsquina) {
+      final propBase = (hBase / hTot).clamp(0.18, 0.45);
+      final baseH = (frontRect.height * propBase).clamp(14.0, 24.0);
+      dibujarBaseTarimaFrontal(Rect.fromLTWH(
+          frontRect.left, frontRect.bottom - baseH, frontRect.width, baseH));
+      final pIzq = Rect.fromLTWH(
+          frontRect.left, frontRect.top, 7, frontRect.height - baseH);
+      final pDer = Rect.fromLTWH(
+          frontRect.right - 7, frontRect.top, 7, frontRect.height - baseH);
+      canvas.drawRect(pIzq, fillPolin);
+      canvas.drawRect(pIzq, strokeMad);
+      canvas.drawRect(pDer, fillPolin);
+      canvas.drawRect(pDer, strokeMad);
+      if (widget.accLarguerosSup) {
+        final topBar =
+            Rect.fromLTWH(frontRect.left, frontRect.top, frontRect.width, 5);
+        canvas.drawRect(topBar, fillAmarre);
+        canvas.drawRect(topBar, strokeMad);
       }
+    }
       if (widget.accLarguerosSup) {
         final yTop = yCursor + hPoste - 3.5;
         _drawBox(
