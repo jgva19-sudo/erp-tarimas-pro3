@@ -1,0 +1,17 @@
+name: Generar Llave Fija Una Sola Vez
+on: workflow_dispatch
+jobs:
+  crear_llave:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Generar y mostrar Base64
+        run: |
+          keytool -genkeypair -v -keystore release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
+          echo "=== COPIA DESDE LA LINEA DE ABAJO ==="
+          base64 -w 0 release.jks
+          echo ""
+          echo "=== HASTA LA LINEA DE ARRIBA ==="
