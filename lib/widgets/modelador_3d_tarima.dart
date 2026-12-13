@@ -50,8 +50,9 @@ class Modelador3DTarima extends StatefulWidget {
   final bool accLarguerosSup;
   final bool accGrapas;
 
-  // Ingeniería Independiente de Huacal / Caja de Madera
+   // Ingeniería Independiente de Huacal / Caja de Madera
   final bool hMedidaInterior;
+  final String hTipoBase;
   final int hBasePolines;
   final int hBaseTablas;
   final bool hBasePatinesInf;
@@ -107,7 +108,8 @@ class Modelador3DTarima extends StatefulWidget {
     this.accAlturaPosteIn = 30.0,
     this.accLarguerosSup = false,
     this.accGrapas = false,
-    this.hMedidaInterior = false,
+      this.hMedidaInterior = false,
+    this.hTipoBase = 'BARROTE',
     this.hBasePolines = 3,
     this.hBaseTablas = 6,
     this.hBasePatinesInf = false,
@@ -733,32 +735,102 @@ return contenido;
     double yCursor = 0.0;
 
     // ---------------------------------------------------------
-    // RAMA INDEPENDIENTE 1: HUACAL O CAJA DE MADERA
+      // ---------------------------------------------------------
+    // RAMA INDEPENDIENTE 1: HUACAL / CAJA CON BASE PALET REAL
     // ---------------------------------------------------------
     if (esHuacalOCaja) {
-      if (widget.hBasePatinesInf) {
-        _dibujarCapaTablas(
-            canvas, size, scale, l, w, yCursor, 0.75, 3.5, 3, false, madTabla);
-        yCursor += 0.75;
+      final baseUp = widget.hTipoBase.toUpperCase();
+      final baseEsTacon = baseUp.contains('TACON');
+      final baseConSaque = baseUp.contains('SAQUE');
+
+      // 1. Patines inferiores de la base (si lleva)
+      if (nInf > 0) {
+        _dibujarCapaTablas(canvas, size, scale, l, w, yCursor, gInf, aInf,
+            nInf, widget.infAlLargo, madTabla);
+        yCursor += gInf;
+      }
+      if (baseEsTacon && nEnlInf > 0 && nInf > 0) {
+        _dibujarCapaTablas(canvas, size, scale, l, w, yCursor, gAmInf, aAmInf,
+            nEnlInf, widget.enlaceAlLargo, madAmarre);
+        yCursor += gAmInf;
       }
 
-      // Polines de arrastre (base)
-      final nPol = widget.hBasePolines.clamp(2, 6);
-      const aPol = 3.5;
-      const hPol = 3.5;
-      for (int i = 0; i < nPol; i++) {
-        final pz = -hz + i * ((w - aPol) / math.max(1, nPol - 1));
-        _drawBox(
-            canvas, size, scale, -hx, yCursor, pz, l, hPol, aPol, madPolin);
+      // 2. Barrotes o Tacones de la base
+      final hSoporteBase = baseEsTacon ? hTac : aBar;
+      if (baseEsTacon) {
+        for (int i = 0; i < nTacL; i++) {
+          for (int j = 0; j < nTacA; j++) {
+            final esEsq =
+                (i == 0 || i == nTacL - 1) && (j == 0 || j == nTacA - 1);
+            final gAct = (widget.dosTiposTacon && esEsq) ? gTac2 : gTac;
+            final aAct = (widget.dosTiposTacon && esEsq) ? aTac2 : aTac;
+            final px = -hx + i * ((l - gAct) / math.max(1, nTacL - 1));
+            final pz = -hz + j * ((w - aAct) / math.max(1, nTacA - 1));
+            _drawBox(
+                canvas,
+                size,
+                scale,
+                px,
+                yCursor,
+                pz,
+                gAct,
+                hSoporteBase,
+                aAct,
+                (widget.dosTiposTacon && esEsq) ? madAmarre : madPolin);
+          }
+        }
+      } else {
+        if (widget.barroteAlLargo) {
+          for (int j = 0; j < nTacA; j++) {
+            final pz = -hz + j * ((w - gBar) / math.max(1, nTacA - 1));
+            if (baseConSaque) {
+              _drawBarroteConSaque(canvas, size, scale, -hx, yCursor, pz, l,
+                  hSoporteBase, gBar, true, madPolin);
+            } else {
+              _drawBox(canvas, size, scale, -hx, yCursor, pz, l, hSoporteBase,
+                  gBar, madPolin);
+            }
+          }
+        } else {
+          for (int i = 0; i < nTacL; i++) {
+            final px = -hx + i * ((l - gBar) / math.max(1, nTacL - 1));
+            if (baseConSaque) {
+              _drawBarroteConSaque(canvas, size, scale, px, yCursor, -hz, gBar,
+                  hSoporteBase, w, false, madPolin);
+            } else {
+              _drawBox(canvas, size, scale, px, yCursor, -hz, gBar,
+                  hSoporteBase, w, madPolin);
+            }
+          }
+        }
       }
-      yCursor += hPol;
+      yCursor += hSoporteBase;
 
-      // Tablas de piso
-      final nPiso =
-          esCaja ? ((w / 3.5).ceil().clamp(4, 24)) : widget.hBaseTablas.clamp(2, 20);
+      if (baseEsTacon && nEnlSup > 0) {
+        _dibujarCapaTablas(canvas, size, scale, l, w, yCursor, gAmSup, aAmSup,
+            nEnlSup, widget.enlaceAlLargo, madAmarre);
+        yCursor += gAmSup;
+      }
+
+      // 3. Cama superior / piso de la base
+      final nPiso = esCaja ? (w / aSup).ceil().clamp(4, 24) : nSup;
       _dibujarCapaTablas(
-          canvas, size, scale, l, w, yCursor, 0.75, 3.5, nPiso, false, madTabla);
-      yCursor += 0.75;
+        canvas,
+        size,
+        scale,
+        l,
+        w,
+        yCursor,
+        gSup,
+        aSup,
+        nPiso,
+        widget.supAlLargo,
+        madTabla,
+        conTablasPunta: widget.conTablasPunta,
+        anchoPunta: aSupPunta,
+      );
+      yCursor += gSup;
+
 
       // Cuerpo del Huacal / Caja (Postes, Largueros, Travesaños y Diagonales)
       final hCuerpo = (hBase - yCursor - (widget.hConTapa ? 1.5 : 0.0))
