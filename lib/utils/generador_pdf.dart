@@ -28,8 +28,6 @@ class GeneradorPdf {
   }
 
   static pw.Widget _construirMembreteDual({
-    required pw.MemoryImage? logoSoluciones,
-    required pw.MemoryImage? logoVf,
     required String tituloDoc,
     required String folio,
     required String fecha,
@@ -37,7 +35,8 @@ class GeneradorPdf {
   }) {
     final azulCorporativo = PdfColor.fromHex('#003399');
     final verdeBosque = PdfColor.fromHex('#1B4332');
-    final colorAcento = esInterna ? PdfColor.fromHex('#92400E') : azulCorporativo;
+    final colorAcento =
+        esInterna ? PdfColor.fromHex('#92400E') : azulCorporativo;
 
     return pw.Container(
       padding: const pw.EdgeInsets.only(bottom: 10),
@@ -50,39 +49,18 @@ class GeneradorPdf {
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          // IZQUIERDA: SOLUCIONES INTEGRALES (Sección Madera)
+          // IZQUIERDA: ÚNICAMENTE SOLUCIONES INTEGRALES (Sección Madera)
           pw.Expanded(
-            flex: 4,
+            flex: 6,
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                if (logoSoluciones != null)
-                  pw.Container(
-                    height: 44,
-                    child: pw.Image(logoSoluciones, fit: pw.BoxFit.contain),
-                  )
-                else
-                  pw.Container(
-                    padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 6),
-                    decoration: pw.BoxDecoration(
-                      color: azulCorporativo,
-                      borderRadius: pw.BorderRadius.circular(4),
-                    ),
-                    child: pw.Text(
-                      'SOLUCIONES INTEGRALES\nE INNOVACIONES DISEÑO Y CONSTRUCCIÓN',
-                      style: pw.TextStyle(
-                        color: PdfColors.white,
-                        fontSize: 8.5,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                _logoSolucionesVectorial(),
                 pw.SizedBox(height: 3),
                 pw.Text(
                   'División Madera • Tarimas, Huacales y Embalajes Industriales',
                   style: pw.TextStyle(
-                    fontSize: 7.2,
+                    fontSize: 7.5,
                     color: verdeBosque,
                     fontWeight: pw.FontWeight.bold,
                   ),
@@ -90,27 +68,27 @@ class GeneradorPdf {
               ],
             ),
           ),
-          pw.SizedBox(width: 8),
+          pw.SizedBox(width: 12),
 
-          // CENTRO: TÍTULO DEL DOCUMENTO Y FOLIO
+          // DERECHA: TÍTULO DEL DOCUMENTO, FOLIO Y FECHA
           pw.Expanded(
             flex: 3,
             child: pw.Container(
               padding:
-                  const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: pw.BoxDecoration(
                 color: PdfColor.fromHex('#F8FAFC'),
                 borderRadius: pw.BorderRadius.circular(6),
                 border: pw.Border.all(color: PdfColors.grey300),
               ),
               child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
                   pw.Text(
                     tituloDoc,
-                    textAlign: pw.TextAlign.center,
+                    textAlign: pw.TextAlign.right,
                     style: pw.TextStyle(
-                      fontSize: 10,
+                      fontSize: 9.8,
                       fontWeight: pw.FontWeight.bold,
                       color: colorAcento,
                     ),
@@ -119,7 +97,7 @@ class GeneradorPdf {
                   pw.Text(
                     'Folio: #$folio',
                     style: pw.TextStyle(
-                      fontSize: 9.5,
+                      fontSize: 10,
                       fontWeight: pw.FontWeight.bold,
                       color: PdfColors.black,
                     ),
@@ -127,7 +105,7 @@ class GeneradorPdf {
                   pw.Text(
                     'Fecha: $fecha',
                     style: const pw.TextStyle(
-                      fontSize: 7.8,
+                      fontSize: 8.0,
                       color: PdfColors.grey700,
                     ),
                   ),
@@ -135,92 +113,11 @@ class GeneradorPdf {
               ),
             ),
           ),
-          pw.SizedBox(width: 8),
-
-          // DERECHA: VF EMPAQUES (Sección Cartón y Embalajes)
-          pw.Expanded(
-            flex: 3,
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                if (logoVf != null)
-                  pw.Container(
-                    height: 44,
-                    child: pw.Image(logoVf, fit: pw.BoxFit.contain),
-                  )
-                else
-                  pw.Text(
-                    'VF EMPAQUES',
-                    style: pw.TextStyle(
-                      fontSize: 13,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.black,
-                    ),
-                  ),
-                pw.SizedBox(height: 3),
-                pw.Text(
-                  'División Cartón y Embalajes',
-                  textAlign: pw.TextAlign.right,
-                  style: const pw.TextStyle(
-                    fontSize: 7.2,
-                    color: PdfColors.grey700,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
-  static pw.Widget _tarjetaMetrica({
-    required String titulo,
-    required String valor,
-    required String subtitulo,
-    required PdfColor bordeColor,
-  }) {
-    return pw.Expanded(
-      child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-        decoration: pw.BoxDecoration(
-          color: PdfColors.white,
-          borderRadius: pw.BorderRadius.circular(6),
-          border: pw.Border.all(color: bordeColor, width: 1.0),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              titulo.toUpperCase(),
-              style: const pw.TextStyle(
-                fontSize: 6.8,
-                color: PdfColors.grey700,
-              ),
-            ),
-            pw.SizedBox(height: 2),
-            pw.Text(
-              valor,
-              style: pw.TextStyle(
-                fontSize: 9.2,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.black,
-              ),
-            ),
-            if (subtitulo.isNotEmpty) ...[
-              pw.SizedBox(height: 1),
-              pw.Text(
-                subtitulo,
-                style: const pw.TextStyle(
-                  fontSize: 6.8,
-                  color: PdfColors.grey600,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+
 
   static Future<void> imprimirCotizacion(
     Map<String, dynamic> cotizacion,
