@@ -3196,7 +3196,7 @@ style: TextStyle(color: Colors.grey.shade700),
 ),
 const Divider(height: 18),
 Text(
-                                'Precio Unitario: ${_pesos(pUnit)} s/IVA  |  Total c/IVA: ${_pesos(totConIva)}',
+                                'Precio Unitario: ${_pesos(pUnit)} s/IVA  -  Total c/IVA: ${_pesos(totConIva)}',
 style: const TextStyle(
 fontSize: 14,
 fontWeight: FontWeight.bold,
