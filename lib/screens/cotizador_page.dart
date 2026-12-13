@@ -25,7 +25,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
   bool _accionEnCurso = false;
 
   static const List<Map<String, dynamic>> _subensamblesConfig = [
-    {'id': 'BASE_PALET', 'label': 'Base Tarima', 'icono': Icons.pallet},
+    {'id': 'BASE_PALET', 'label': 'Base / Piso', 'icono': Icons.pallet},
     {'id': 'ACCESORIOS', 'label': 'Refuerzos Caja', 'icono': Icons.architecture},
     {'id': 'LATERALES', 'label': 'Laterales', 'icono': Icons.view_sidebar},
     {'id': 'FRENTES', 'label': 'Frentes', 'icono': Icons.crop_portrait},
@@ -68,7 +68,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
     } catch (_) {}
     return {};
   }
-
   Future<void> _asegurarColumnasCotizaciones() async {
     final db = await DBHelper.database;
     await db.execute('''
@@ -187,6 +186,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
       }
     }
   }
+
   String _obtenerUnidad(Map<String, dynamic> mp) {
     final cat = (mp['categoria']?.toString() ?? '').toLowerCase();
     if (cat == 'madera') return 'PT';
@@ -212,7 +212,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
 
   String _detectarSubensambleDesdeDetalle(String detalle) {
     final upper = detalle.toUpperCase();
-    if (upper.startsWith('[BASE_PALET]')) return 'BASE_PALET';
+    if (upper.startsWith('[BASE_PALET]') || upper.startsWith('[BASE_HUACAL]')) {
+      return 'BASE_PALET';
+    }
     if (upper.startsWith('[ACCESORIOS]')) return 'ACCESORIOS';
     if (upper.startsWith('[LATERALES]') || upper.startsWith('[COSTADOS]')) {
       return 'LATERALES';
@@ -361,6 +363,20 @@ class _CotizadorPageState extends State<CotizadorPage> {
           ? (cfg['accGrapas'] == true)
           : tieneAccesorios;
 
+      final hMedInt = cfg['hMedidaInterior'] == true;
+      final hBasePol = intVal(cfg, 'hBasePolines', def: 3);
+      final hBaseTab = intVal(cfg, 'hBaseTablas', def: 6);
+      final hBasePat = cfg['hBasePatinesInf'] == true;
+      final hLatPost = intVal(cfg, 'hLatPostes', def: 3);
+      final hLatTrav = intVal(cfg, 'hLatTravesanos', def: 3);
+      final hLatDiag = txt(cfg, 'hLatDiagTipo', def: 'En V (2 por lado)');
+      final hCabPost = intVal(cfg, 'hCabPostes', def: 2);
+      final hCabTrav = intVal(cfg, 'hCabTravesanos', def: 3);
+      final hCabDiag = txt(cfg, 'hCabDiagTipo', def: '1 Diagonal (/)');
+      final hTapaTab = intVal(cfg, 'hTapaTablas', def: 5);
+      final hTapaBar = intVal(cfg, 'hTapaBarrotes', def: 2);
+      final hConTap = cfg['hConTapa'] != false;
+
       final planoPrincipalBytes = await _renderizarWidgetPlano(
         Modelador3DTarima(
           largoIn: largo,
@@ -393,6 +409,19 @@ class _CotizadorPageState extends State<CotizadorPage> {
           aAmarreIn: numVal(cfg, 'aAmarreIn', def: 3.5),
           conSaques: tipo.toUpperCase().contains('SAQUE'),
           voladoAlaIn: numVal(cfg, 'voladoAlaIn', def: 0.0),
+          hMedidaInterior: hMedInt,
+          hBasePolines: hBasePol,
+          hBaseTablas: hBaseTab,
+          hBasePatinesInf: hBasePat,
+          hLatPostes: hLatPost,
+          hLatTravesanos: hLatTrav,
+          hLatDiagTipo: hLatDiag,
+          hCabPostes: hCabPost,
+          hCabTravesanos: hCabTrav,
+          hCabDiagTipo: hCabDiag,
+          hTapaTablas: hTapaTab,
+          hTapaBarrotes: hTapaBar,
+          hConTapa: hConTap,
           modoLaminaPdf: true,
           accPostesEsquina: tieneAccesorios,
           accAlturaPosteIn: accPosteH,
@@ -408,8 +437,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
       final tipoUp = tipo.toUpperCase();
       final List<String> subsACapturar = [];
       if (tipoUp == 'HUACAL' || tipoUp == 'CAJA' || tipoUp == 'ESPECIAL') {
-        subsACapturar
-            .addAll(['BASE_PALET', 'LATERALES', 'CABECERAS', 'TAPA']);
+        subsACapturar.addAll(['BASE_PALET', 'LATERALES', 'CABECERAS']);
+        if (hConTap) subsACapturar.add('TAPA');
       } else if (tieneAccesorios) {
         subsACapturar.addAll(['BASE_PALET', 'ACCESORIOS']);
       }
@@ -422,6 +451,19 @@ class _CotizadorPageState extends State<CotizadorPage> {
             altoIn: alto,
             tipoProducto: tipo,
             conSaques: tipoUp.contains('SAQUE'),
+            hMedidaInterior: hMedInt,
+            hBasePolines: hBasePol,
+            hBaseTablas: hBaseTab,
+            hBasePatinesInf: hBasePat,
+            hLatPostes: hLatPost,
+            hLatTravesanos: hLatTrav,
+            hLatDiagTipo: hLatDiag,
+            hCabPostes: hCabPost,
+            hCabTravesanos: hCabTrav,
+            hCabDiagTipo: hCabDiag,
+            hTapaTablas: hTapaTab,
+            hTapaBarrotes: hTapaBar,
+            hConTapa: hConTap,
             subensambleActivo: sub,
             accPostesEsquina: tieneAccesorios,
             accAlturaPosteIn: accPosteH,
@@ -457,6 +499,8 @@ class _CotizadorPageState extends State<CotizadorPage> {
       if (mounted) setState(() => _accionEnCurso = false);
     }
   }
+
+
   Future<void> _convertirAOrdenDeTrabajo(Map<String, dynamic> c) async {
     final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
     final cantDef = numVal(c, 'cantidad_lote', def: 50).toStringAsFixed(0);
@@ -584,7 +628,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
     }
     return intVal(lista.first, 'id');
   }
-
   Future<void> _abrirFormularioCotizacion({
     Map<String, dynamic>? cotizacionEditar,
   }) async {
@@ -637,7 +680,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
         ? txt(cotizacionEditar, 'tipo_producto', def: 'TARIMA')
         : 'TARIMA';
 
-    // Selectores de Materia Prima por Capa (para explosión directa sin duplicar captura)
     int? mpSupId = cfg['mpSupId'] != null
         ? intVal(cfg, 'mpSupId')
         : _buscarIdPorPrefijo(materiasPrimas, ['TA']);
@@ -654,7 +696,12 @@ class _CotizadorPageState extends State<CotizadorPage> {
         ? intVal(cfg, 'mpFijacionId')
         : _buscarIdPorPrefijo(materiasPrimas, ['CLA', 'GRA']);
 
-    // Cama Superior
+    final cantClavosCtrl = TextEditingController(
+      text: cfg['cantClavos'] != null
+          ? numVal(cfg, 'cantClavos').toStringAsFixed(0)
+          : '',
+    );
+
     int tablasSup = intVal(cfg, 'tablasSup', def: 7);
     bool supAlLargo = cfg['supAlLargo'] == true;
     final gSupCtrl = TextEditingController(
@@ -670,7 +717,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final aSupPuntaCtrl = TextEditingController(
         text: _formatearUnidad(numVal(cfg, 'aSupPuntaIn', def: 5.5), usarCm));
 
-    // Cama Inferior / Patines
     int tablasInf = intVal(cfg, 'tablasInf', def: 3);
     bool infAlLargo = cfg['infAlLargo'] == true;
     final gInfCtrl = TextEditingController(
@@ -683,7 +729,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
                 def: infAlLargo ? largoIniIn : anchoIniIn),
             usarCm));
 
-    // Tacones o Barrotes
     int taconesLargo = intVal(cfg, 'taconesLargo', def: 3);
     int taconesAncho = intVal(cfg, 'taconesAncho', def: 3);
     bool barroteAlLargo = cfg['barroteAlLargo'] != false;
@@ -707,7 +752,6 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final aTac2Ctrl = TextEditingController(
         text: _formatearUnidad(numVal(cfg, 'aTac2In', def: 5.5), usarCm));
 
-    // Amarres / Entrelazado
     int tablasEnlaceSup = intVal(cfg, 'tablasEnlaceSup', def: 3);
     int tablasEnlaceInf = intVal(cfg, 'tablasEnlaceInf', def: 0);
     bool enlaceAlLargo = cfg['enlaceAlLargo'] != false;
@@ -716,21 +760,55 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final aAmarreCtrl = TextEditingController(
         text: _formatearUnidad(numVal(cfg, 'aAmarreIn', def: 3.5), usarCm));
     final lCorteAmarreCtrl = TextEditingController(
-text: _formatearUnidad(
-numVal(cfg, 'lCorteAmarreIn',
-def: enlaceAlLargo ? largoIniIn : anchoIniIn),
-usarCm));
-double voladoAlaIn = numVal(cfg, 'voladoAlaIn', def: 0.0);
-bool conDiagonales = true;
-bool accPostesEsquina = cfg['accPostesEsquina'] == true;
-final accAlturaPosteCtrl = TextEditingController(
-text: _formatearUnidad(
-numVal(cfg, 'accAlturaPosteIn', def: 30.0), usarCm));
-bool accLarguerosSup = cfg['accLarguerosSup'] == true;
-bool accGrapas = cfg['accGrapas'] == true;
-String unidadTransSel =
-IngenieriaTarimas.unidadesTransporte.keys.first;
-        final fleteCtrl = TextEditingController(
+        text: _formatearUnidad(
+            numVal(cfg, 'lCorteAmarreIn',
+                def: enlaceAlLargo ? largoIniIn : anchoIniIn),
+            usarCm));
+
+    double voladoAlaIn = numVal(cfg, 'voladoAlaIn', def: 0.0);
+    bool conDiagonales = true;
+
+    bool accPostesEsquina = cfg['accPostesEsquina'] == true;
+    final accAlturaPosteCtrl = TextEditingController(
+        text: _formatearUnidad(
+            numVal(cfg, 'accAlturaPosteIn', def: 30.0), usarCm));
+    bool accLarguerosSup = cfg['accLarguerosSup'] == true;
+    bool accGrapas = cfg['accGrapas'] == true;
+
+    bool hMedidaInterior = cfg['hMedidaInterior'] == true;
+    int hBasePolines = intVal(cfg, 'hBasePolines', def: 3);
+    int hBaseTablas = intVal(cfg, 'hBaseTablas', def: 6);
+    bool hBasePatinesInf = cfg['hBasePatinesInf'] == true;
+    final gHPolinCtrl = TextEditingController(
+        text: _formatearUnidad(numVal(cfg, 'gHPolinIn', def: 3.5), usarCm));
+    final aHPolinCtrl = TextEditingController(
+        text: _formatearUnidad(numVal(cfg, 'aHPolinIn', def: 3.5), usarCm));
+
+    int hLatPostes = intVal(cfg, 'hLatPostes', def: 3);
+    int hLatTravesanos = intVal(cfg, 'hLatTravesanos', def: 3);
+    String hLatDiagTipo =
+        txt(cfg, 'hLatDiagTipo', def: 'En V (2 por lado)');
+    final gHLatCtrl = TextEditingController(
+        text: _formatearUnidad(numVal(cfg, 'gHLatIn', def: 0.75), usarCm));
+    final aHLatCtrl = TextEditingController(
+        text: _formatearUnidad(numVal(cfg, 'aHLatIn', def: 3.5), usarCm));
+
+    int hCabPostes = intVal(cfg, 'hCabPostes', def: 2);
+    int hCabTravesanos = intVal(cfg, 'hCabTravesanos', def: 3);
+    String hCabDiagTipo =
+        txt(cfg, 'hCabDiagTipo', def: '1 Diagonal (/)');
+
+    bool hConTapa = cfg['hConTapa'] != false;
+    int hTapaTablas = intVal(cfg, 'hTapaTablas', def: 5);
+    int hTapaBarrotes = intVal(cfg, 'hTapaBarrotes', def: 2);
+    int? mpHTapaId = cfg['mpHTapaId'] != null
+        ? intVal(cfg, 'mpHTapaId')
+        : _buscarIdPorPrefijo(materiasPrimas, ['TA']);
+
+    String unidadTransSel =
+        IngenieriaTarimas.unidadesTransporte.keys.first;
+
+    final fleteCtrl = TextEditingController(
       text: esEdicion
           ? numVal(cotizacionEditar, 'transporte').toStringAsFixed(2)
           : '0.00',
@@ -846,6 +924,10 @@ IngenieriaTarimas.unidadesTransporte.keys.first;
                 gAmarreCtrl,
                 aAmarreCtrl,
                 lCorteAmarreCtrl,
+                gHPolinCtrl,
+                aHPolinCtrl,
+                gHLatCtrl,
+                aHLatCtrl,
                 grosorMatCtrl,
                 anchoMatCtrl,
                 largoMatCtrl,
@@ -887,6 +969,11 @@ IngenieriaTarimas.unidadesTransporte.keys.first;
             final aAmarreIn = _leerEnPulgadas(aAmarreCtrl.text, usarCm);
             final lCorteAmarreIn =
                 _leerEnPulgadas(lCorteAmarreCtrl.text, usarCm);
+
+            final gHPolinIn = _leerEnPulgadas(gHPolinCtrl.text, usarCm);
+            final aHPolinIn = _leerEnPulgadas(aHPolinCtrl.text, usarCm);
+            final gHLatIn = _leerEnPulgadas(gHLatCtrl.text, usarCm);
+            final aHLatIn = _leerEnPulgadas(aHLatCtrl.text, usarCm);
 
             final cantLote = (double.tryParse(cantidadLoteCtrl.text) ?? 1.0)
                 .clamp(1.0, 999999.0);
@@ -977,135 +1064,254 @@ IngenieriaTarimas.unidadesTransporte.keys.first;
             final String tabActiva =
                 usaSubensambles ? subensambleSel : 'BASE_PALET';
 
-final tabsDisponibles = _subensamblesConfig.where((t) {
-final id = t['id'] as String;
-if (esHuacalOCaja) return true;
-if (accPostesEsquina) {
-return id == 'BASE_PALET' || id == 'ACCESORIOS' || id == 'TODOS';
+            final tabsDisponibles = _subensamblesConfig.where((t) {
+              final id = t['id'] as String;
+              if (esHuacalOCaja) {
+                return id != 'ACCESORIOS';
+              }
+              if (accPostesEsquina) {
+                return id == 'BASE_PALET' || id == 'ACCESORIOS' || id == 'TODOS';
+              }
+              return id == 'BASE_PALET';
+            }).toList();
+
+            final List<MapEntry<int, Map<String, dynamic>>> itemsFiltrados =
+                itemsMateriales.asMap().entries.where((entry) {
+              if (!usaSubensambles || tabActiva == 'TODOS') return true;
+              return txt(entry.value, 'subensamble') == tabActiva;
+            }).toList();
+
+            double ptSubensamble = 0.0;
+            double costoSubensamble = 0.0;
+            for (final entry in itemsFiltrados) {
+              ptSubensamble += numVal(entry.value, 'pie_tablar');
+              costoSubensamble += numVal(entry.value, 'subtotal');
+            }
+
+            void agregarMaterialALista() {
+              if (mpActual == null) return;
+              final cant = CalculosMadera.parsearFraccion(cantMatCtrl.text);
+              if (cant <= 0) return;
+
+              final pt = esMaderaPT ? ptTotalPreview : 0.0;
+              final merma = esMaderaPT ? ptMermaPreview : 0.0;
+              final subtotal = esMaderaPT
+                  ? (pt * costoBaseActual)
+                  : (cant * costoBaseActual);
+              final subParaGuardar = usaSubensambles
+                  ? (tabActiva == 'TODOS' ? 'BASE_PALET' : tabActiva)
+                  : 'BASE_PALET';
+              final prefijoSub = usaSubensambles ? '[$subParaGuardar] ' : '';
+              final rolTxt = rolPiezaCtrl.text.trim().isNotEmpty
+                  ? '${rolPiezaCtrl.text.trim()}: '
+                  : '';
+              final lMadreVal = lMadrePreview > 0 ? lMadrePreview : 96.0;
+              final detalle = esMaderaPT
+                  ? '$prefijoSub$rolTxt${gPreview.toStringAsFixed(2)}" x ${aPreview.toStringAsFixed(2)}" x ${lPreview.toStringAsFixed(1)}" ($cortesPorMadrePrev c/madre ${lMadreVal.toStringAsFixed(0)}")'
+                  : '$prefijoSub$rolTxt$unidadActual';
+
+              setStateSheet(() {
+                itemsMateriales.add({
+                  'mp_codigo': txt(mpActual, 'codigo'),
+                  'mp_nombre': txt(mpActual, 'nombre'),
+                  'unidad': unidadActual,
+                  'subensamble': subParaGuardar,
+                  'detalle_corte': detalle,
+                  'cantidad': cant,
+                  'pie_tablar': pt,
+                  'pt_merma': merma,
+                  'largo_madre_in': lMadreVal,
+                  'costo_unitario': costoBaseActual,
+                  'subtotal': subtotal,
+                });
+                rolPiezaCtrl.clear();
+              });
+            }
+
+            void explosionarDesdeCapas() {
+              if (materiasPrimas.isEmpty) return;
+              final L = largoIn > 0 ? largoIn : 48.0;
+              final A = anchoIn > 0 ? anchoIn : 40.0;
+              final H = altoIn > 0 ? altoIn : 36.0;
+
+              final mpSup = buscarMpPorId(mpSupId)!;
+              final mpTac = buscarMpPorId(mpTacId)!;
+              final mpAm = buscarMpPorId(mpAmarreId)!;
+              final mpInf = buscarMpPorId(mpInfId)!;
+              final mpTapa = buscarMpPorId(mpHTapaId)!;
+              final mpFij = buscarMpPorId(mpFijacionId)!;
+
+              void addAuto(
+                String sub,
+                Map<String, dynamic> mp,
+                String rol,
+                double g,
+                double a,
+                double lCorte,
+                double cant,
+              ) {
+                if (cant <= 0) return;
+                final esMad = _obtenerUnidad(mp) == 'PT';
+                final cUnit = _obtenerCostoBaseMaterial(mp, esMad);
+                if (!esMad) {
+                  itemsMateriales.add({
+                    'mp_codigo': txt(mp, 'codigo'),
+                    'mp_nombre': txt(mp, 'nombre'),
+                    'unidad': _obtenerUnidad(mp),
+                    'subensamble': sub,
+                    'detalle_corte': '[$sub] $rol',
+                    'cantidad': cant,
+                    'pie_tablar': 0.0,
+                    'pt_merma': 0.0,
+                    'largo_madre_in': 0.0,
+                    'costo_unitario': cUnit,
+                    'subtotal': cant * cUnit,
+                  });
+                  return;
+                }
+                final lMadreDb = numVal(mp, 'largo_in') > 0
+                    ? numVal(mp, 'largo_in')
+                    : 96.0;
+                final calc = IngenieriaTarimas.calcularCorteDesdeMadre(
+                  grosorIn: g,
+                  anchoIn: a,
+                  largoCorteIn: lCorte,
+                  cantidadPiezas: cant,
+                  largoMadreIn: lMadreDb,
+                );
+                final ptTot = calc['pt_total_con_merma'] as double;
+                final ptMer = calc['pt_merma'] as double;
+                final cPorMadre = calc['cortes_por_madre'] as int;
+
+                itemsMateriales.add({
+                  'mp_codigo': txt(mp, 'codigo'),
+                  'mp_nombre': txt(mp, 'nombre'),
+                  'unidad': 'PT',
+                  'subensamble': sub,
+                  'detalle_corte':
+                      '[$sub] $rol: ${g.toStringAsFixed(2)}" x ${a.toStringAsFixed(2)}" x ${lCorte.toStringAsFixed(1)}" ($cPorMadre c/madre ${lMadreDb.toStringAsFixed(0)}")',
+                  'cantidad': cant,
+                  'pie_tablar': ptTot,
+                  'pt_merma': ptMer,
+                  'largo_madre_in': lMadreDb,
+                  'costo_unitario': cUnit,
+                  'subtotal': ptTot * cUnit,
+                });
+              }
+
+              setStateSheet(() {
+                itemsMateriales.clear();
+
+                // RAMA A: EXPLOSIÓN INDEPENDIENTE HUACAL / CAJA DE MADERA
+                if (esHuacalOCaja) {
+                  final esCaja = tipoUp == 'CAJA';
+                  final lExt = hMedidaInterior ? (L + 3.5) : L;
+                  final aExt = hMedidaInterior ? (A + 3.5) : A;
+                  final hExt = hMedidaInterior ? (H + 5.0) : H;
+
+                  final gPol = gHPolinIn > 0 ? gHPolinIn : 3.5;
+                  final aPol = aHPolinIn > 0 ? aHPolinIn : 3.5;
+                  final gTab = gHLatIn > 0 ? gHLatIn : 0.75;
+                  final aTab = aHLatIn > 0 ? aHLatIn : 3.5;
+                  final hPosteLibre =
+                      (hExt - gPol - gTab - (hConTapa ? gTab : 0.0))
+                          .clamp(8.0, 140.0);
+
+                  // 1. Base / Piso de Carga
+                  addAuto('BASE_PALET', mpTac, 'Polín arrastre base', gPol,
+                      aPol, lExt, hBasePolines.toDouble());
+                  final cantPiso = esCaja
+                      ? (aExt / aTab).ceil().toDouble()
+                      : hBaseTablas.toDouble();
+                  addAuto('BASE_PALET', mpInf, 'Tabla piso base', gTab, aTab,
+                      aExt, cantPiso);
+                  if (hBasePatinesInf) {
+                    addAuto('BASE_PALET', mpInf, 'Patín arrastre inferior',
+                        gTab, aTab, aExt, 3);
+                  }
+
+                  // 2. Costados / Laterales (x2)
+                  addAuto('LATERALES', mpTac, 'Poste vertical costado (×2)',
+                      2.0, 2.0, hPosteLibre, (hLatPostes * 2).toDouble());
+                  final cantTravLat = esCaja
+                      ? (hPosteLibre / aTab).ceil() * 2
+                      : hLatTravesanos * 2;
+                  addAuto('LATERALES', mpSup, 'Larguero costado (×2 lados)',
+                      gTab, aTab, lExt, cantTravLat.toDouble());
+                  if (!hLatDiagTipo.contains('Sin')) {
+                    final numDiagLat = hLatDiagTipo.contains('V') ||
+                            hLatDiagTipo.contains('X')
+                        ? 4.0
+                        : 2.0;
+                    final largoDiagLat =
+                        ((lExt / (hLatDiagTipo.contains('V') ? 2.0 : 1.0)) *
+                                0.7 +
+                            hPosteLibre * 0.7);
+                    addAuto('LATERALES', mpSup, 'Diagonal refuerzo costado',
+                        gTab, aTab, largoDiagLat, numDiagLat);
+                  }
+
+                  // 3. Frentes / Cabeceras (x2)
+                  final postesInterCab =
+                      (hCabPostes - 2).clamp(0, 4) * 2;
+                  if (postesInterCab > 0) {
+                    addAuto('FRENTES', mpTac, 'Poste central cabecera (×2)',
+                        2.0, 2.0, hPosteLibre, postesInterCab.toDouble());
+                  }
+                  final cantTravCab = esCaja
+                      ? (hPosteLibre / aTab).ceil() * 2
+                      : hCabTravesanos * 2;
+                  addAuto('FRENTES', mpSup, 'Travesaño cabecera (×2 frentes)',
+                      gTab, aTab, aExt, cantTravCab.toDouble());
+                  if (!hCabDiagTipo.contains('Sin')) {
+                    final numDiagCab = hCabDiagTipo.contains('V') ||
+                            hCabDiagTipo.contains('X')
+                        ? 4.0
+                        : 2.0;
+                    final largoDiagCab =
+                        ((aExt / (hCabDiagTipo.contains('V') ? 2.0 : 1.0)) *
+                                0.7 +
+                            hPosteLibre * 0.7);
+                    addAuto('FRENTES', mpSup, 'Diagonal refuerzo cabecera',
+                        gTab, aTab, largoDiagCab, numDiagCab);
+                  }
+
+                  // 4. Tapa Superior (x1)
+                  if (hConTapa) {
+                    if (hTapaBarrotes > 0) {
+                      addAuto('TAPA', mpTapa, 'Barrote amarre tapa', gTab,
+                          aTab, aExt, hTapaBarrotes.toDouble());
+                    }
+                    final cantTabTapa = esCaja
+                        ? (aExt / aTab).ceil().toDouble()
+                        : hTapaTablas.toDouble();
+                    addAuto('TAPA', mpTapa, 'Tabla cubierta tapa', gTab, aTab,
+                        lExt, cantTabTapa);
+                  }
+
+                  // 5. Fijación Huacal / Caja
+                  if (_obtenerUnidad(mpFij) != 'PT') {
+                    final manualClavos =
+                        double.tryParse(cantClavosCtrl.text.trim()) ?? -1;
+                    final sugerido =
+                        ((cantPiso + cantTravLat + cantTravCab + 12) * 3)
+                            .toDouble();
+                    final cantClavos =
+                        manualClavos >= 0 ? manualClavos : sugerido;
+                    if (manualClavos < 0) {
+                      cantClavosCtrl.text = sugerido.toStringAsFixed(0);
+                    }
+                    if (cantClavos > 0) {
+                      addAuto('BASE_PALET', mpFij, 'Clavo / Fijación armado',
+                          0, 0, 0, cantClavos);
 }
-return id == 'BASE_PALET';
-}).toList();
-final List<MapEntry<int, Map<String, dynamic>>> itemsFiltrados =
-itemsMateriales.asMap().entries.where((entry) {
-if (!usaSubensambles || tabActiva == 'TODOS') return true;
-return txt(entry.value, 'subensamble') == tabActiva;
-}).toList();
-double ptSubensamble = 0.0;
-double costoSubensamble = 0.0;
-for (final entry in itemsFiltrados) {
-ptSubensamble += numVal(entry.value, 'pie_tablar');
-costoSubensamble += numVal(entry.value, 'subtotal');
 }
-void agregarMaterialALista() {
-if (mpActual == null) return;
-final cant = CalculosMadera.parsearFraccion(cantMatCtrl.text);
-if (cant <= 0) return;
-final pt = esMaderaPT ? ptTotalPreview : 0.0;
-final merma = esMaderaPT ? ptMermaPreview : 0.0;
-final subtotal = esMaderaPT
-? (pt * costoBaseActual)
-: (cant * costoBaseActual);
-final subParaGuardar = usaSubensambles
-? (tabActiva == 'TODOS' ? 'BASE_PALET' : tabActiva)
-: 'BASE_PALET';
-final prefijoSub = usaSubensambles ? '[$subParaGuardar] ' : '';
-final rolTxt = rolPiezaCtrl.text.trim().isNotEmpty
-? '${rolPiezaCtrl.text.trim()}: '
-: '';
-final lMadreVal = lMadrePreview > 0 ? lMadrePreview : 96.0;
-final detalle = esMaderaPT
-? '$prefijoSub$rolTxt${gPreview.toStringAsFixed(2)}" x ${aPreview.toStringAsFixed(2)}" x ${lPreview.toStringAsFixed(1)}" ($cortesPorMadrePrev c/madre ${lMadreVal.toStringAsFixed(0)}")'
-: '$prefijoSub$rolTxt$unidadActual';
-setStateSheet(() {
-itemsMateriales.add({
-'mp_codigo': txt(mpActual, 'codigo'),
-'mp_nombre': txt(mpActual, 'nombre'),
-'unidad': unidadActual,
-'subensamble': subParaGuardar,
-'detalle_corte': detalle,
-'cantidad': cant,
-'pie_tablar': pt,
-'pt_merma': merma,
-'largo_madre_in': lMadreVal,
-'costo_unitario': costoBaseActual,
-'subtotal': subtotal,
-});
-rolPiezaCtrl.clear();
-});
-}
-void explosionarDesdeCapas() {
-if (materiasPrimas.isEmpty) return;
-final L = largoIn > 0 ? largoIn : 48.0;
-final A = anchoIn > 0 ? anchoIn : 40.0;
-final H = altoIn > 0 ? altoIn : 36.0;
-final mpSup = buscarMpPorId(mpSupId)!;
-final mpTac = buscarMpPorId(mpTacId)!;
-final mpAm = buscarMpPorId(mpAmarreId)!;
-final mpInf = buscarMpPorId(mpInfId)!;
-final mpFij = buscarMpPorId(mpFijacionId)!;
-void addAuto(
-String sub,
-Map<String, dynamic> mp,
-String rol,
-double g,
-double a,
-double lCorte,
-double cant,
-) {
-if (cant <= 0) return;
-final esMad = _obtenerUnidad(mp) == 'PT';
-final cUnit = _obtenerCostoBaseMaterial(mp, esMad);
-if (!esMad) {
-itemsMateriales.add({
-'mp_codigo': txt(mp, 'codigo'),
-'mp_nombre': txt(mp, 'nombre'),
-'unidad': _obtenerUnidad(mp),
-'subensamble': sub,
-'detalle_corte': '[$sub] $rol',
-'cantidad': cant,
-'pie_tablar': 0.0,
-'pt_merma': 0.0,
-'largo_madre_in': 0.0,
-'costo_unitario': cUnit,
-'subtotal': cant * cUnit,
-});
 return;
 }
-final lMadreDb = numVal(mp, 'largo_in') > 0
-? numVal(mp, 'largo_in')
-: 96.0;
-final calc = IngenieriaTarimas.calcularCorteDesdeMadre(
-grosorIn: g,
-anchoIn: a,
-largoCorteIn: lCorte,
-cantidadPiezas: cant,
-largoMadreIn: lMadreDb,
-);
-final ptTot = calc['pt_total_con_merma'] as double;
-final ptMer = calc['pt_merma'] as double;
-final cPorMadre = calc['cortes_por_madre'] as int;
-itemsMateriales.add({
-'mp_codigo': txt(mp, 'codigo'),
-'mp_nombre': txt(mp, 'nombre'),
-'unidad': 'PT',
-'subensamble': sub,
-'detalle_corte':
-'[$sub] $rol: ${g.toStringAsFixed(2)}" x ${a.toStringAsFixed(2)}" x ${lCorte.toStringAsFixed(1)}" ($cPorMadre c/madre ${lMadreDb.toStringAsFixed(0)}")',
-'cantidad': cant,
-'pie_tablar': ptTot,
-'pt_merma': ptMer,
-'largo_madre_in': lMadreDb,
-'costo_unitario': cUnit,
-'subtotal': ptTot * cUnit,
-});
-}
+// RAMA B: EXPLOSIÓN TARIMA DE BARROTE O TACÓN (Intacta + 4 niveles cruces)
 final esTarimaTacon = tipoUp.contains('TACON');
-setStateSheet(() {
-itemsMateriales.clear();
-// A. CAMA SUPERIOR
-final lSup = lCorteSupIn > 0
-? lCorteSupIn
-: (supAlLargo ? L : A);
+final lSup =
+lCorteSupIn > 0 ? lCorteSupIn : (supAlLargo ? L : A);
 final gS = gSupIn > 0 ? gSupIn : 0.75;
 final aS = aSupIn > 0 ? aSupIn : 3.5;
 if (conTablasPunta && tablasSup >= 2) {
@@ -1118,7 +1324,6 @@ lSup, (tablasSup - 2).toDouble());
 addAuto('BASE_PALET', mpSup, 'Tabla cama superior', gS, aS,
 lSup, tablasSup.toDouble());
 }
-// B. TACONES O BARROTES
 final gT1 = gTacIn > 0 ? gTacIn : (esTarimaTacon ? 3.5 : 1.75);
 final aT1 = aTacIn > 0 ? aTacIn : 3.5;
 final hT1 = hTacIn > 0
@@ -1137,7 +1342,6 @@ hT1, (totalTac - 4).toDouble());
 addAuto('BASE_PALET', mpTac, 'Tacón bloque', gT1, aT1,
 hT1, totalTac.toDouble());
 }
-// C. ENTRELAZADO / AMARRES
 final lAm = lCorteAmarreIn > 0
 ? lCorteAmarreIn
 : (enlaceAlLargo ? L : A);
@@ -1166,26 +1370,50 @@ aT1,
 hT1,
 cantBar);
 }
-// D. CAMA INFERIOR / PATINES
 if (tablasInf > 0) {
-final lInf = lCorteInfIn > 0
-? lCorteInfIn
-: (infAlLargo ? L : A);
+final lInf =
+lCorteInfIn > 0 ? lCorteInfIn : (infAlLargo ? L : A);
 final gI = gInfIn > 0 ? gInfIn : 0.75;
 final aI = aInfIn > 0 ? aInfIn : 3.5;
 addAuto('BASE_PALET', mpInf, 'Tabla patín inferior', gI, aI,
 lInf, tablasInf.toDouble());
 }
-              // FIJACIÓN BASE
-                if (_obtenerUnidad(mpFij) != 'PT') {
-                  final cantClavos =
-                      ((tablasSup + tablasInf) * taconesAncho * 2).toDouble();
-                  addAuto('BASE_PALET', mpFij, 'Fijación armado base', 0, 0,
-                      0, cantClavos);
-                }
-
-// E. ACCESORIOS CAJA DE CARTÓN
-if (!esHuacalOCaja && accPostesEsquina) {
+if (_obtenerUnidad(mpFij) != 'PT') {
+final crucesAmSup = esTarimaTacon
+? tablasEnlaceSup *
+(enlaceAlLargo ? taconesLargo : taconesAncho)
+: 0;
+final crucesAmInf = (esTarimaTacon && tablasInf > 0)
+? tablasEnlaceInf *
+(enlaceAlLargo ? taconesLargo : taconesAncho)
+: 0;
+final apoyosSup = (esTarimaTacon && tablasEnlaceSup > 0)
+? tablasEnlaceSup
+: (supAlLargo ? taconesAncho : taconesLargo);
+final apoyosInf = (esTarimaTacon && tablasEnlaceInf > 0)
+? tablasEnlaceInf
+: (infAlLargo ? taconesAncho : taconesLargo);
+final crucesTabSup = tablasSup * apoyosSup;
+final crucesTabInf = tablasInf * apoyosInf;
+final sugeridoClavos = ((crucesAmSup +
+crucesAmInf +
+crucesTabSup +
+crucesTabInf) *
+2)
+.toDouble();
+final manualClavos =
+double.tryParse(cantClavosCtrl.text.trim()) ?? -1;
+final cantClavos =
+manualClavos >= 0 ? manualClavos : sugeridoClavos;
+if (manualClavos < 0) {
+cantClavosCtrl.text = sugeridoClavos.toStringAsFixed(0);
+}
+if (cantClavos > 0) {
+addAuto('BASE_PALET', mpFij, 'Fijación armado base', 0, 0,
+0, cantClavos);
+}
+}
+if (accPostesEsquina) {
 final hPoste = accAlturaPosteIn > 0 ? accAlturaPosteIn : 30.0;
 addAuto('ACCESORIOS', mpTac, 'Poste esquinero interior caja',
 3.5, 3.5, hPoste, 4);
@@ -1195,18 +1423,6 @@ addAuto('ACCESORIOS', mpSup, 'Larguero techo/lateral caja',
 addAuto('ACCESORIOS', mpSup, 'Travesaño techo/frente caja',
 0.75, 3.5, A, 2);
 }
-}
-if (esHuacalOCaja) {
-addAuto('LATERALES', mpSup, 'Larguero horiz. (2 lados)',
-0.75, 3.5, L, 6);
-addAuto('LATERALES', mpSup, 'Poste vertical (2 lados)',
-0.75, 3.5, H, 8);
-addAuto('FRENTES', mpSup, 'Travesaño horiz. (2 frentes)',
-0.75, 3.5, A, 6);
-addAuto('FRENTES', mpSup, 'Poste vertical (2 frentes)',
-0.75, 3.5, H, 6);
-addAuto('TAPA', mpSup, 'Larguero tapa', 0.75, 3.5, L, 4);
-addAuto('TAPA', mpSup, 'Travesaño tapa', 0.75, 3.5, A, 4);
 }
 });
 }
@@ -1421,7 +1637,7 @@ controller: proyectoCtrl,
 decoration: const InputDecoration(
 labelText:
 'Nombre del Modelo / Proyecto *',
-hintText: 'Ej. Tarima 72x48 Tacón Doble',
+hintText: 'Ej. Huacal 72x48x40 Reja',
 isDense: true,
 ),
 ),
@@ -1430,8 +1646,9 @@ isDense: true,
 ),
 const SizedBox(height: 14),
 _seccionCard(
-titulo:
-'2. Diseño por Capas y Explosión Directa',
+titulo: esHuacalOCaja
+? '2. Ingeniería de Huacal / Caja por Subensamble'
+: '2. Diseño de Tarima por Capas y Explosión',
 icono: Icons.view_in_ar,
 child: Column(
 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1461,6 +1678,35 @@ cambiarUnidadMedida(s.first),
 ),
 ],
 ),
+if (esHuacalOCaja) ...[
+const SizedBox(height: 8),
+Row(
+mainAxisAlignment:
+MainAxisAlignment.spaceBetween,
+children: [
+const Text(
+'Referencia de cotas:',
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 12),
+),
+SegmentedButton(
+segments: const [
+ButtonSegment(
+value: false,
+label: Text('Medidas Exteriores')),
+ButtonSegment(
+value: true,
+label: Text('Libres Interiores')),
+],
+selected: {hMedidaInterior},
+onSelectionChanged: (s) =>
+setStateSheet(() =>
+hMedidaInterior = s.first),
+),
+],
+),
+],
 const SizedBox(height: 8),
 Row(
 children: [
@@ -1473,7 +1719,7 @@ isDense: true,
 ),
 onChanged: (v) {
 final lN = _leerEnPulgadas(v, usarCm);
-if (lN > 0) {
+if (lN > 0 && !esHuacalOCaja) {
 if (supAlLargo) {
 lCorteSupCtrl.text =
 _formatearUnidad(lN, usarCm);
@@ -1506,7 +1752,7 @@ isDense: true,
 ),
 onChanged: (v) {
 final aN = _leerEnPulgadas(v, usarCm);
-if (aN > 0) {
+if (aN > 0 && !esHuacalOCaja) {
 if (!supAlLargo) {
 lCorteSupCtrl.text =
 _formatearUnidad(aN, usarCm);
@@ -1543,13 +1789,110 @@ onChanged: (v) => setStateSheet(() {}),
 ],
 ),
 const SizedBox(height: 10),
-// CAPA A: CAMA SUPERIOR
+// ===============================================
+// INTERFAZ EXCLUSIVA 1: HUACAL / CAJA DE MADERA
+// ===============================================
+if (esHuacalOCaja) ...[
 _capaBox(
-titulo: 'A. Cama Superior',
+titulo: 'A. Piso / Base de Carga (Skid)',
 child: Column(
 children: [
 dropdownMpCapa(
-label: 'Código Madera Cama Superior',
+label: 'Código Polín / Arrastre Base',
+value: mpTacId,
+onChanged: (id) =>
+setStateSheet(() => mpTacId = id),
+),
+const SizedBox(height: 6),
+Row(
+children: [
+_contadorMini(
+'Polines', hBasePolines, (n) {
+setStateSheet(() => hBasePolines =
+n.clamp(2, 6));
+}),
+const SizedBox(width: 6),
+Expanded(
+child: TextField(
+controller: gHPolinCtrl,
+decoration: InputDecoration(
+labelText:
+'Grosor Polín ($sufijoU)',
+isDense: true,
+),
+onChanged: (v) =>
+setStateSheet(() {}),
+),
+),
+const SizedBox(width: 6),
+Expanded(
+child: TextField(
+controller: aHPolinCtrl,
+decoration: InputDecoration(
+labelText:
+'Ancho Polín ($sufijoU)',
+isDense: true,
+),
+onChanged: (v) =>
+setStateSheet(() {}),
+),
+),
+],
+),
+const SizedBox(height: 6),
+dropdownMpCapa(
+label: 'Código Tabla Piso Base',
+value: mpInfId,
+onChanged: (id) =>
+setStateSheet(() => mpInfId = id),
+),
+const SizedBox(height: 6),
+Row(
+children: [
+if (tipoUp != 'CAJA')
+_contadorMini(
+'Tablas Piso', hBaseTablas,
+(n) {
+setStateSheet(() =>
+hBaseTablas =
+n.clamp(2, 20));
+})
+else
+const Chip(
+label: Text(
+'Piso Cerrado Automático',
+style: TextStyle(
+fontSize: 11)),
+),
+const SizedBox(width: 8),
+Expanded(
+child: CheckboxListTile(
+dense: true,
+contentPadding: EdgeInsets.zero,
+title: const Text(
+'3 Patines Arrastre Inf.',
+style:
+TextStyle(fontSize: 11.5),
+),
+value: hBasePatinesInf,
+onChanged: (v) => setStateSheet(
+() => hBasePatinesInf =
+v ?? false),
+),
+),
+],
+),
+],
+),
+),
+const SizedBox(height: 8),
+_capaBox(
+titulo:
+'B. Costados / Laterales (×2 Piezas)',
+child: Column(
+children: [
+dropdownMpCapa(
+label: 'Código Madera / Tablero Paredes',
 value: mpSupId,
 onChanged: (id) =>
 setStateSheet(() => mpSupId = id),
@@ -1557,23 +1900,24 @@ setStateSheet(() => mpSupId = id),
 const SizedBox(height: 6),
 Row(
 children: [
-_contadorMini('Tablas', tablasSup,
-(n) {
+_contadorMini(
+'Postes/lado', hLatPostes, (n) {
+setStateSheet(() => hLatPostes =
+n.clamp(2, 6));
+}),
+const SizedBox(width: 6),
+if (tipoUp != 'CAJA')
+_contadorMini('Largueros/lado',
+hLatTravesanos, (n) {
 setStateSheet(() =>
-tablasSup = n.clamp(2, 20));
-}),
-const SizedBox(width: 8),
-Expanded(
-child: _selectorSentido(
-alLargo: supAlLargo,
-onChanged: (v) => setStateSheet(() {
-supAlLargo = v;
-lCorteSupCtrl.text =
-_formatearUnidad(
-v ? largoIn : anchoIn,
-usarCm);
-}),
-),
+hLatTravesanos =
+n.clamp(2, 12));
+})
+else
+const Chip(
+label: Text('Pared Cerrada',
+style: TextStyle(
+fontSize: 11)),
 ),
 ],
 ),
@@ -1582,9 +1926,10 @@ Row(
 children: [
 Expanded(
 child: TextField(
-controller: gSupCtrl,
+controller: gHLatCtrl,
 decoration: InputDecoration(
-labelText: 'Grosor ($sufijoU)',
+labelText:
+'Grosor Tabla ($sufijoU)',
 isDense: true,
 ),
 onChanged: (v) =>
@@ -1594,22 +1939,10 @@ setStateSheet(() {}),
 const SizedBox(width: 6),
 Expanded(
 child: TextField(
-controller: aSupCtrl,
-decoration: InputDecoration(
-labelText: 'Ancho ($sufijoU)',
-isDense: true,
-),
-onChanged: (v) =>
-setStateSheet(() {}),
-),
-),
-const SizedBox(width: 6),
-Expanded(
-child: TextField(
-controller: lCorteSupCtrl,
+controller: aHLatCtrl,
 decoration: InputDecoration(
 labelText:
-'Largo Corte ($sufijoU)',
+'Ancho Tabla ($sufijoU)',
 isDense: true,
 ),
 onChanged: (v) =>
@@ -1619,81 +1952,336 @@ setStateSheet(() {}),
 ],
 ),
 const SizedBox(height: 6),
-Row(
-children: [
-FilterChip(
-selected: conTablasPunta,
-label: const Text('2 Punta Anchas',
-style: TextStyle(fontSize: 11)),
-onSelected: (v) => setStateSheet(
-() => conTablasPunta = v),
-),
-if (conTablasPunta) ...[
-const SizedBox(width: 8),
-Expanded(
-child: TextField(
-controller: aSupPuntaCtrl,
-decoration: InputDecoration(
+DropdownButtonFormField(
+value: hLatDiagTipo,
+decoration: const InputDecoration(
 labelText:
-'Ancho 2 Punta ($sufijoU)',
+'Refuerzo Diagonal en Costados',
 isDense: true,
 ),
-onChanged: (v) =>
-setStateSheet(() {}),
-),
-),
+items: const [
+DropdownMenuItem(
+value: 'Sin diagonal',
+child: Text('Sin diagonal')),
+DropdownMenuItem(
+value: '1 Diagonal (/)',
+child: Text('1 Diagonal (/)')),
+DropdownMenuItem(
+value: 'En V (2 por lado)',
+child:
+Text('En V (2 por lado)')),
+DropdownMenuItem(
+value: 'En X (2 cruzadas)',
+child:
+Text('En X (2 cruzadas)')),
 ],
-],
+onChanged: (v) {
+if (v != null) {
+setStateSheet(
+() => hLatDiagTipo = v);
+}
+},
 ),
 ],
 ),
 ),
 const SizedBox(height: 8),
-// CAPA B: TACONES O BARROTES
 _capaBox(
-titulo: tipoUp.contains('TACON')
-? 'B. Tacones / Bloques (Soporte)'
-: 'B. Barrotes / Largueros',
+titulo:
+'C. Frentes / Cabeceras (×2 Piezas)',
 child: Column(
 children: [
-dropdownMpCapa(
-label: tipoUp.contains('TACON')
-? 'Código Polín / Tacón'
-: 'Código Barrote / Larguero',
-value: mpTacId,
-onChanged: (id) =>
-setStateSheet(() => mpTacId = id),
-),
-const SizedBox(height: 6),
-if (tipoUp.contains('TACON')) ...[
 Row(
 children: [
-_contadorMini(
-'Al Largo', taconesLargo, (n) {
-setStateSheet(() => taconesLargo =
-n.clamp(2, 6));
-}),
-const SizedBox(width: 8),
-_contadorMini(
-'Al Ancho', taconesAncho, (n) {
-setStateSheet(() => taconesAncho =
+_contadorMini('Postes/frente',
+hCabPostes, (n) {
+setStateSheet(() => hCabPostes =
 n.clamp(2, 5));
+}),
+const SizedBox(width: 6),
+if (tipoUp != 'CAJA')
+_contadorMini('Travesaños',
+hCabTravesanos, (n) {
+setStateSheet(() =>
+hCabTravesanos =
+n.clamp(2, 12));
 }),
 ],
 ),
 const SizedBox(height: 6),
+DropdownButtonFormField(
+value: hCabDiagTipo,
+decoration: const InputDecoration(
+labelText:
+'Refuerzo Diagonal en Cabeceras',
+isDense: true,
+),
+items: const [
+DropdownMenuItem(
+value: 'Sin diagonal',
+child: Text('Sin diagonal')),
+DropdownMenuItem(
+value: '1 Diagonal (/)',
+child: Text('1 Diagonal (/)')),
+DropdownMenuItem(
+value: 'En V (2 por lado)',
+child:
+Text('En V (2 por lado)')),
+DropdownMenuItem(
+value: 'En X (2 cruzadas)',
+child:
+Text('En X (2 cruzadas)')),
+],
+onChanged: (v) {
+if (v != null) {
+setStateSheet(
+() => hCabDiagTipo = v);
+}
+},
+),
+],
+),
+),
+const SizedBox(height: 8),
+_capaBox(
+titulo: 'D. Tapa Superior (×1 Pieza)',
+child: Column(
+children: [
+SwitchListTile(
+dense: true,
+contentPadding: EdgeInsets.zero,
+title: const Text(
+'Incluir Tapa Superior',
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 12),
+),
+value: hConTapa,
+onChanged: (v) => setStateSheet(
+() => hConTapa = v),
+),
+if (hConTapa) ...[
+dropdownMpCapa(
+label: 'Código Madera / Tablero Tapa',
+value: mpHTapaId,
+onChanged: (id) => setStateSheet(
+() => mpHTapaId = id),
+),
+const SizedBox(height: 6),
 Row(
 children: [
+if (tipoUp != 'CAJA')
+_contadorMini(
+'Tablas Tapa', hTapaTablas,
+(n) {
+setStateSheet(() =>
+hTapaTablas =
+n.clamp(2, 16));
+}),
+const SizedBox(width: 6),
+_contadorMini('Barrotes Tapa',
+hTapaBarrotes, (n) {
+setStateSheet(() =>
+hTapaBarrotes =
+n.clamp(0, 5));
+}),
+],
+),
+],
+],
+),
+),
+const SizedBox(height: 8),
+_capaBox(
+titulo: 'E. Fijación (Clavo / Grapa)',
+child: Row(
+children: [
 Expanded(
+flex: 3,
+child: dropdownMpCapa(
+label: 'Código Clavo / Fijación',
+value: mpFijacionId,
+onChanged: (id) => setStateSheet(
+() => mpFijacionId = id),
+),
+),
+const SizedBox(width: 8),
+Expanded(
+flex: 2,
 child: TextField(
-controller: gTacCtrl,
-decoration: InputDecoration(
-labelText:
-'Largo Tac. ($sufijoU)',
+controller: cantClavosCtrl,
+keyboardType: TextInputType.number,
+decoration: const InputDecoration(
+labelText: 'Cant. Clavos',
+hintText: 'Auto',
 isDense: true,
 ),
 onChanged: (v) =>
 setStateSheet(() {}),
+),
+),
+],
+),
+),
+] else ...[
+                                    // ===============================================
+                                  // INTERFAZ EXCLUSIVA 2: TARIMA BARROTE / TACÓN
+                                  // ===============================================
+                                  _capaBox(
+                                    titulo: 'A. Cama Superior',
+                                    child: Column(
+                                      children: [
+                                        dropdownMpCapa(
+                                          label: 'Código Madera Cama Superior',
+                                          value: mpSupId,
+                                          onChanged: (id) =>
+                                              setStateSheet(() => mpSupId = id),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            _contadorMini('Tablas', tablasSup,
+                                                (n) {
+                                              setStateSheet(() =>
+                                                  tablasSup = n.clamp(2, 20));
+                                            }),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: _selectorSentido(
+                                                alLargo: supAlLargo,
+                                                onChanged: (v) =>
+                                                    setStateSheet(() {
+                                                  supAlLargo = v;
+                                                  lCorteSupCtrl.text =
+                                                      _formatearUnidad(
+                                                          v ? largoIn : anchoIn,
+                                                          usarCm);
+                                                }),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextField(
+                                                controller: gSupCtrl,
+                                                decoration: InputDecoration(
+                                                  labelText: 'Grosor ($sufijoU)',
+                                                  isDense: true,
+                                                ),
+                                                onChanged: (v) =>
+                                                    setStateSheet(() {}),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: TextField(
+                                                controller: aSupCtrl,
+                                                decoration: InputDecoration(
+                                                  labelText: 'Ancho ($sufijoU)',
+                                                  isDense: true,
+                                                ),
+                                                onChanged: (v) =>
+                                                    setStateSheet(() {}),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: TextField(
+                                                controller: lCorteSupCtrl,
+                                                decoration: InputDecoration(
+                                                  labelText:
+                                                      'Largo Corte ($sufijoU)',
+                                                  isDense: true,
+                                                ),
+                                                onChanged: (v) =>
+                                                    setStateSheet(() {}),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            FilterChip(
+                                              selected: conTablasPunta,
+                                              label: const Text('2 Punta Anchas',
+                                                  style:
+                                                      TextStyle(fontSize: 11)),
+                                              onSelected: (v) => setStateSheet(
+                                                  () => conTablasPunta = v),
+                                            ),
+                                            if (conTablasPunta) ...[
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: TextField(
+                                                  controller: aSupPuntaCtrl,
+                                                  decoration: InputDecoration(
+                                                    labelText:
+                                                        'Ancho 2 Punta ($sufijoU)',
+                                                    isDense: true,
+                                                  ),
+                                                  onChanged: (v) =>
+                                                      setStateSheet(() {}),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _capaBox(
+                                    titulo: tipoUp.contains('TACON')
+                                        ? 'B. Tacones / Bloques (Soporte)'
+                                        : 'B. Barrotes / Largueros',
+                                    child: Column(
+                                      children: [
+                                        dropdownMpCapa(
+                                          label: tipoUp.contains('TACON')
+                                              ? 'Código Polín / Tacón'
+                                              : 'Código Barrote / Larguero',
+                                          value: mpTacId,
+                                          onChanged: (id) =>
+                                              setStateSheet(() => mpTacId = id),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        if (tipoUp.contains('TACON')) ...[
+                                          Row(
+                                            children: [
+                                              _contadorMini(
+                                                  'Al Largo', taconesLargo,
+                                                  (n) {
+                                                setStateSheet(() =>
+                                                    taconesLargo =
+                                                        n.clamp(2, 6));
+                                              }),
+                                              const SizedBox(width: 8),
+                                              _contadorMini(
+                                                  'Al Ancho', taconesAncho,
+                                                  (n) {
+                                                setStateSheet(() =>
+                                                    taconesAncho =
+                                                        n.clamp(2, 5));
+                                              }),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: TextField(
+                                                  controller: gTacCtrl,
+                                                  decoration: InputDecoration(
+                                                    labelText:
+                                                        'Largo Tac. ($sufijoU)',
+                                                    isDense: true,
+                                                  ),
+                                                  onChanged: (v) =>
+                                                      setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 6),
@@ -1733,7 +2321,8 @@ style: TextStyle(fontSize: 11.5),
 ),
 value: dosTiposTacon,
 onChanged: (v) => setStateSheet(
-() => dosTiposTacon = v ?? false),
+() =>
+dosTiposTacon = v ?? false),
 ),
 if (dosTiposTacon)
 Row(
@@ -1791,7 +2380,9 @@ setStateSheet(() {
 barroteAlLargo = v;
 hTacCtrl.text =
 _formatearUnidad(
-v ? largoIn : anchoIn,
+v
+? largoIn
+: anchoIn,
 usarCm);
 }),
 ),
@@ -1846,10 +2437,10 @@ setStateSheet(() {}),
 ),
 ),
 const SizedBox(height: 8),
-// CAPA C: AMARRES DE TACONES
 if (tipoUp.contains('TACON')) ...[
 _capaBox(
-titulo: 'C. Entrelazado / Amarres de Tacón',
+titulo:
+'C. Entrelazado / Amarres de Tacón',
 child: Column(
 children: [
 dropdownMpCapa(
@@ -1883,7 +2474,9 @@ setStateSheet(() {
 enlaceAlLargo = v;
 lCorteAmarreCtrl.text =
 _formatearUnidad(
-v ? largoIn : anchoIn,
+v
+? largoIn
+: anchoIn,
 usarCm);
 }),
 ),
@@ -1938,7 +2531,6 @@ setStateSheet(() {}),
 ),
 const SizedBox(height: 8),
 ],
-// CAPA D: CAMA INFERIOR / PATINES
 _capaBox(
 titulo: 'D. Cama Inferior / Patines',
 child: Column(
@@ -2022,18 +2614,42 @@ setStateSheet(() {}),
 ),
 ),
 const SizedBox(height: 8),
-// FIJACIÓN Y EXTRAS
 _capaBox(
 titulo: 'E. Fijación, Ala y Refuerzos',
 child: Column(
 children: [
-dropdownMpCapa(
-label: 'Código Clavo / Fijación',
+Row(
+children: [
+Expanded(
+flex: 3,
+child: dropdownMpCapa(
+label:
+'Código Clavo / Fijación',
 value: mpFijacionId,
-onChanged: (id) => setStateSheet(
-() => mpFijacionId = id),
+onChanged: (id) =>
+setStateSheet(() =>
+mpFijacionId = id),
 ),
-if (!esHuacalOCaja) ...[
+),
+const SizedBox(width: 8),
+Expanded(
+flex: 2,
+child: TextField(
+controller: cantClavosCtrl,
+keyboardType:
+TextInputType.number,
+decoration:
+const InputDecoration(
+labelText: 'Cant. Clavos',
+hintText: 'Auto',
+isDense: true,
+),
+onChanged: (v) =>
+setStateSheet(() {}),
+),
+),
+],
+),
 const SizedBox(height: 6),
 Row(
 children: [
@@ -2102,11 +2718,10 @@ v ?? false),
 ],
 ),
 ],
+),
+),
 ],
-),
-),
 const SizedBox(height: 10),
-// BOTÓN PRINCIPAL DE EXPLOSIÓN DIRECTA DESDE CAPAS
 SizedBox(
 width: double.infinity,
 height: 42,
@@ -2155,7 +2770,9 @@ borderRadius: BorderRadius.circular(12),
 child: Modelador3DTarima(
 largoIn: largoIn > 0 ? largoIn : 48,
 anchoIn: anchoIn > 0 ? anchoIn : 40,
-altoIn: altoIn > 0 ? altoIn : 5.5,
+altoIn: altoIn > 0
+? altoIn
+: (esHuacalOCaja ? 36 : 5.5),
 tipoProducto: tipoProducto,
 tablasSup: tablasSup,
 supAlLargo: supAlLargo,
@@ -2186,6 +2803,19 @@ aAmarreIn:
 aAmarreIn > 0 ? aAmarreIn : 3.5,
 conSaques: tipoUp.contains('SAQUE'),
 voladoAlaIn: voladoAlaIn,
+hMedidaInterior: hMedidaInterior,
+hBasePolines: hBasePolines,
+hBaseTablas: hBaseTablas,
+hBasePatinesInf: hBasePatinesInf,
+hLatPostes: hLatPostes,
+hLatTravesanos: hLatTravesanos,
+hLatDiagTipo: hLatDiagTipo,
+hCabPostes: hCabPostes,
+hCabTravesanos: hCabTravesanos,
+hCabDiagTipo: hCabDiagTipo,
+hTapaTablas: hTapaTablas,
+hTapaBarrotes: hTapaBarrotes,
+hConTapa: hConTapa,
 accPostesEsquina: accPostesEsquina,
 accAlturaPosteIn: accAlturaPosteIn > 0
 ? accAlturaPosteIn
@@ -2200,7 +2830,7 @@ itemsDespiece: itemsMateriales,
 ),
 ),
 const SizedBox(height: 14),
-                                                    _seccionCard(
+                              _seccionCard(
                             titulo: '3. Explosión de Materiales y Costos',
                             icono: Icons.receipt_long,
                             child: Column(
@@ -2363,7 +2993,7 @@ const SizedBox(height: 14),
                                         children: [
                                           Expanded(
                                             child: TextField(
-                                              controller: grosorMatCtrl,
+controller: grosorMatCtrl,
 decoration: InputDecoration(
 labelText: 'Grosor ($sufijoU)',
 isDense: true,
@@ -2710,7 +3340,10 @@ final configJson = jsonEncode({
 'mpTacId': mpTacId,
 'mpAmarreId': mpAmarreId,
 'mpInfId': mpInfId,
+'mpHTapaId': mpHTapaId,
 'mpFijacionId': mpFijacionId,
+'cantClavos':
+double.tryParse(cantClavosCtrl.text.trim()),
 'tablasSup': tablasSup,
 'supAlLargo': supAlLargo,
 'gSupIn': gSupIn,
@@ -2743,6 +3376,23 @@ final configJson = jsonEncode({
 'accAlturaPosteIn': accAlturaPosteIn,
 'accLarguerosSup': accLarguerosSup,
 'accGrapas': accGrapas,
+'hMedidaInterior': hMedidaInterior,
+'hBasePolines': hBasePolines,
+'hBaseTablas': hBaseTablas,
+'hBasePatinesInf': hBasePatinesInf,
+'gHPolinIn': gHPolinIn,
+'aHPolinIn': aHPolinIn,
+'hLatPostes': hLatPostes,
+'hLatTravesanos': hLatTravesanos,
+'hLatDiagTipo': hLatDiagTipo,
+'gHLatIn': gHLatIn,
+'aHLatIn': aHLatIn,
+'hCabPostes': hCabPostes,
+'hCabTravesanos': hCabTravesanos,
+'hCabDiagTipo': hCabDiagTipo,
+'hConTapa': hConTapa,
+'hTapaTablas': hTapaTablas,
+'hTapaBarrotes': hTapaBarrotes,
 });
 final data = {
 'folio': folioCtrl.text.trim(),
@@ -2754,7 +3404,9 @@ final data = {
 'cantidad_lote': cantLote,
 'largo_in': largoIn > 0 ? largoIn : 48.0,
 'ancho_in': anchoIn > 0 ? anchoIn : 40.0,
-'alto_in': altoIn > 0 ? altoIn : 5.5,
+'alto_in': altoIn > 0
+? altoIn
+: (esHuacalOCaja ? 36.0 : 5.5),
 'total_pt': totalPieTablar,
 'costo_materiales': costoMateriales,
 'mano_obra': 0.0,
@@ -2787,7 +3439,7 @@ cotId =
 await _guardarSeguro('cotizaciones', data);
 }
 for (final it in itemsMateriales) {
-await _guardarSeguro('cotizacion_items', {
+await guardarSeguro('cotizacion_items', {
 'cotizacion_id': cotId,
 'mp_codigo': txt(it, 'mp_codigo'),
 'mp_nombre': txt(it, 'mp_nombre'),
@@ -2802,7 +3454,7 @@ await _guardarSeguro('cotizacion_items', {
 }
 try {
 await NubeSync.sincronizarAhora();
-} catch (_) {}
+} catch () {}
 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
 await _cargarCotizaciones();
 if (mounted) {
