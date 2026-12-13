@@ -100,6 +100,7 @@ class Modelador3DTarima extends StatefulWidget {
     this.dosTiposTacon = false,
     this.gTac2In = 4.0,
     this.aTac2In = 5.5,
+    this.hTac2In = 4.0,
     this.tablasEnlaceSup = 3,
     this.tablasEnlaceInf = 0,
     this.enlaceAlLargo = true,
@@ -120,11 +121,13 @@ class Modelador3DTarima extends StatefulWidget {
     this.hLatPostes = 3,
     this.hLatTravesanos = 3,
     this.hLatDiagTipo = 'En V (2 por lado)',
+    this.hLatDiagClaro = 'Todos los claros',
     this.hCabPostes = 2,
     this.hCabTravesanos = 3,
     this.hCabDiagTipo = '1 Diagonal (/)',
     this.hTapaTablas = 5,
     this.hTapaBarrotes = 2,
+    this.hTapaBarAlLargo = false,
     this.hConTapa = true,
     this.subensambleActivo = 'TODO',
     this.modoLaminaPdf = false,
@@ -1330,7 +1333,6 @@ bool shouldRepaint(covariant _Iso3DPainter oldDelegate) => true;
     if (esHuacalOCaja) {
       final nTap = esCaja ? 8 : widget.hTapaTablas.clamp(2, 12);
       final hTabla = plantaRect.height / nTap;
-      final hAct = (widget.dosTiposTacon && esEsq) ? widget.hTac2In : hSoporteBase;
       for (int i = 0; i < nTap; i++) {
         final rT = Rect.fromLTWH(
             plantaRect.left,
