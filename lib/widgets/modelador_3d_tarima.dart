@@ -33,6 +33,8 @@ class Modelador3DTarima extends StatefulWidget {
   final bool dosTiposTacon;
   final double gTac2In;
   final double aTac2In;
+  final double hTac2In;
+
 
   // Amarres / Entrelazado de Tacones (Tarima)
   final int tablasEnlaceSup;
@@ -59,11 +61,13 @@ class Modelador3DTarima extends StatefulWidget {
   final int hLatPostes;
   final int hLatTravesanos;
   final String hLatDiagTipo;
+  final String hLatDiagClaro;
   final int hCabPostes;
   final int hCabTravesanos;
   final String hCabDiagTipo;
   final int hTapaTablas;
   final int hTapaBarrotes;
+  final bool hTapaBarAlLargo;
   final bool hConTapa;
 
   final String subensambleActivo;
@@ -883,54 +887,61 @@ return contenido;
             canvas, size, scale, hx - 0.75, py, -hz, 0.75, 3.5, w, madTabla);
       }
 
-      // Diagonales en Costados (Frente Z = +hz y Fondo Z = -hz)
-      for (final zCara in [hz - 0.4, -hz + 0.4]) {
-        if (widget.hLatDiagTipo.contains('V')) {
-          _drawDiagonal3D(
-              canvas,
-              size,
-              scale,
-              _proj(-hx + 1, yCursor + 1, zCara, size, scale),
-              _proj(0, yTopCuerpo - 1, zCara, size, scale),
-              2.5,
-              madAmarre);
-          _drawDiagonal3D(
-              canvas,
-              size,
-              scale,
-              _proj(0, yTopCuerpo - 1, zCara, size, scale),
-              _proj(hx - 1, yCursor + 1, zCara, size, scale),
-              2.5,
-              madAmarre);
-        } else if (widget.hLatDiagTipo.contains('X')) {
-          _drawDiagonal3D(
-              canvas,
-              size,
-              scale,
-              _proj(-hx + 1, yCursor + 1, zCara, size, scale),
-              _proj(hx - 1, yTopCuerpo - 1, zCara, size, scale),
-              2.5,
-              madAmarre);
-          _drawDiagonal3D(
-              canvas,
-              size,
-              scale,
-              _proj(-hx + 1, yTopCuerpo - 1, zCara, size, scale),
-              _proj(hx - 1, yCursor + 1, zCara, size, scale),
-              2.5,
-              madAmarre);
-        } else if (!widget.hLatDiagTipo.contains('Sin')) {
-          _drawDiagonal3D(
-              canvas,
-              size,
-              scale,
-              _proj(-hx + 1, yCursor + 1, zCara, size, scale),
-              _proj(hx - 1, yTopCuerpo - 1, zCara, size, scale),
-              2.5,
-              madAmarre);
+            // Diagonales en Costados por Claro seleccionado
+      final numClaros = math.max(1, nPostLat - 1);
+      final anchoClaro = l / numClaros;
+      for (int c = 0; c < numClaros; c++) {
+        bool dibujarEnClaro = false;
+        if (widget.hLatDiagClaro == 'Todos los claros') {
+          dibujarEnClaro = true;
+        } else if (widget.hLatDiagClaro == 'Solo extremos') {
+          dibujarEnClaro = (c == 0 || c == numClaros - 1);
+        } else if (widget.hLatDiagClaro == 'Claro ${c + 1}') {
+          dibujarEnClaro = true;
+        }
+        if (!dibujarEnClaro || widget.hLatDiagTipo.contains('Sin')) continue;
+
+        final xIni = -hx + c * anchoClaro + 1.0;
+        final xFin = -hx + (c + 1) * anchoClaro - 1.0;
+        final xMid = (xIni + xFin) / 2;
+
+        for (final zCara in [hz - 0.4, -hz + 0.4]) {
+          if (widget.hLatDiagTipo.contains('V')) {
+            _drawDiagonal3D(canvas, size, scale,
+                _proj(xIni, yCursor + 1, zCara, size, scale),
+                _proj(xMid, yTopCuerpo - 1, zCara, size, scale), 2.5, madAmarre);
+            _drawDiagonal3D(canvas, size, scale,
+                _proj(xMid, yTopCuerpo - 1, zCara, size, scale),
+                _proj(xFin, yCursor + 1, zCara, size, scale), 2.5, madAmarre);
+          } else if (widget.hLatDiagTipo.contains('X')) {
+            _drawDiagonal3D(canvas, size, scale,
+                _proj(xIni, yCursor + 1, zCara, size, scale),
+                _proj(xFin, yTopCuerpo - 1, zCara, size, scale), 2.5, madAmarre);
+            _drawDiagonal3D(canvas, size, scale,
+                _proj(xIni, yTopCuerpo - 1, zCara, size, scale),
+                _proj(xFin, yCursor + 1, zCara, size, scale), 2.5, madAmarre);
+          } else {
+            _drawDiagonal3D(canvas, size, scale,
+                _proj(xIni, yCursor + 1, zCara, size, scale),
+                _proj(xFin, yTopCuerpo - 1, zCara, size, scale), 2.5, madAmarre);
+          }
         }
       }
 
+      // Tapa Superior con barrotes orientables (Al Ancho o Al Largo)
+      if (widget.hConTapa) {
+        final nBarTapa = widget.hTapaBarrotes.clamp(0, 6);
+        if (nBarTapa > 0) {
+          _dibujarCapaTablas(canvas, size, scale, l, w, yTopCuerpo, 0.75, 3.5,
+              nBarTapa, widget.hTapaBarAlLargo, madAmarre);
+        }
+        final yTapa = yTopCuerpo + (nBarTapa > 0 ? 0.75 : 0.0);
+        final nTapa = esCaja
+            ? ((w / 3.5).ceil().clamp(4, 24))
+            : widget.hTapaTablas.clamp(2, 16);
+        _dibujarCapaTablas(
+            canvas, size, scale, l, w, yTapa, 0.75, 3.5, nTapa, true, madTabla);
+      }
       // Diagonales en Cabeceras (X = +hx y X = -hx)
       for (final xCara in [hx - 0.4, -hx + 0.4]) {
         if (widget.hCabDiagTipo.contains('V')) {
@@ -1319,6 +1330,7 @@ bool shouldRepaint(covariant _Iso3DPainter oldDelegate) => true;
     if (esHuacalOCaja) {
       final nTap = esCaja ? 8 : widget.hTapaTablas.clamp(2, 12);
       final hTabla = plantaRect.height / nTap;
+      final hAct = (widget.dosTiposTacon && esEsq) ? widget.hTac2In : hSoporteBase;
       for (int i = 0; i < nTap; i++) {
         final rT = Rect.fromLTWH(
             plantaRect.left,
