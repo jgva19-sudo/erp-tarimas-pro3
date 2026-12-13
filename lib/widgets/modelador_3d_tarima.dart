@@ -732,13 +732,15 @@ return contenido;
     const madPolin = Color(0xFFC28644);
     const madAmarre = Color(0xFFCE9452);
 
-    double yCursor = 0.0;
+        double yCursor = 0.0;
+    final nTacL = widget.taconesLargo.clamp(2, 6);
+    final nTacA = widget.taconesAncho.clamp(2, 5);
 
     // ---------------------------------------------------------
-      // ---------------------------------------------------------
     // RAMA INDEPENDIENTE 1: HUACAL / CAJA CON BASE PALET REAL
     // ---------------------------------------------------------
     if (esHuacalOCaja) {
+
       final baseUp = widget.hTipoBase.toUpperCase();
       final baseEsTacon = baseUp.contains('TACON');
       final baseConSaque = baseUp.contains('SAQUE');
@@ -1029,8 +1031,6 @@ madAmarre,
 );
 yCursor += gAmInf;
 }
-final nTacL = widget.taconesLargo.clamp(2, 6);
-final nTacA = widget.taconesAncho.clamp(2, 5);
 final hBloque = esTacon ? hTac : aBar;
 if (esTacon) {
 for (int i = 0; i < nTacL; i++) {
