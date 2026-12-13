@@ -2962,23 +2962,24 @@ whereArgs: [cotId]);
 cotId =
 await _guardarSeguro('cotizaciones', data);
 }
-for (final it in itemsMateriales) {
-await guardarSeguro('cotizacion_items', {
-'cotizacion_id': cotId,
-'mp_codigo': txt(it, 'mp_codigo'),
-'mp_nombre': txt(it, 'mp_nombre'),
-'detalle_corte': txt(it, 'detalle_corte'),
-'cantidad': numVal(it, 'cantidad'),
-'pt_total': numVal(it, 'pie_tablar'),
-'pt_merma': numVal(it, 'pt_merma'),
-'largo_madre_in': numVal(it, 'largo_madre_in'),
-'costo_unitario': numVal(it, 'costo_unitario'),
-'subtotal': numVal(it, 'subtotal'),
-});
-}
-try {
-await NubeSync.sincronizarAhora();
-} catch () {}
+                            for (final it in itemsMateriales) {
+                              await _guardarSeguro('cotizacion_items', {
+                                'cotizacion_id': cotId,
+                                'mp_codigo': txt(it, 'mp_codigo'),
+                                'mp_nombre': txt(it, 'mp_nombre'),
+                                'detalle_corte': txt(it, 'detalle_corte'),
+                                'cantidad': numVal(it, 'cantidad'),
+                                'pt_total': numVal(it, 'pie_tablar'),
+                                'pt_merma': numVal(it, 'pt_merma'),
+                                'largo_madre_in': numVal(it, 'largo_madre_in'),
+                                'costo_unitario': numVal(it, 'costo_unitario'),
+                                'subtotal': numVal(it, 'subtotal'),
+                              });
+                            }
+                            try {
+                              await NubeSync.sincronizarAhora();
+                            } catch (_) {}
+
 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
 await _cargarCotizaciones();
 if (mounted) {
@@ -3168,7 +3169,7 @@ Row(
 children: [
 Expanded(
 child: Text(
-'Folio #txt(c, 'folio') • {txt(c, 'fecha')}',
+                                    'Folio #${txt(c, 'folio')} • ${txt(c, 'fecha')}',
 style: const TextStyle(
 fontSize: 12, color: Colors.grey),
 ),
@@ -3195,7 +3196,7 @@ style: TextStyle(color: Colors.grey.shade700),
 ),
 const Divider(height: 18),
 Text(
-'Precio Unitario: \({_pesos(pUnit)} s/IVA  \vert{}  Total c/IVA:\){_pesos(totConIva)}',
+                                'Precio Unitario: ${_pesos(pUnit)} s/IVA  |  Total c/IVA: ${_pesos(totConIva)}',
 style: const TextStyle(
 fontSize: 14,
 fontWeight: FontWeight.bold,
