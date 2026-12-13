@@ -3535,22 +3535,22 @@ cotId =
 await _guardarSeguro('cotizaciones', data);
 }
 for (final it in itemsMateriales) {
-await guardarSeguro('cotizacion_items', {
-'cotizacion_id': cotId,
-'mp_codigo': txt(it, 'mp_codigo'),
-'mp_nombre': txt(it, 'mp_nombre'),
-'detalle_corte': txt(it, 'detalle_corte'),
-'cantidad': numVal(it, 'cantidad'),
-'pt_total': numVal(it, 'pie_tablar'),
-'pt_merma': numVal(it, 'pt_merma'),
-'largo_madre_in': numVal(it, 'largo_madre_in'),
-'costo_unitario': numVal(it, 'costo_unitario'),
-'subtotal': numVal(it, 'subtotal'),
-});
+  await _guardarSeguro('cotizacion_items', {
+    'cotizacion_id': cotId,
+    'mp_codigo': txt(it, 'mp_codigo'),
+    'mp_nombre': txt(it, 'mp_nombre'),
+    'detalle_corte': txt(it, 'detalle_corte'),
+    'cantidad': numVal(it, 'cantidad'),
+    'pt_total': numVal(it, 'pie_tablar'),
+    'pt_merma': numVal(it, 'pt_merma'),
+    'largo_madre_in': numVal(it, 'largo_madre_in'),
+    'costo_unitario': numVal(it, 'costo_unitario'),
+    'subtotal': numVal(it, 'subtotal'),
+  });
 }
 try {
-await NubeSync.sincronizarAhora();
-} catch () {}
+  await NubeSync.sincronizarAhora();
+} catch (_) {}
 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
 await _cargarCotizaciones();
 if (mounted) {
