@@ -1176,13 +1176,14 @@ final aI = aInfIn > 0 ? aInfIn : 3.5;
 addAuto('BASE_PALET', mpInf, 'Tabla patín inferior', gI, aI,
 lInf, tablasInf.toDouble());
 }
-// FIJACIÓN BASE
-if (_obtenerUnidad(mpFij) != 'PT') {
-final cantClavos =
-((tablasSup + tablasInf) * taconesAncho * 2).toDouble();
-addAuto('BASE_PALET', mpFij, 'Fijación armado base', 0, 0,
-0, cantClavos);
-}
+              // FIJACIÓN BASE
+                if (_obtenerUnidad(mpFij) != 'PT') {
+                  final cantClavos =
+                      ((tablasSup + tablasInf) * taconesAncho * 2).toDouble();
+                  addAuto('BASE_PALET', mpFij, 'Fijación armado base', 0, 0,
+                      0, cantClavos);
+                }
+
 // E. ACCESORIOS CAJA DE CARTÓN
 if (!esHuacalOCaja && accPostesEsquina) {
 final hPoste = accAlturaPosteIn > 0 ? accAlturaPosteIn : 30.0;
