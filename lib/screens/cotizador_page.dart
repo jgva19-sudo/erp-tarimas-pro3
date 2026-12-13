@@ -246,50 +246,78 @@ class _CotizadorPageState extends State<CotizadorPage> {
     return [];
   }
 
-  String _prefijoNomenclaturaModelo(String tipoProducto) {
+   String _prefijoNomenclaturaModelo(String tipoProducto) {
     final t = tipoProducto.toUpperCase();
     if (t.contains('TACON') || t.contains('TACÓN')) return 'TT';
-    if (t.contains('SAQUE')) return 'TBS';
-    if (t.contains('BARROTE') || t == 'TARIMA') return 'TB';
+    if (t.contains('SAQUE') || t.contains('4')) return 'TB4';
+    if (t.contains('BARROTE') || t == 'TARIMA') return 'TB2';
     if (t.contains('HUACAL')) return 'HU';
     if (t.contains('CAJA')) return 'CA';
     return 'ES';
   }
 
-  Future<String> _generarCodigoModeloNomenclatura(String tipoProducto) async {
+
+    Future<String> _generarCodigoModeloNomenclatura(String tipoProducto) async {
     final db = await DBHelper.database;
     await db.execute('''
       CREATE TABLE IF NOT EXISTS productos_terminados (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         codigo TEXT,
         nombre TEXT,
+        nombre_modelo TEXT,
         tipo TEXT,
+        tipo_producto TEXT,
         cliente TEXT,
         largo_in REAL DEFAULT 48,
         ancho_in REAL DEFAULT 40,
         alto_in REAL DEFAULT 5.5,
         pies_tablares REAL DEFAULT 0,
+        total_pt REAL DEFAULT 0,
         costo_estimado REAL DEFAULT 0,
         precio_venta REAL DEFAULT 0,
+        precio_base REAL DEFAULT 0,
         stock_actual REAL DEFAULT 0,
         config_diseno TEXT,
         notas TEXT
       )
     ''');
+    for (final sql in [
+      'ALTER TABLE productos_terminados ADD COLUMN nombre TEXT',
+      'ALTER TABLE productos_terminados ADD COLUMN nombre_modelo TEXT',
+      'ALTER TABLE productos_terminados ADD COLUMN tipo TEXT',
+      'ALTER TABLE productos_terminados ADD COLUMN tipo_producto TEXT',
+      'ALTER TABLE productos_terminados ADD COLUMN cliente TEXT',
+      'ALTER TABLE productos_terminados ADD COLUMN largo_in REAL DEFAULT 48',
+      'ALTER TABLE productos_terminados ADD COLUMN ancho_in REAL DEFAULT 40',
+      'ALTER TABLE productos_terminados ADD COLUMN alto_in REAL DEFAULT 5.5',
+      'ALTER TABLE productos_terminados ADD COLUMN pies_tablares REAL DEFAULT 0',
+      'ALTER TABLE productos_terminados ADD COLUMN total_pt REAL DEFAULT 0',
+      'ALTER TABLE productos_terminados ADD COLUMN costo_estimado REAL DEFAULT 0',
+      'ALTER TABLE productos_terminados ADD COLUMN precio_venta REAL DEFAULT 0',
+      'ALTER TABLE productos_terminados ADD COLUMN precio_base REAL DEFAULT 0',
+      'ALTER TABLE productos_terminados ADD COLUMN stock_actual REAL DEFAULT 0',
+      'ALTER TABLE productos_terminados ADD COLUMN config_diseno TEXT',
+      'ALTER TABLE productos_terminados ADD COLUMN notas TEXT',
+    ]) {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
+
     final prefijo = _prefijoNomenclaturaModelo(tipoProducto);
     final res = await db.rawQuery(
       "SELECT codigo FROM productos_terminados WHERE codigo LIKE '$prefijo-%'",
     );
-    int maxNum = 0;
+    int maxNum = 1000000;
     for (final row in res) {
-      final cod = txt(row, 'codigo');
+      final cod = txt(row, 'codigo').trim();
       final partes = cod.split('-');
       if (partes.length == 2) {
-        final actual = int.tryParse(partes.last) ?? 0;
+        final actual = int.tryParse(partes.last.trim()) ?? 0;
         if (actual > maxNum) maxNum = actual;
       }
     }
-    final siguiente = (maxNum + 1).toString().padLeft(3, '0');
+    final siguiente = maxNum + 1;
     return '$prefijo-$siguiente';
   }
 
@@ -325,7 +353,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
               TextField(
                 controller: codigoCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Código Nomenclatura (TT / TB / TBS / HU / CA)',
+                  labelText: 'Código Nomenclatura (Ej. TT-1000001)',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -372,35 +400,50 @@ class _CotizadorPageState extends State<CotizadorPage> {
     if (confirmar != true) return;
 
     try {
+      final db = await DBHelper.database;
+      String codigoFinal = codigoCtrl.text.trim().toUpperCase();
+      final dup = await db.query('productos_terminados',
+          where: 'codigo = ?', whereArgs: [codigoFinal], limit: 1);
+      if (dup.isNotEmpty) {
+        codigoFinal = await _generarCodigoModeloNomenclatura(tipo);
+      }
+
       final items = await _obtenerItemsCotizacion(c);
       final resumenCortes = items
           .map((it) =>
               '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} (${txt(it, 'detalle_corte')})')
           .join(' | ');
+      final precioFinal =
+          double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva');
 
       await _guardarSeguro('productos_terminados', {
-        'codigo': codigoCtrl.text.trim().toUpperCase(),
+        'codigo': codigoFinal,
         'nombre': nombreCtrl.text.trim(),
+        'nombre_modelo': nombreCtrl.text.trim(),
         'tipo': tipo,
+        'tipo_producto': tipo,
         'cliente': clienteNombre,
         'largo_in': numVal(c, 'largo_in'),
         'ancho_in': numVal(c, 'ancho_in'),
         'alto_in': numVal(c, 'alto_in'),
         'pies_tablares': numVal(c, 'total_pt'),
+        'total_pt': numVal(c, 'total_pt'),
         'costo_estimado': numVal(c, 'costo_materiales'),
-        'precio_venta':
-            double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva'),
+        'precio_venta': precioFinal,
+        'precio_base': precioFinal,
         'stock_actual': 0.0,
         'config_diseno': txt(c, 'config_diseno'),
         'notas':
             'Alta desde Cotización #${txt(c, 'folio')} | Despiece: $resumenCortes',
       });
-      await NubeSync.sincronizarAhora();
+      try {
+        await NubeSync.sincronizarAhora();
+      } catch (_) {}
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-                'Modelo ${codigoCtrl.text.trim().toUpperCase()} dado de alta correctamente'),
+            content:
+                Text('Modelo $codigoFinal dado de alta en Productos Terminados'),
             backgroundColor: AppTheme.verdeBosque,
           ),
         );
@@ -408,7 +451,10 @@ class _CotizadorPageState extends State<CotizadorPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al dar de alta modelo: $e')),
+          SnackBar(
+            content: Text('Error al dar de alta modelo: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }
@@ -3490,8 +3536,21 @@ _leerEnPulgadas(lDiagCabCtrl.text, usarCm),
 'hTapaBarrotes': hTapaBarrotes,
 'hTapaBarAlLargo': hTapaBarAlLargo,
 });
+                              String folioFinal = folioCtrl.text.trim();
+                            if (!esEdicion) {
+                              final existeFolio = await db.query(
+                                'cotizaciones',
+                                where: 'folio = ?',
+                                whereArgs: [folioFinal],
+                                limit: 1,
+                              );
+                              if (existeFolio.isNotEmpty) {
+                                folioFinal =
+                                    await _generarFolioCotizacionDiario();
+                              }
+                            }
 final data = {
-'folio': folioCtrl.text.trim(),
+'folio': folioFinal,
 'fecha': DateFormat('yyyy-MM-dd')
 .format(DateTime.now()),
 'cliente_nombre': clienteCtrl.text.trim(),
