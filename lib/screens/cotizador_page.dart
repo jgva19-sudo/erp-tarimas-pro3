@@ -3195,12 +3195,14 @@ Text(
 style: TextStyle(color: Colors.grey.shade700),
 ),
 const Divider(height: 18),
-Text(
-                                'Precio Unitario: ${_pesos(pUnit)} s/IVA  -  Total c/IVA: ${_pesos(totConIva)}',
-style: const TextStyle(
-fontSize: 14,
-fontWeight: FontWeight.bold,
-color: Colors.green)),
+                            Text(
+                              'Precio Unitario: ${_pesos(pUnit)} s/IVA - Total c/IVA: ${_pesos(totConIva)}',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.green,
+                              ),
+                            ),
 const SizedBox(height: 10),
 Wrap(
 spacing: 8,
