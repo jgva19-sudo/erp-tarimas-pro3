@@ -299,14 +299,15 @@ class GeneradorPdf {
 
     final condiciones = _t(cotizacion, 'condiciones_pago',
         def: '50% anticipo al confirmar pedido y 50% contra entrega.');
-
-    final ing = IngenieriaTarimas.calcularResistenciaYPeso(
+       final ing = IngenieriaTarimas.calcularResistenciaYPeso(
       tipoProducto: tipo,
       largoIn: largoIn,
       anchoIn: anchoIn,
       altoIn: altoIn,
       tablasSup: 7,
       tablasInf: 3,
+      taconesFrontales: 3,
+      filasHaciaAtras: 3,
       piesTablaresCotizados: totalPt,
     );
     final cargaDin = (ing['carga_dinamica_kg'] as double).toStringAsFixed(0);
