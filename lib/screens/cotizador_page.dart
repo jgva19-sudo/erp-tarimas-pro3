@@ -189,9 +189,12 @@ class _CotizadorPageState extends State<CotizadorPage> {
   }
   String _obtenerUnidad(Map<String, dynamic> mp) {
     final cat = (mp['categoria']?.toString() ?? '').toLowerCase();
-    if (cat == 'madera') return 'PT';
+    if (cat == 'madera' || cat == 'tablero') return 'PT';
     final cod = (mp['codigo']?.toString() ?? '').toUpperCase();
-    if (cod.startsWith('TA') || cod.startsWith('PO') || cod.startsWith('BA')) {
+    if (cod.startsWith('TA') ||
+        cod.startsWith('PO') ||
+        cod.startsWith('BA') ||
+        cod.startsWith('TR')) {
       return 'PT';
     }
     final u = (mp['unidad']?.toString() ?? '').trim();
@@ -243,22 +246,172 @@ class _CotizadorPageState extends State<CotizadorPage> {
     return [];
   }
 
-  Future<String> _generarFolioOrdenAscendente() async {
+  String _prefijoNomenclaturaModelo(String tipoProducto) {
+    final t = tipoProducto.toUpperCase();
+    if (t.contains('TACON') || t.contains('TACÓN')) return 'TT';
+    if (t.contains('SAQUE')) return 'TBS';
+    if (t.contains('BARROTE') || t == 'TARIMA') return 'TB';
+    if (t.contains('HUACAL')) return 'HU';
+    if (t.contains('CAJA')) return 'CA';
+    return 'ES';
+  }
+
+  Future<String> _generarCodigoModeloNomenclatura(String tipoProducto) async {
     final db = await DBHelper.database;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS productos_terminados (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        codigo TEXT,
+        nombre TEXT,
+        tipo TEXT,
+        cliente TEXT,
+        largo_in REAL DEFAULT 48,
+        ancho_in REAL DEFAULT 40,
+        alto_in REAL DEFAULT 5.5,
+        pies_tablares REAL DEFAULT 0,
+        costo_estimado REAL DEFAULT 0,
+        precio_venta REAL DEFAULT 0,
+        stock_actual REAL DEFAULT 0,
+        config_diseno TEXT,
+        notas TEXT
+      )
+    ''');
+    final prefijo = _prefijoNomenclaturaModelo(tipoProducto);
     final res = await db.rawQuery(
-      "SELECT folio FROM ordenes_fabricacion WHERE folio LIKE 'OF-%'",
+      "SELECT codigo FROM productos_terminados WHERE codigo LIKE '$prefijo-%'",
     );
     int maxNum = 0;
     for (final row in res) {
-      final f = txt(row, 'folio');
-      final partes = f.split('-');
+      final cod = txt(row, 'codigo');
+      final partes = cod.split('-');
       if (partes.length == 2) {
         final actual = int.tryParse(partes.last) ?? 0;
         if (actual > maxNum) maxNum = actual;
       }
     }
-    final siguiente = (maxNum + 1).toString().padLeft(5, '0');
-    return 'OF-$siguiente';
+    final siguiente = (maxNum + 1).toString().padLeft(3, '0');
+    return '$prefijo-$siguiente';
+  }
+
+  Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
+    final tipo = txt(c, 'tipo_producto', def: 'TARIMA');
+    final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
+    final codigoSugerido = await _generarCodigoModeloNomenclatura(tipo);
+
+    if (!mounted) return;
+    final codigoCtrl = TextEditingController(text: codigoSugerido);
+    final nombreCtrl = TextEditingController(
+      text: txt(c, 'nombre_proyecto',
+          def: '$tipo ${numVal(c, 'largo_in')}x${numVal(c, 'ancho_in')}'),
+    );
+    final precioCtrl = TextEditingController(
+      text: numVal(c, 'precio_sin_iva').toStringAsFixed(2),
+    );
+
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Alta de Modelo en Catálogo'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tipo: $tipo | Cliente: $clienteNombre\nMedidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"',
+                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codigoCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Código Nomenclatura (TT / TB / TBS / HU / CA)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nombreCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre Oficial del Modelo',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: precioCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Precio Unitario s/IVA (\$)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.verdeBosque,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check),
+            label: const Text('Registrar Modelo'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    try {
+      final items = await _obtenerItemsCotizacion(c);
+      final resumenCortes = items
+          .map((it) =>
+              '${numVal(it, 'cantidad')}x ${txt(it, 'mp_codigo')} (${txt(it, 'detalle_corte')})')
+          .join(' | ');
+
+      await _guardarSeguro('productos_terminados', {
+        'codigo': codigoCtrl.text.trim().toUpperCase(),
+        'nombre': nombreCtrl.text.trim(),
+        'tipo': tipo,
+        'cliente': clienteNombre,
+        'largo_in': numVal(c, 'largo_in'),
+        'ancho_in': numVal(c, 'ancho_in'),
+        'alto_in': numVal(c, 'alto_in'),
+        'pies_tablares': numVal(c, 'total_pt'),
+        'costo_estimado': numVal(c, 'costo_materiales'),
+        'precio_venta':
+            double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva'),
+        'stock_actual': 0.0,
+        'config_diseno': txt(c, 'config_diseno'),
+        'notas':
+            'Alta desde Cotización #${txt(c, 'folio')} | Despiece: $resumenCortes',
+      });
+      await NubeSync.sincronizarAhora();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Modelo ${codigoCtrl.text.trim().toUpperCase()} dado de alta correctamente'),
+            backgroundColor: AppTheme.verdeBosque,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al dar de alta modelo: $e')),
+        );
+      }
+    }
   }
 
   Future<String> _generarFolioCotizacionDiario() async {
@@ -327,133 +480,121 @@ class _CotizadorPageState extends State<CotizadorPage> {
     bool compartir = false,
     bool esInterna = false,
   }) async {
-    if (_accionEnCurso) return;
-    setState(() => _accionEnCurso = true);
-    try {
-      final db = await DBHelper.database;
-      final cotId = intVal(cotizacionInput, 'id');
-      Map<String, dynamic> cotizacion = cotizacionInput;
-      if (cotId > 0) {
-        final frescas = await db.query('cotizaciones',
-            where: 'id = ?', whereArgs: [cotId], limit: 1);
-        if (frescas.isNotEmpty) {
-          cotizacion = Map<String, dynamic>.from(frescas.first);
-        }
-      }
-
-      final items = await _obtenerItemsCotizacion(cotizacion);
-      items.sort((a, b) {
-        const orden = [
-          'BASE_PALET',
-          'ACCESORIOS',
-          'LATERALES',
-          'FRENTES',
-          'TAPA'
-        ];
-        final subA = _detectarSubensambleDesdeDetalle(txt(a, 'detalle_corte'));
-        final subB = _detectarSubensambleDesdeDetalle(txt(b, 'detalle_corte'));
-        return orden.indexOf(subA).compareTo(orden.indexOf(subB));
-      });
-
-      final cfg = _leerConfigDiseno(cotizacion);
-      final largo = numVal(cotizacion, 'largo_in', def: 48);
-      final ancho = numVal(cotizacion, 'ancho_in', def: 40);
-      final alto = numVal(cotizacion, 'alto_in', def: 6);
-      final tipo = txt(cotizacion, 'tipo_producto', def: 'TARIMA');
-
-      final tieneAccesorios = cfg['accPostesEsquina'] == true ||
-          items.any((it) =>
-              _detectarSubensambleDesdeDetalle(txt(it, 'detalle_corte')) ==
-              'ACCESORIOS');
-      final accPosteH = numVal(cfg, 'accAlturaPosteIn', def: 30.0);
-      final accMarcoTecho = cfg.containsKey('accLarguerosSup')
-          ? (cfg['accLarguerosSup'] == true)
-          : items.any((it) =>
-              txt(it, 'detalle_corte').toLowerCase().contains('techo'));
-      final accGrapas = cfg.containsKey('accGrapas')
-          ? (cfg['accGrapas'] == true)
-          : tieneAccesorios;
-
-      final hMedInt = cfg['hMedidaInterior'] == true;
-      final hTipoBase = txt(cfg, 'hTipoBase', def: 'BARROTE');
-      final hBasePol = intVal(cfg, 'hBasePolines', def: 3);
-      final hBaseTab = intVal(cfg, 'hBaseTablas', def: 6);
-      final hBasePat = cfg['hBasePatinesInf'] == true;
-      final hLatPost = intVal(cfg, 'hLatPostes', def: 3);
-      final hLatTrav = intVal(cfg, 'hLatTravesanos', def: 3);
-      final hLatDiag = txt(cfg, 'hLatDiagTipo', def: 'En V (2 por lado)');
-      final hLatDiagCl = txt(cfg, 'hLatDiagClaro', def: 'Todos los claros');
-      final hCabPost = intVal(cfg, 'hCabPostes', def: 2);
-      final hCabTrav = intVal(cfg, 'hCabTravesanos', def: 3);
-      final hCabDiag = txt(cfg, 'hCabDiagTipo', def: '1 Diagonal (/)');
-      final hTapaTab = intVal(cfg, 'hTapaTablas', def: 5);
-      final hTapaBar = intVal(cfg, 'hTapaBarrotes', def: 2);
-      final hTapaBarLargo = cfg['hTapaBarAlLargo'] == true;
-      final hConTap = cfg['hConTapa'] != false;
-
-      final planoPrincipalBytes = await _renderizarWidgetPlano(
-        Modelador3DTarima(
-          largoIn: largo,
-          anchoIn: ancho,
-          altoIn: alto,
-          tipoProducto: tipo,
-          tablasSup: intVal(cfg, 'tablasSup', def: 7),
-          supAlLargo: cfg['supAlLargo'] == true,
-          gSupIn: numVal(cfg, 'gSupIn', def: 0.75),
-          aSupIn: numVal(cfg, 'aSupIn', def: 3.5),
-          conTablasPunta: cfg['conTablasPunta'] == true,
-          aSupPuntaIn: numVal(cfg, 'aSupPuntaIn', def: 5.5),
-          tablasInf: intVal(cfg, 'tablasInf', def: 3),
-          infAlLargo: cfg['infAlLargo'] == true,
-          gInfIn: numVal(cfg, 'gInfIn', def: 0.75),
-          aInfIn: numVal(cfg, 'aInfIn', def: 3.5),
-          taconesLargo: intVal(cfg, 'taconesLargo', def: 3),
-          taconesAncho: intVal(cfg, 'taconesAncho', def: 3),
-          barroteAlLargo: cfg['barroteAlLargo'] != false,
-          gTacIn: numVal(cfg, 'gTacIn', def: 3.5),
-          aTacIn: numVal(cfg, 'aTacIn', def: 3.5),
-          hTacIn: numVal(cfg, 'hTacIn', def: 4.0),
-          dosTiposTacon: cfg['dosTiposTacon'] == true,
-          gTac2In: numVal(cfg, 'gTac2In', def: 4.0),
-          aTac2In: numVal(cfg, 'aTac2In', def: 5.5),
-          hTac2In: numVal(cfg, 'hTac2In', def: 4.0),
-          tablasEnlaceSup: intVal(cfg, 'tablasEnlaceSup', def: 3),
-          tablasEnlaceInf: intVal(cfg, 'tablasEnlaceInf', def: 0),
-          enlaceAlLargo: cfg['enlaceAlLargo'] != false,
-          gAmarreIn: numVal(cfg, 'gAmarreIn', def: 0.75),
-          aAmarreIn: numVal(cfg, 'aAmarreIn', def: 3.5),
-          conSaques: tipo.toUpperCase().contains('SAQUE'),
-          voladoAlaIn: numVal(cfg, 'voladoAlaIn', def: 0.0),
-          hMedidaInterior: hMedInt,
-          hTipoBase: hTipoBase,
-          hBasePolines: hBasePol,
-          hBaseTablas: hBaseTab,
-          hBasePatinesInf: hBasePat,
-          hLatPostes: hLatPost,
-          hLatTravesanos: hLatTrav,
-          hLatDiagTipo: hLatDiag,
-          hLatDiagClaro: hLatDiagCl,
-          hCabPostes: hCabPost,
-          hCabTravesanos: hCabTrav,
-          hCabDiagTipo: hCabDiag,
-          hTapaTablas: hTapaTab,
-          hTapaBarrotes: hTapaBar,
-          hTapaBarAlLargo: hTapaBarLargo,
-          hConTapa: hConTap,
-          modoLaminaPdf: true,
-          accPostesEsquina: tieneAccesorios,
-          accAlturaPosteIn: accPosteH,
-          accLarguerosSup: accMarcoTecho,
-          accGrapas: accGrapas,
-          itemsDespiece: items,
-        ),
-        width: 780,
-        height: 330,
-      );
-
-      final Map<String, Uint8List> planosSubensambles = {};
-      final tipoUp = tipo.toUpperCase();
-      final List<String> subsACapturar = [];
+if (_accionEnCurso) return;
+setState(() => _accionEnCurso = true);
+try {
+final db = await DBHelper.database;
+final cotId = intVal(cotizacionInput, 'id');
+Map<String, dynamic> cotizacion = cotizacionInput;
+if (cotId > 0) {
+final frescas = await db.query('cotizaciones',
+where: 'id = ?', whereArgs: [cotId], limit: 1);
+if (frescas.isNotEmpty) {
+cotizacion = Map<String, dynamic>.from(frescas.first);
+}
+}
+final items = await _obtenerItemsCotizacion(cotizacion);
+items.sort((a, b) {
+const orden = [
+'BASE_PALET',
+'ACCESORIOS',
+'LATERALES',
+'FRENTES',
+'TAPA'
+];
+final subA = _detectarSubensambleDesdeDetalle(txt(a, 'detalle_corte'));
+final subB = _detectarSubensambleDesdeDetalle(txt(b, 'detalle_corte'));
+return orden.indexOf(subA).compareTo(orden.indexOf(subB));
+});
+final cfg = _leerConfigDiseno(cotizacion);
+final largo = numVal(cotizacion, 'largo_in', def: 48);
+final ancho = numVal(cotizacion, 'ancho_in', def: 40);
+final alto = numVal(cotizacion, 'alto_in', def: 6);
+final tipo = txt(cotizacion, 'tipo_producto', def: 'TARIMA');
+final tieneAccesorios = cfg['accPostesEsquina'] == true ||
+items.any((it) =>
+_detectarSubensambleDesdeDetalle(txt(it, 'detalle_corte')) ==
+'ACCESORIOS');
+final accPosteH = numVal(cfg, 'accAlturaPosteIn', def: 30.0);
+final accMarcoTecho = cfg.containsKey('accLarguerosSup')
+? (cfg['accLarguerosSup'] == true)
+: items.any((it) =>
+txt(it, 'detalle_corte').toLowerCase().contains('techo'));
+final accGrapas = cfg.containsKey('accGrapas')
+? (cfg['accGrapas'] == true)
+: tieneAccesorios;
+final hMedInt = cfg['hMedidaInterior'] == true;
+final hTipoBase = txt(cfg, 'hTipoBase', def: 'BARROTE');
+final hLatPost = intVal(cfg, 'hLatPostes', def: 3);
+final hLatTrav = intVal(cfg, 'hLatTravesanos', def: 3);
+final hLatDiag = txt(cfg, 'hLatDiagTipo', def: 'En V (2 por lado)');
+final hLatDiagCl = txt(cfg, 'hLatDiagClaro', def: 'Todos los claros');
+final hCabPost = intVal(cfg, 'hCabPostes', def: 2);
+final hCabTrav = intVal(cfg, 'hCabTravesanos', def: 3);
+final hCabDiag = txt(cfg, 'hCabDiagTipo', def: '1 Diagonal (/)');
+final hTapaTab = intVal(cfg, 'hTapaTablas', def: 5);
+final hTapaBar = intVal(cfg, 'hTapaBarrotes', def: 2);
+final hTapaBarLargo = cfg['hTapaBarAlLargo'] == true;
+final hConTap = cfg['hConTapa'] != false;
+final planoPrincipalBytes = await _renderizarWidgetPlano(
+Modelador3DTarima(
+largoIn: largo,
+anchoIn: ancho,
+altoIn: alto,
+tipoProducto: tipo,
+tablasSup: intVal(cfg, 'tablasSup', def: 7),
+supAlLargo: cfg['supAlLargo'] == true,
+gSupIn: numVal(cfg, 'gSupIn', def: 0.75),
+aSupIn: numVal(cfg, 'aSupIn', def: 3.5),
+conTablasPunta: cfg['conTablasPunta'] == true,
+aSupPuntaIn: numVal(cfg, 'aSupPuntaIn', def: 5.5),
+tablasInf: intVal(cfg, 'tablasInf', def: 3),
+infAlLargo: cfg['infAlLargo'] == true,
+gInfIn: numVal(cfg, 'gInfIn', def: 0.75),
+aInfIn: numVal(cfg, 'aInfIn', def: 3.5),
+taconesLargo: intVal(cfg, 'taconesLargo', def: 3),
+taconesAncho: intVal(cfg, 'taconesAncho', def: 3),
+barroteAlLargo: cfg['barroteAlLargo'] != false,
+gTacIn: numVal(cfg, 'gTacIn', def: 3.5),
+aTacIn: numVal(cfg, 'aTacIn', def: 3.5),
+hTacIn: numVal(cfg, 'hTacIn', def: 4.0),
+dosTiposTacon: cfg['dosTiposTacon'] == true,
+gTac2In: numVal(cfg, 'gTac2In', def: 4.0),
+aTac2In: numVal(cfg, 'aTac2In', def: 5.5),
+hTac2In: numVal(cfg, 'hTac2In', def: 4.0),
+tablasEnlaceSup: intVal(cfg, 'tablasEnlaceSup', def: 3),
+tablasEnlaceInf: intVal(cfg, 'tablasEnlaceInf', def: 0),
+enlaceAlLargo: cfg['enlaceAlLargo'] != false,
+gAmarreIn: numVal(cfg, 'gAmarreIn', def: 0.75),
+aAmarreIn: numVal(cfg, 'aAmarreIn', def: 3.5),
+conSaques: tipo.toUpperCase().contains('SAQUE'),
+voladoAlaIn: numVal(cfg, 'voladoAlaIn', def: 0.0),
+hMedidaInterior: hMedInt,
+hTipoBase: hTipoBase,
+hLatPostes: hLatPost,
+hLatTravesanos: hLatTrav,
+hLatDiagTipo: hLatDiag,
+hLatDiagClaro: hLatDiagCl,
+hCabPostes: hCabPost,
+hCabTravesanos: hCabTrav,
+hCabDiagTipo: hCabDiag,
+hTapaTablas: hTapaTab,
+hTapaBarrotes: hTapaBar,
+hTapaBarAlLargo: hTapaBarLargo,
+hConTapa: hConTap,
+modoLaminaPdf: true,
+accPostesEsquina: tieneAccesorios,
+accAlturaPosteIn: accPosteH,
+accLarguerosSup: accMarcoTecho,
+accGrapas: accGrapas,
+itemsDespiece: items,
+),
+width: 780,
+height: 330,
+);
+final Map<String, Uint8List> planosSubensambles = {};
+final tipoUp = tipo.toUpperCase();
+final List subsACapturar = [];
 if (tipoUp == 'HUACAL' || tipoUp == 'CAJA' || tipoUp == 'ESPECIAL') {
 subsACapturar.addAll(['BASE_PALET', 'LATERALES', 'CABECERAS']);
 if (hConTap) subsACapturar.add('TAPA');
@@ -470,9 +611,6 @@ tipoProducto: tipo,
 conSaques: tipoUp.contains('SAQUE'),
 hMedidaInterior: hMedInt,
 hTipoBase: hTipoBase,
-hBasePolines: hBasePol,
-hBaseTablas: hBaseTab,
-hBasePatinesInf: hBasePat,
 hLatPostes: hLatPost,
 hLatTravesanos: hLatTrav,
 hLatDiagTipo: hLatDiag,
@@ -517,92 +655,6 @@ SnackBar(content: Text('Error al generar PDF: $e')),
 if (mounted) setState(() => _accionEnCurso = false);
 }
 }
-    Future<void> _convertirAOrdenDeTrabajo(Map<String, dynamic> c) async {
-    final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
-    final cantDef = numVal(c, 'cantidad_lote', def: 50).toStringAsFixed(0);
-    final cantCtrl = TextEditingController(text: cantDef);
-
-    final confirmar = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Generar Orden de Fabricación'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Cotización #${txt(c, 'folio')} ($clienteNombre)\nProducto: ${txt(c, 'nombre_proyecto')}',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: cantCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Cantidad de piezas a fabricar',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.verdeBosque,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Crear Orden'),
-          ),
-        ],
-      ),
-    );
-    if (confirmar != true) return;
-
-    try {
-      final folio = await _generarFolioOrdenAscendente();
-      final cant = double.tryParse(cantCtrl.text) ?? 1.0;
-
-      await _guardarSeguro('ordenes_fabricacion', {
-        'folio': folio,
-        'cliente': clienteNombre,
-        'producto': txt(c, 'nombre_proyecto'),
-        'tipo_producto': txt(c, 'tipo_producto', def: 'TARIMA'),
-        'largo_in': numVal(c, 'largo_in'),
-        'ancho_in': numVal(c, 'ancho_in'),
-        'alto_in': numVal(c, 'alto_in'),
-        'cantidad': cant > 0 ? cant : 1.0,
-        'precio_unitario': numVal(
-          c,
-          'precio_sin_iva',
-          def: numVal(c, 'precio_elegido'),
-        ),
-        'estatus': 'EN PROCESO',
-        'fecha': DateFormat('yyyy-MM-dd').format(DateTime.now()),
-        'notas':
-            'Cliente: $clienteNombre | Desde Cotización #${txt(c, 'folio')}',
-      });
-      await NubeSync.sincronizarAhora();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Orden $folio creada correctamente'),
-            backgroundColor: AppTheme.verdeBosque,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al crear orden: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _eliminarCotizacion(int id) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -643,6 +695,27 @@ if (mounted) setState(() => _accionEnCurso = false);
       }
     }
     return intVal(lista.first, 'id');
+  }
+
+  int? _buscarFijacionRecomendada(
+      List<Map<String, dynamic>> lista, double grosorTablaIn) {
+    final preferidos = grosorTablaIn >= 0.85
+        ? ['2"', '2 1/2', '2.5', '2 ', '50mm']
+        : ['1 1/4', '1 1/2', '1.25', '1.5', '32mm', '38mm'];
+    for (final m in lista) {
+      final cod = txt(m, 'codigo').toUpperCase();
+      final nom = txt(m, 'nombre').toUpperCase();
+      if (cod.startsWith('CLA') ||
+          cod.startsWith('PIJ') ||
+          cod.startsWith('GRA')) {
+        for (final pat in preferidos) {
+          if (nom.contains(pat) || cod.contains(pat)) {
+            return intVal(m, 'id');
+          }
+        }
+      }
+    }
+    return _buscarIdPorPrefijo(lista, ['PIJ', 'CLA', 'GRA']);
   }
   Future<void> _abrirFormularioCotizacion({
     Map<String, dynamic>? cotizacionEditar,
@@ -720,13 +793,13 @@ if (mounted) setState(() => _accionEnCurso = false);
         : _buscarIdPorPrefijo(materiasPrimas, ['TA']);
     int? mpHTapaId = cfg['mpHTapaId'] != null
         ? intVal(cfg, 'mpHTapaId')
-        : _buscarIdPorPrefijo(materiasPrimas, ['TA']);
+        : _buscarIdPorPrefijo(materiasPrimas, ['TA', 'TR']);
     int? mpHTapaBarId = cfg['mpHTapaBarId'] != null
         ? intVal(cfg, 'mpHTapaBarId')
         : _buscarIdPorPrefijo(materiasPrimas, ['BA', 'TA']);
     int? mpFijacionId = cfg['mpFijacionId'] != null
         ? intVal(cfg, 'mpFijacionId')
-        : _buscarIdPorPrefijo(materiasPrimas, ['CLA', 'GRA']);
+        : _buscarIdPorPrefijo(materiasPrimas, ['CLA', 'PIJ', 'GRA']);
 
     final cantClavosCtrl = TextEditingController(
       text: cfg['cantClavos'] != null
@@ -769,8 +842,14 @@ if (mounted) setState(() => _accionEnCurso = false);
     bool accLarguerosSup = cfg['accLarguerosSup'] == true;
     bool accGrapas = cfg['accGrapas'] == true;
 
+    // Parámetros completos de Huacal y Caja Cerrada
     bool hMedidaInterior = cfg['hMedidaInterior'] == true;
     String hTipoBase = txt(cfg, 'hTipoBase', def: 'BARROTE');
+    String cPisoForro = txt(cfg, 'cPisoForro', def: 'DUELA');
+    String cLatForro = txt(cfg, 'cLatForro', def: 'DUELA');
+    String cCabForro = txt(cfg, 'cCabForro', def: 'DUELA');
+    String cTapaForro = txt(cfg, 'cTapaForro', def: 'DUELA');
+
     int hLatPostes = intVal(cfg, 'hLatPostes', def: 3);
     int hLatTravesanos = intVal(cfg, 'hLatTravesanos', def: 3);
     String hLatDiagTipo =
@@ -779,15 +858,29 @@ if (mounted) setState(() => _accionEnCurso = false);
         txt(cfg, 'hLatDiagClaro', def: 'Todos los claros');
     int? mpHParedId = cfg['mpHParedId'] != null
         ? intVal(cfg, 'mpHParedId')
-        : _buscarIdPorPrefijo(materiasPrimas, ['TA']);
+        : _buscarIdPorPrefijo(materiasPrimas, ['TA', 'TR']);
     int? mpHPosteId = cfg['mpHPosteId'] != null
         ? intVal(cfg, 'mpHPosteId')
         : _buscarIdPorPrefijo(materiasPrimas, ['BA', 'PO']);
+    final lDiagLatCtrl = TextEditingController(
+        text: cfg['lDiagLatIn'] != null && numVal(cfg, 'lDiagLatIn') > 0
+            ? _formatearUnidad(numVal(cfg, 'lDiagLatIn'), usarCm)
+            : '');
 
     int hCabPostes = intVal(cfg, 'hCabPostes', def: 2);
     int hCabTravesanos = intVal(cfg, 'hCabTravesanos', def: 3);
     String hCabDiagTipo =
         txt(cfg, 'hCabDiagTipo', def: '1 Diagonal (/)');
+    int? mpHCabParedId = cfg['mpHCabParedId'] != null
+        ? intVal(cfg, 'mpHCabParedId')
+        : mpHParedId;
+    int? mpHCabPosteId = cfg['mpHCabPosteId'] != null
+        ? intVal(cfg, 'mpHCabPosteId')
+        : mpHPosteId;
+    final lDiagCabCtrl = TextEditingController(
+        text: cfg['lDiagCabIn'] != null && numVal(cfg, 'lDiagCabIn') > 0
+            ? _formatearUnidad(numVal(cfg, 'lDiagCabIn'), usarCm)
+            : '');
 
     bool hConTapa = cfg['hConTapa'] != false;
     int hTapaTablas = intVal(cfg, 'hTapaTablas', def: 5);
@@ -891,6 +984,8 @@ if (mounted) setState(() => _accionEnCurso = false);
                 aSupPuntaCtrl,
                 hTacCtrl,
                 hTac2Ctrl,
+                lDiagLatCtrl,
+                lDiagCabCtrl,
                 grosorMatCtrl,
                 anchoMatCtrl,
                 largoMatCtrl,
@@ -961,16 +1056,28 @@ if (mounted) setState(() => _accionEnCurso = false);
                 ? numVal(mpInfObj, 'ancho_in')
                 : 3.5;
 
+            final mpParedObj = buscarMpPorId(mpHParedId);
+            final gParedIn =
+                (mpParedObj != null && numVal(mpParedObj, 'grueso_in') > 0)
+                    ? numVal(mpParedObj, 'grueso_in')
+                    : 0.75;
+
             final cantLote = (double.tryParse(cantidadLoteCtrl.text) ?? 1.0)
                 .clamp(1.0, 999999.0);
 
             double totalPieTablar = 0.0;
             double totalPtMerma = 0.0;
-            double costoMateriales = 0.0;
+            double costoItemsLista = 0.0;
+            bool tieneFleteEnLista = false;
+            bool tieneCertEnLista = false;
+
             for (final it in itemsMateriales) {
+              final codIt = txt(it, 'mp_codigo').toUpperCase();
+              if (codIt == 'FLETE') tieneFleteEnLista = true;
+              if (codIt == 'NIMF-15') tieneCertEnLista = true;
               totalPieTablar += numVal(it, 'pie_tablar');
               totalPtMerma += numVal(it, 'pt_merma');
-              costoMateriales += numVal(it, 'subtotal');
+              costoItemsLista += numVal(it, 'subtotal');
             }
 
             final resIng = IngenieriaTarimas.calcularResistenciaYPeso(
@@ -993,7 +1100,9 @@ if (mounted) setState(() => _accionEnCurso = false);
 
             final flete = double.tryParse(fleteCtrl.text) ?? 0.0;
             final certificado = double.tryParse(certificadoCtrl.text) ?? 0.0;
-            final costoTotal = costoMateriales + flete + certificado;
+            final costoTotal = costoItemsLista +
+                (tieneFleteEnLista ? 0.0 : flete) +
+                (tieneCertEnLista ? 0.0 : certificado);
 
             final margenPct = double.tryParse(margenCtrl.text) ?? 30.0;
             final factorMargen =
@@ -1083,23 +1192,22 @@ if (mounted) setState(() => _accionEnCurso = false);
                   : '';
               final lMadreVal = lMadrePreview > 0 ? lMadrePreview : 96.0;
               final detalle = esMaderaPT
-                  ? '$prefijoSub$rolTxt${gPreview.toStringAsFixed(2)}" x ${aPreview.toStringAsFixed(2)}" x ${lPreview.toStringAsFixed(1)}" ($cortesPorMadrePrev c/madre ${lMadreVal.toStringAsFixed(0)}")'
-                  : '$prefijoSub$rolTxt$unidadActual';
-
-              setStateSheet(() {
-                itemsMateriales.add({
-                  'mp_codigo': txt(mpActual, 'codigo'),
-                  'mp_nombre': txt(mpActual, 'nombre'),
-                  'unidad': unidadActual,
-                  'subensamble': subParaGuardar,
-                  'detalle_corte': detalle,
-                  'cantidad': cant,
-                  'pie_tablar': pt,
-                  'pt_merma': merma,
-                  'largo_madre_in': lMadreVal,
-                  'costo_unitario': costoBaseActual,
-                  'subtotal': subtotal,
-                });
+? '$prefijoSub$rolTxt${gPreview.toStringAsFixed(2)}" x ${aPreview.toStringAsFixed(2)}" x ${lPreview.toStringAsFixed(1)}" ($cortesPorMadrePrev c/madre ${lMadreVal.toStringAsFixed(0)}")'
+: '$prefijoSub$rolTxt$unidadActual';
+setStateSheet(() {
+itemsMateriales.add({
+'mp_codigo': txt(mpActual, 'codigo'),
+'mp_nombre': txt(mpActual, 'nombre'),
+'unidad': unidadActual,
+'subensamble': subParaGuardar,
+'detalle_corte': detalle,
+'cantidad': cant,
+'pie_tablar': pt,
+'pt_merma': merma,
+'largo_madre_in': lMadreVal,
+'costo_unitario': costoBaseActual,
+'subtotal': subtotal,
+});
 rolPiezaCtrl.clear();
 });
 }
@@ -1121,8 +1229,17 @@ final mpAm = buscarMpPorId(mpAmarreId)!;
 final mpInf = buscarMpPorId(mpInfId)!;
 final mpPared = buscarMpPorId(mpHParedId)!;
 final mpPoste = buscarMpPorId(mpHPosteId)!;
+final mpCabPared = buscarMpPorId(mpHCabParedId)!;
+final mpCabPoste = buscarMpPorId(mpHCabPosteId)!;
 final mpTapa = buscarMpPorId(mpHTapaId)!;
 final mpTapaBar = buscarMpPorId(mpHTapaBarId)!;
+// Selección inteligente de fijación según grosor de madera
+final maxGrosorTabla = esHuacalOCaja
+? (gSupIn > gParedIn ? gSupIn : gParedIn)
+: gSupIn;
+final idFijAuto = _buscarFijacionRecomendada(
+materiasPrimas, maxGrosorTabla);
+mpFijacionId ??= idFijAuto;
 final mpFij = buscarMpPorId(mpFijacionId)!;
 void addAuto(
 String sub,
@@ -1183,24 +1300,61 @@ itemsMateriales.add({
 'subtotal': ptTot * cUnit,
 });
 }
+void addTableroHoja(
+String sub,
+Map<String, dynamic> mp,
+String rol,
+double largoPieza,
+double anchoPieza,
+double numCaras,
+) {
+final cUnit = numVal(mp, 'costo_unitario');
+final areaPieza = largoPieza * anchoPieza * numCaras;
+const areaHoja4x8 = 96.0 * 48.0;
+final hojas = (areaPieza / areaHoja4x8) * 1.08;
+final g =
+numVal(mp, 'grueso_in') > 0 ? numVal(mp, 'grueso_in') : 0.5;
+itemsMateriales.add({
+'mp_codigo': txt(mp, 'codigo'),
+'mp_nombre': txt(mp, 'nombre'),
+'unidad': 'hoja',
+'subensamble': sub,
+'detalle_corte':
+'[$sub] $rol Tablero (${g.toStringAsFixed(2)}" x ${largoPieza.toStringAsFixed(1)}" x ${anchoPieza.toStringAsFixed(1)}")',
+'cantidad': double.parse(hojas.toStringAsFixed(2)),
+'pie_tablar': 0.0,
+'pt_merma': 0.0,
+'largo_madre_in': 96.0,
+'costo_unitario': cUnit,
+'subtotal': hojas * cUnit,
+});
+}
 final baseStr = esHuacalOCaja ? hTipoBase.toUpperCase() : tipoUp;
 final baseEsTacon = baseStr.contains('TACON');
 final esCaja = tipoUp == 'CAJA';
 itemsMateriales.clear();
-// 1. BASE PALET (Misma lógica exacta para Tarima y Base de Huacal/Caja)
+// 1. BASE PALET (Tarima o Base de Huacal/Caja)
 final lSup = supAlLargo ? lBase : aBase;
-final cantSupBase =
-(esCaja) ? (aBase / aSupIn).ceil() : tablasSup;
+final double cantSupBase;
+if (esCaja && cPisoForro == 'TABLERO') {
+addTableroHoja('BASE_PALET', mpSup, 'Cubierta piso base',
+lBase, aBase, 1);
+cantSupBase = 0;
+} else {
+cantSupBase = esCaja
+? ((supAlLargo ? aBase : lBase) / aSupIn).ceil().toDouble()
+: tablasSup.toDouble();
 if (!esCaja && conTablasPunta && cantSupBase >= 2) {
 final aPunta = aSupPuntaIn > 0 ? aSupPuntaIn : 5.5;
-addAuto('BASE_PALET', mpSup, 'Tabla punta cama superior', lSup,
-2,
+addAuto('BASE_PALET', mpSup, 'Tabla punta cama superior',
+lSup, 2,
 anchoOverride: aPunta);
 addAuto('BASE_PALET', mpSup, 'Tabla cama superior', lSup,
-(cantSupBase - 2).toDouble());
+cantSupBase - 2);
 } else {
 addAuto('BASE_PALET', mpSup, 'Tabla cama superior', lSup,
-cantSupBase.toDouble());
+cantSupBase);
+}
 }
 if (baseEsTacon) {
 final totalTac = taconesLargo * taconesAncho;
@@ -1242,21 +1396,42 @@ final lInf = infAlLargo ? lBase : aBase;
 addAuto('BASE_PALET', mpInf, 'Tabla patín inferior', lInf,
 tablasInf.toDouble());
 }
-// 2. CUERPO DE HUACAL / CAJA (Si aplica)
+// 2. CUERPO DE HUACAL / CAJA CERRADA
 int piezasParedes = 0;
 if (esHuacalOCaja) {
 final aPared = numVal(mpPared, 'ancho_in') > 0
 ? numVal(mpPared, 'ancho_in')
 : 3.5;
+final aCabPared = numVal(mpCabPared, 'ancho_in') > 0
+? numVal(mpCabPared, 'ancho_in')
+: 3.5;
 final altBaseReal = baseEsTacon ? (hTacIn + 2.25) : 5.0;
 final hPosteLibre = (hExt - altBaseReal).clamp(10.0, 140.0);
+// Costados / Laterales (x2)
 addAuto('LATERALES', mpPoste, 'Poste vertical costado (×2)',
 hPosteLibre, (hLatPostes * 2).toDouble());
-final cantTravLat = esCaja
-? (hPosteLibre / aPared).ceil() * 2
-: hLatTravesanos * 2;
+if (esCaja && cLatForro == 'TABLERO') {
+addTableroHoja('LATERALES', mpPared,
+'Forro costado (×2 lados)', lBase, hPosteLibre, 2);
+if (hLatTravesanos > 0) {
+addAuto('LATERALES', mpPoste,
+'Cinturón bastidor costado (×2)', lBase,
+(hLatTravesanos * 2).toDouble());
+}
+} else if (esCaja) {
+final cantDuelaLat = (hPosteLibre / aPared).ceil() * 2;
+addAuto('LATERALES', mpPared,
+'Duela cerrada costado (×2 lados)', lBase,
+cantDuelaLat.toDouble());
+if (hLatTravesanos > 0) {
+addAuto('LATERALES', mpPoste,
+'Cinturón refuerzo costado (×2)', lBase,
+(hLatTravesanos * 2).toDouble());
+}
+} else {
 addAuto('LATERALES', mpPared, 'Larguero costado (×2 lados)',
-lBase, cantTravLat.toDouble());
+lBase, (hLatTravesanos * 2).toDouble());
+}
 if (!hLatDiagTipo.contains('Sin')) {
 final numClaros = (hLatPostes - 1).clamp(1, 5);
 final clarosActivos = hLatDiagClaro == 'Todos los claros'
@@ -1270,48 +1445,83 @@ hLatDiagTipo.contains('X'))
 : 1.0;
 final nDiagL = clarosActivos * multTipo * 2.0;
 final anchoClaro = lBase / numClaros;
-final lDiagL = ((anchoClaro /
+final lDiagManualLat =
+_leerEnPulgadas(lDiagLatCtrl.text, usarCm);
+final lDiagL = lDiagManualLat > 0
+? lDiagManualLat
+: ((anchoClaro /
 (hLatDiagTipo.contains('V') ? 2.0 : 1.0)) *
 0.75 +
 hPosteLibre * 0.75);
 addAuto('LATERALES', mpPared,
 'Diagonal costado ($hLatDiagClaro)', lDiagL, nDiagL);
 }
+// Frentes / Cabeceras (x2)
 final postesInterCab = (hCabPostes - 2).clamp(0, 4) * 2;
 if (postesInterCab > 0) {
-addAuto('FRENTES', mpPoste, 'Poste central cabecera (×2)',
+addAuto('FRENTES', mpCabPoste, 'Poste central cabecera (×2)',
 hPosteLibre, postesInterCab.toDouble());
 }
-final cantTravCab = esCaja
-? (hPosteLibre / aPared).ceil() * 2
-: hCabTravesanos * 2;
-addAuto('FRENTES', mpPared, 'Travesaño cabecera (×2 frentes)',
-aBase, cantTravCab.toDouble());
+if (esCaja && cCabForro == 'TABLERO') {
+addTableroHoja('FRENTES', mpCabPared,
+'Forro cabecera (×2 frentes)', aBase, hPosteLibre, 2);
+if (hCabTravesanos > 0) {
+addAuto('FRENTES', mpCabPoste,
+'Cinturón bastidor cabecera (×2)', aBase,
+(hCabTravesanos * 2).toDouble());
+}
+} else if (esCaja) {
+final cantDuelaCab = (hPosteLibre / aCabPared).ceil() * 2;
+addAuto('FRENTES', mpCabPared,
+'Duela cerrada cabecera (×2 frentes)', aBase,
+cantDuelaCab.toDouble());
+if (hCabTravesanos > 0) {
+addAuto('FRENTES', mpCabPoste,
+'Cinturón refuerzo cabecera (×2)', aBase,
+(hCabTravesanos * 2).toDouble());
+}
+} else {
+addAuto('FRENTES', mpCabPared,
+'Travesaño cabecera (×2 frentes)', aBase,
+(hCabTravesanos * 2).toDouble());
+}
 if (!hCabDiagTipo.contains('Sin')) {
 final nDiagC = hCabDiagTipo.contains('V') ||
 hCabDiagTipo.contains('X')
 ? 4.0
 : 2.0;
-final lDiagC =
-((aBase / (hCabDiagTipo.contains('V') ? 2.0 : 1.0)) *
-0.7 +
-hPosteLibre * 0.7);
-addAuto('FRENTES', mpPared, 'Diagonal refuerzo cabecera',
+final lDiagManualCab =
+_leerEnPulgadas(lDiagCabCtrl.text, usarCm);
+final lDiagC = lDiagManualCab > 0
+? lDiagManualCab
+: ((aBase / (hCabDiagTipo.contains('V') ? 2.0 : 1.0)) *
+0.75 +
+hPosteLibre * 0.75);
+addAuto('FRENTES', mpCabPared, 'Diagonal refuerzo cabecera',
 lDiagC, nDiagC);
 }
+// Tapa Superior (x1)
 if (hConTapa) {
 if (hTapaBarrotes > 0) {
 final lBarTapa = hTapaBarAlLargo ? lBase : aBase;
 addAuto('TAPA', mpTapaBar, 'Barrote amarre tapa', lBarTapa,
 hTapaBarrotes.toDouble());
 }
+if (esCaja && cTapaForro == 'TABLERO') {
+addTableroHoja('TAPA', mpTapa, 'Cubierta tapa superior',
+lBase, aBase, 1);
+} else {
+final aTapa = numVal(mpTapa, 'ancho_in') > 0
+? numVal(mpTapa, 'ancho_in')
+: 3.5;
 final cantTabTapa = esCaja
-? (aBase / aPared).ceil().toDouble()
+? (aBase / aTapa).ceil().toDouble()
 : hTapaTablas.toDouble();
 addAuto('TAPA', mpTapa, 'Tabla cubierta tapa', lBase,
 cantTabTapa);
 }
-piezasParedes = cantTravLat + cantTravCab + 12;
+}
+piezasParedes = (hLatTravesanos + hCabTravesanos + 6) * 2;
 } else if (accPostesEsquina) {
 final hPoste = accAlturaPosteIn > 0 ? accAlturaPosteIn : 30.0;
 addAuto('ACCESORIOS', mpTac, 'Poste esquinero interior caja',
@@ -1323,7 +1533,7 @@ addAuto('ACCESORIOS', mpSup, 'Travesaño techo/frente caja',
 aBase, 2);
 }
 }
-// 3. FIJACIÓN (Clavos con 4 niveles reales de cruces o captura manual)
+// 3. FIJACIÓN (Clavos / Pijas según espesor de madera)
 if (_obtenerUnidad(mpFij) != 'PT') {
 final crucesAmSup = baseEsTacon
 ? tablasEnlaceSup *
@@ -1339,7 +1549,7 @@ final apoyosSup = (baseEsTacon && tablasEnlaceSup > 0)
 final apoyosInf = (baseEsTacon && tablasEnlaceInf > 0)
 ? tablasEnlaceInf
 : (infAlLargo ? taconesAncho : taconesLargo);
-final crucesTabSup = cantSupBase * apoyosSup;
+final crucesTabSup = cantSupBase.round() * apoyosSup;
 final crucesTabInf = tablasInf * apoyosInf;
 final sugeridoClavos = (((crucesAmSup +
 crucesAmInf +
@@ -1356,9 +1566,44 @@ if (manualClavos < 0) {
 cantClavosCtrl.text = sugeridoClavos.toStringAsFixed(0);
 }
 if (cantClavos > 0) {
-addAuto('BASE_PALET', mpFij, 'Fijación armado', 0,
-cantClavos);
+final etiquetaFij = maxGrosorTabla >= 0.85
+? 'Fijación (Pija/Clavo 2" rec. tabla >= 1")'
+: 'Fijación (Pija/Clavo 1 1/4"-1 1/2" rec.)';
+addAuto('BASE_PALET', mpFij, etiquetaFij, 0, cantClavos);
 }
+}
+// 4. FLETE Y TRATAMIENTO TÉRMICO HT (Visibles en desglose y PDF)
+final fleteAct = double.tryParse(fleteCtrl.text) ?? 0.0;
+final certAct = double.tryParse(certificadoCtrl.text) ?? 0.0;
+if (fleteAct > 0) {
+itemsMateriales.add({
+'mp_codigo': 'FLETE',
+'mp_nombre': 'Flete y Logística de Entrega (x pza)',
+'unidad': 'serv',
+'subensamble': 'BASE_PALET',
+'detalle_corte': '[BASE_PALET] Servicio de transporte',
+'cantidad': 1.0,
+'pie_tablar': 0.0,
+'pt_merma': 0.0,
+'largo_madre_in': 0.0,
+'costo_unitario': fleteAct,
+'subtotal': fleteAct,
+});
+}
+if (certAct > 0) {
+itemsMateriales.add({
+'mp_codigo': 'NIMF-15',
+'mp_nombre': 'Tratamiento Térmico HT / Certificado NIMF-15',
+'unidad': 'serv',
+'subensamble': 'BASE_PALET',
+'detalle_corte': '[BASE_PALET] Horno HT + Sello IPPC',
+'cantidad': 1.0,
+'pie_tablar': 0.0,
+'pt_merma': 0.0,
+'largo_madre_in': 0.0,
+'costo_unitario': certAct,
+'subtotal': certAct,
+});
 }
 }
 final sufijoU = usarCm ? 'cm' : 'in';
@@ -1407,6 +1652,7 @@ final sufijoU = usarCm ? 'cm' : 'in';
             final String baseActualUp =
                 esHuacalOCaja ? hTipoBase.toUpperCase() : tipoUp;
             final bool mostrarBaseTacon = baseActualUp.contains('TACON');
+            final bool esCajaActual = tipoUp == 'CAJA';
 
             List<Widget> construirCapasBasePalet() {
               return [
@@ -1416,23 +1662,56 @@ final sufijoU = usarCm ? 'cm' : 'in';
                       : 'A. Cama Superior',
                   child: Column(
                     children: [
+                      if (esCajaActual) ...[
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                                value: 'DUELA',
+                                label: Text('Duela / Tabla Cerrada',
+                                    style: TextStyle(fontSize: 11))),
+                            ButtonSegment(
+                                value: 'TABLERO',
+                                label: Text('Tablero Triplay / OSB',
+                                    style: TextStyle(fontSize: 11))),
+                          ],
+                          selected: {cPisoForro},
+                          onSelectionChanged: (s) =>
+                              setStateSheet(() => cPisoForro = s.first),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
                       dropdownMpCapa(
-                        label: 'Código Madera Cama Superior / Piso',
+                        label: (esCajaActual && cPisoForro == 'TABLERO')
+                            ? 'Código Tablero Triplay / OSB Piso'
+                            : 'Código Madera Cama Superior / Piso',
                         value: mpSupId,
-                        onChanged: (id) => setStateSheet(() => mpSupId = id),
+                        onChanged: (id) {
+                          setStateSheet(() {
+                            mpSupId = id;
+                            final mpSel = buscarMpPorId(id);
+                            final gSel = mpSel != null
+                                ? numVal(mpSel, 'grueso_in')
+                                : 0.75;
+                            mpFijacionId = _buscarFijacionRecomendada(
+                                materiasPrimas, gSel);
+                          });
+                        },
                       ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          if (tipoUp != 'CAJA')
+                          if (!esCajaActual)
                             _contadorMini('Tablas', tablasSup, (n) {
                               setStateSheet(
                                   () => tablasSup = n.clamp(2, 20));
                             })
                           else
-                            const Chip(
-                              label: Text('Piso Cerrado Auto',
-                                  style: TextStyle(fontSize: 11)),
+                            Chip(
+                              label: Text(
+                                  cPisoForro == 'TABLERO'
+                                      ? 'Hoja Triplay / OSB'
+                                      : 'Duela Cerrada Auto',
+                                  style: const TextStyle(fontSize: 11)),
                             ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -1444,7 +1723,7 @@ final sufijoU = usarCm ? 'cm' : 'in';
                           ),
                         ],
                       ),
-                      if (tipoUp != 'CAJA') ...[
+                      if (!esCajaActual) ...[
                         const SizedBox(height: 6),
                         Row(
                           children: [
@@ -1542,46 +1821,46 @@ final sufijoU = usarCm ? 'cm' : 'in';
                                 flex: 2,
                                 child: TextField(
                                   controller: hTac2Ctrl,
-                                  decoration: InputDecoration(
-                                    labelText: 'Corte Orilla ($sufijoU)',
-                                    isDense: true,
-                                  ),
-                                  onChanged: (v) => setStateSheet(() {}),
-                                ),
-                              ),
-                            ],
-                          ),
-                      ] else ...[
-                        Row(
-                          children: [
-                            _contadorMini(
-                                'Barrotes',
-                                barroteAlLargo ? taconesAncho : taconesLargo,
-                                (n) {
-                              setStateSheet(() {
-                                final v = n.clamp(2, 6);
-                                if (barroteAlLargo) {
-                                  taconesAncho = v;
-                                } else {
-                                  taconesLargo = v;
-                                }
-                              });
-                            }),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _selectorSentido(
-                                alLargo: barroteAlLargo,
-                                onChanged: (v) =>
-                                    setStateSheet(() => barroteAlLargo = v),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
+decoration: InputDecoration(
+labelText: 'Corte Orilla ($sufijoU)',
+isDense: true,
+),
+onChanged: (v) => setStateSheet(() {}),
+),
+),
+],
+),
+] else ...[
+Row(
+children: [
+_contadorMini(
+'Barrotes',
+barroteAlLargo ? taconesAncho : taconesLargo,
+(n) {
+setStateSheet(() {
+final v = n.clamp(2, 6);
+if (barroteAlLargo) {
+taconesAncho = v;
+} else {
+taconesLargo = v;
+}
+});
+}),
+const SizedBox(width: 8),
+Expanded(
+child: _selectorSentido(
+alLargo: barroteAlLargo,
+onChanged: (v) =>
+setStateSheet(() => barroteAlLargo = v),
+),
+),
+],
+),
+],
+],
+),
+),
+const SizedBox(height: 8),
 if (mostrarBaseTacon) ...[
 _capaBox(
 titulo: 'C. Entrelazado / Amarres de Tacón',
@@ -1650,6 +1929,12 @@ setStateSheet(() => infAlLargo = v),
 ),
 ];
 }
+final double maxGrosorActual = esHuacalOCaja
+? (gSupIn > gParedIn ? gSupIn : gParedIn)
+: gSupIn;
+final String recomendacionFijacionTxt = maxGrosorActual >= 0.85
+? 'Recomendación técnica: Tabla >= 1" (${maxGrosorActual.toStringAsFixed(2)}") -> Usar Pija / Clavo de 2" a 2 1/2"'
+: 'Recomendación técnica: Tabla ${maxGrosorActual.toStringAsFixed(2)}" (< 1") -> Usar Pija / Clavo de 1 1/4" a 1 1/2"';
 return Container(
 height: MediaQuery.of(ctx).size.height * 0.94,
 decoration: const BoxDecoration(
@@ -1958,15 +2243,51 @@ titulo:
 'E. Costados / Laterales (×2 Piezas)',
 child: Column(
 children: [
+if (esCajaActual) ...[
+SegmentedButton(
+segments: const [
+ButtonSegment(
+value: 'DUELA',
+label: Text(
+'Forro Duela / Tabla',
+style: TextStyle(
+fontSize: 11))),
+ButtonSegment(
+value: 'TABLERO',
+label: Text(
+'Tablero Triplay / OSB',
+style: TextStyle(
+fontSize: 11))),
+],
+selected: {cLatForro},
+onSelectionChanged: (s) =>
+setStateSheet(() =>
+cLatForro = s.first),
+),
+const SizedBox(height: 6),
+],
 dropdownMpCapa(
-label: 'Código Madera Paredes',
+label: (esCajaActual &&
+cLatForro == 'TABLERO')
+? 'Código Tablero Triplay / OSB Costado'
+: 'Código Madera Paredes Costado',
 value: mpHParedId,
-onChanged: (id) => setStateSheet(
-() => mpHParedId = id),
+onChanged: (id) {
+setStateSheet(() {
+mpHParedId = id;
+final mpSel = buscarMpPorId(id);
+final gSel = mpSel != null
+? numVal(mpSel, 'grueso_in')
+: 0.75;
+mpFijacionId =
+_buscarFijacionRecomendada(
+materiasPrimas, gSel);
+});
+},
 ),
 const SizedBox(height: 6),
 dropdownMpCapa(
-label: 'Código Poste Vertical',
+label: 'Código Poste / Bastidor Costado',
 value: mpHPosteId,
 onChanged: (id) => setStateSheet(
 () => mpHPosteId = id),
@@ -1983,12 +2304,14 @@ hLatDiagClaro =
 });
 }),
 const SizedBox(width: 6),
-if (tipoUp != 'CAJA')
-_contadorMini('Largueros/lado',
+_contadorMini(
+esCajaActual
+? 'Cinturones/lado'
+: 'Largueros/lado',
 hLatTravesanos, (n) {
 setStateSheet(() =>
 hLatTravesanos =
-n.clamp(2, 12));
+n.clamp(0, 12));
 }),
 ],
 ),
@@ -2058,6 +2381,18 @@ setStateSheet(
 }
 },
 ),
+const SizedBox(height: 6),
+TextField(
+controller: lDiagLatCtrl,
+decoration: InputDecoration(
+labelText:
+'Largo Corte Diagonal Costado ($sufijoU)',
+hintText: 'Auto si se deja vacío',
+isDense: true,
+),
+onChanged: (v) =>
+setStateSheet(() {}),
+),
 ],
 ],
 ),
@@ -2068,6 +2403,46 @@ titulo:
 'F. Frentes / Cabeceras (×2 Piezas)',
 child: Column(
 children: [
+if (esCajaActual) ...[
+SegmentedButton(
+segments: const [
+ButtonSegment(
+value: 'DUELA',
+label: Text(
+'Forro Duela / Tabla',
+style: TextStyle(
+fontSize: 11))),
+ButtonSegment(
+value: 'TABLERO',
+label: Text(
+'Tablero Triplay / OSB',
+style: TextStyle(
+fontSize: 11))),
+],
+selected: {cCabForro},
+onSelectionChanged: (s) =>
+setStateSheet(() =>
+cCabForro = s.first),
+),
+const SizedBox(height: 6),
+],
+dropdownMpCapa(
+label: (esCajaActual &&
+cCabForro == 'TABLERO')
+? 'Código Tablero Triplay / OSB Cabecera'
+: 'Código Madera Paredes Cabecera',
+value: mpHCabParedId,
+onChanged: (id) => setStateSheet(
+() => mpHCabParedId = id),
+),
+const SizedBox(height: 6),
+dropdownMpCapa(
+label: 'Código Poste / Bastidor Cabecera',
+value: mpHCabPosteId,
+onChanged: (id) => setStateSheet(
+() => mpHCabPosteId = id),
+),
+const SizedBox(height: 6),
 Row(
 children: [
 _contadorMini('Postes/frente',
@@ -2076,12 +2451,14 @@ setStateSheet(() => hCabPostes =
 n.clamp(2, 5));
 }),
 const SizedBox(width: 6),
-if (tipoUp != 'CAJA')
-_contadorMini('Travesaños',
+_contadorMini(
+esCajaActual
+? 'Cinturones/frente'
+: 'Travesaños',
 hCabTravesanos, (n) {
 setStateSheet(() =>
 hCabTravesanos =
-n.clamp(2, 12));
+n.clamp(0, 12));
 }),
 ],
 ),
@@ -2116,6 +2493,20 @@ setStateSheet(
 }
 },
 ),
+if (!hCabDiagTipo.contains('Sin')) ...[
+const SizedBox(height: 6),
+TextField(
+controller: lDiagCabCtrl,
+decoration: InputDecoration(
+labelText:
+'Largo Corte Diagonal Cabecera ($sufijoU)',
+hintText: 'Auto si se deja vacío',
+isDense: true,
+),
+onChanged: (v) =>
+setStateSheet(() {}),
+),
+],
 ],
 ),
 ),
@@ -2140,8 +2531,34 @@ onChanged: (v) => setStateSheet(
 () => hConTapa = v),
 ),
 if (hConTapa) ...[
+if (esCajaActual) ...[
+SegmentedButton(
+segments: const [
+ButtonSegment(
+value: 'DUELA',
+label: Text(
+'Cubierta Duela / Tabla',
+style: TextStyle(
+fontSize: 11))),
+ButtonSegment(
+value: 'TABLERO',
+label: Text(
+'Tablero Triplay / OSB',
+style: TextStyle(
+fontSize: 11))),
+],
+selected: {cTapaForro},
+onSelectionChanged: (s) =>
+setStateSheet(() =>
+cTapaForro = s.first),
+),
+const SizedBox(height: 6),
+],
 dropdownMpCapa(
-label: 'Código Madera Tablas Tapa',
+label: (esCajaActual &&
+cTapaForro == 'TABLERO')
+? 'Código Tablero Triplay / OSB Tapa'
+: 'Código Madera Tablas Tapa',
 value: mpHTapaId,
 onChanged: (id) => setStateSheet(
 () => mpHTapaId = id),
@@ -2149,7 +2566,7 @@ onChanged: (id) => setStateSheet(
 const SizedBox(height: 6),
 Row(
 children: [
-if (tipoUp != 'CAJA')
+if (!esCajaActual)
 _contadorMini(
 'Tablas Tapa', hTapaTablas,
 (n) {
@@ -2188,16 +2605,42 @@ onChanged: (v) => setStateSheet(
 ),
 const SizedBox(height: 8),
 _capaBox(
-titulo: 'H. Fijación (Clavo / Grapa)',
-child: Row(
+titulo:
+'H. Fijación Inteligente (Clavo / Pija)',
+child: Column(
+crossAxisAlignment:
+CrossAxisAlignment.start,
+children: [
+Container(
+padding: const EdgeInsets.symmetric(
+horizontal: 8, vertical: 5),
+margin:
+const EdgeInsets.only(bottom: 6),
+decoration: BoxDecoration(
+color: Colors.amber.shade50,
+borderRadius:
+BorderRadius.circular(6),
+border: Border.all(
+color: Colors.amber.shade300),
+),
+child: Text(
+recomendacionFijacionTxt,
+style: const TextStyle(
+fontSize: 11,
+fontWeight: FontWeight.bold,
+color: Color(0xFF78350F)),
+),
+),
+Row(
 children: [
 Expanded(
 flex: 3,
 child: dropdownMpCapa(
-label: 'Código Clavo / Fijación',
+label: 'Código Pija / Clavo',
 value: mpFijacionId,
-onChanged: (id) => setStateSheet(
-() => mpFijacionId = id),
+onChanged: (id) =>
+setStateSheet(() =>
+mpFijacionId = id),
 ),
 ),
 const SizedBox(width: 8),
@@ -2205,15 +2648,19 @@ Expanded(
 flex: 2,
 child: TextField(
 controller: cantClavosCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Cant. Clavos',
+keyboardType:
+TextInputType.number,
+decoration:
+const InputDecoration(
+labelText: 'Cant. Pijas/Clav.',
 hintText: 'Auto',
 isDense: true,
 ),
 onChanged: (v) =>
 setStateSheet(() {}),
 ),
+),
+],
 ),
 ],
 ),
@@ -2525,7 +2972,7 @@ style: const TextStyle(
 fontWeight: FontWeight.bold),
 ),
 subtitle: Text(
-'${txt(it, 'detalle_corte')} • ${numVal(it, 'pie_tablar').toStringAsFixed(2)} PT${mermaIt > 0 ? ' (incl. ${mermaIt.toStringAsFixed(2)} PT merma)' : ''}',
+'${txt(it, 'detalle_corte')}${numVal(it, 'pie_tablar') > 0 ? ' • ${numVal(it, 'pie_tablar').toStringAsFixed(2)} PT' : ''}${mermaIt > 0 ? ' (incl. ${mermaIt.toStringAsFixed(2)} PT merma)' : ''}',
 ),
 trailing: Row(
 mainAxisSize: MainAxisSize.min,
@@ -2694,7 +3141,7 @@ fontSize: 12),
 ),
 ),
 Text(
-_pesos(costoMateriales),
+_pesos(costoTotal),
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 color: AppTheme.verdeBosque,
@@ -2722,7 +3169,13 @@ decoration: const InputDecoration(
 labelText: 'Flete x Pieza ($)',
 isDense: true,
 ),
-onChanged: (v) => setStateSheet(() {}),
+onChanged: (v) {
+setStateSheet(() {
+if (itemsMateriales.isNotEmpty) {
+ejecutarExplosionLista();
+}
+});
+},
 ),
 ),
 const SizedBox(width: 10),
@@ -2735,7 +3188,13 @@ labelText:
 'Certificado NIMF-15 / HT ($)',
 isDense: true,
 ),
-onChanged: (v) => setStateSheet(() {}),
+onChanged: (v) {
+setStateSheet(() {
+if (itemsMateriales.isNotEmpty) {
+ejecutarExplosionLista();
+}
+});
+},
 ),
 ),
 ],
@@ -2784,6 +3243,9 @@ setStateSheet(() {
 fleteCtrl.text =
 (cub['flete_por_pieza'] as double)
 .toStringAsFixed(2);
+if (itemsMateriales.isNotEmpty) {
+ejecutarExplosionLista();
+}
 });
 ScaffoldMessenger.of(ctx).showSnackBar(
 SnackBar(
@@ -2943,13 +3405,11 @@ return;
 try {
 ejecutarExplosionLista();
 double ptFinal = 0.0;
-double costoMatFinal = 0.0;
+double costoTotFinal = 0.0;
 for (final it in itemsMateriales) {
 ptFinal += numVal(it, 'pie_tablar');
-costoMatFinal += numVal(it, 'subtotal');
+costoTotFinal += numVal(it, 'subtotal');
 }
-final costoTotFinal =
-costoMatFinal + flete + certificado;
 final pPropFinal = factorMargen > 0
 ? costoTotFinal / factorMargen
 : costoTotFinal;
@@ -2971,6 +3431,8 @@ final configJson = jsonEncode({
 'mpInfId': mpInfId,
 'mpHParedId': mpHParedId,
 'mpHPosteId': mpHPosteId,
+'mpHCabParedId': mpHCabParedId,
+'mpHCabPosteId': mpHCabPosteId,
 'mpHTapaId': mpHTapaId,
 'mpHTapaBarId': mpHTapaBarId,
 'mpFijacionId': mpFijacionId,
@@ -3008,13 +3470,21 @@ double.tryParse(cantClavosCtrl.text.trim()),
 'accGrapas': accGrapas,
 'hMedidaInterior': hMedidaInterior,
 'hTipoBase': hTipoBase,
+'cPisoForro': cPisoForro,
+'cLatForro': cLatForro,
+'cCabForro': cCabForro,
+'cTapaForro': cTapaForro,
 'hLatPostes': hLatPostes,
 'hLatTravesanos': hLatTravesanos,
 'hLatDiagTipo': hLatDiagTipo,
 'hLatDiagClaro': hLatDiagClaro,
+'lDiagLatIn':
+_leerEnPulgadas(lDiagLatCtrl.text, usarCm),
 'hCabPostes': hCabPostes,
 'hCabTravesanos': hCabTravesanos,
 'hCabDiagTipo': hCabDiagTipo,
+'lDiagCabIn':
+_leerEnPulgadas(lDiagCabCtrl.text, usarCm),
 'hConTapa': hConTapa,
 'hTapaTablas': hTapaTablas,
 'hTapaBarrotes': hTapaBarrotes,
@@ -3034,7 +3504,7 @@ final data = {
 ? altoIn
 : (esHuacalOCaja ? 36.0 : 5.5),
 'total_pt': ptFinal,
-'costo_materiales': costoMatFinal,
+'costo_materiales': costoTotFinal,
 'mano_obra': 0.0,
 'transporte': flete,
 'certificacion': certificado,
@@ -3065,22 +3535,22 @@ cotId =
 await _guardarSeguro('cotizaciones', data);
 }
 for (final it in itemsMateriales) {
-  await _guardarSeguro('cotizacion_items', {
-    'cotizacion_id': cotId,
-    'mp_codigo': txt(it, 'mp_codigo'),
-    'mp_nombre': txt(it, 'mp_nombre'),
-    'detalle_corte': txt(it, 'detalle_corte'),
-    'cantidad': numVal(it, 'cantidad'),
-    'pt_total': numVal(it, 'pie_tablar'),
-    'pt_merma': numVal(it, 'pt_merma'),
-    'largo_madre_in': numVal(it, 'largo_madre_in'),
-    'costo_unitario': numVal(it, 'costo_unitario'),
-    'subtotal': numVal(it, 'subtotal'),
-  });
+await guardarSeguro('cotizacion_items', {
+'cotizacion_id': cotId,
+'mp_codigo': txt(it, 'mp_codigo'),
+'mp_nombre': txt(it, 'mp_nombre'),
+'detalle_corte': txt(it, 'detalle_corte'),
+'cantidad': numVal(it, 'cantidad'),
+'pt_total': numVal(it, 'pie_tablar'),
+'pt_merma': numVal(it, 'pt_merma'),
+'largo_madre_in': numVal(it, 'largo_madre_in'),
+'costo_unitario': numVal(it, 'costo_unitario'),
+'subtotal': numVal(it, 'subtotal'),
+});
 }
 try {
-  await NubeSync.sincronizarAhora();
-} catch (_) {}
+await NubeSync.sincronizarAhora();
+} catch () {}
 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
 await _cargarCotizaciones();
 if (mounted) {
@@ -3333,10 +3803,10 @@ onPressed: () => _capturarYExportarPdf(c,
 compartir: true),
 ),
 ElevatedButton.icon(
-icon: const Icon(Icons.precision_manufacturing,
-size: 17),
-label: const Text('A Producción'),
-onPressed: () => _convertirAOrdenDeTrabajo(c),
+icon: const Icon(Icons.inventory_2, size: 17),
+label: const Text('Alta Modelo'),
+onPressed: () =>
+_darDeAltaModeloDesdeCotizacion(c),
 ),
 ],
 ),
