@@ -3187,14 +3187,18 @@ _eliminarCotizacion(intVal(c, 'id')),
 ),
 ],
 ),
-Text(cliente,
-style: const TextStyle(
-fontSize: 16, fontWeight: FontWeight.bold)),
-Text(
-'${txt(c, 'nombre_proyecto')} (\({numVal(c, 'largo_in')}" x \){numVal(c, 'ancho_in')}" x \({numVal(c, 'alto_in')}") • \){cantLote.toStringAsFixed(0)} pzas',
-style: TextStyle(color: Colors.grey.shade700),
-),
-const Divider(height: 18),
+                            Text(
+                              cliente,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              '${txt(c, 'nombre_proyecto')} (${numVal(c, 'largo_in')} x ${numVal(c, 'ancho_in')} x ${numVal(c, 'alto_in')} in) • ${cantLote.toStringAsFixed(0)} pzas',
+                              style: TextStyle(color: Colors.grey.shade700),
+                            ),
+                            const Divider(height: 18),
                             Text(
                               'Precio Unitario: ${_pesos(pUnit)} s/IVA - Total c/IVA: ${_pesos(totConIva)}',
                               style: const TextStyle(
@@ -3203,7 +3207,8 @@ const Divider(height: 18),
                                 color: Colors.green,
                               ),
                             ),
-const SizedBox(height: 10),
+                            const SizedBox(height: 10),
+
 Wrap(
 spacing: 8,
 runSpacing: 6,
