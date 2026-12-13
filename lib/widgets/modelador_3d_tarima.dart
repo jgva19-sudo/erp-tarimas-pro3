@@ -433,6 +433,7 @@ color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
 ),
 );
 }
+}
   class _Iso3DPainter extends CustomPainter {
   final Modelador3DTarima widget;
   final double rotY;
