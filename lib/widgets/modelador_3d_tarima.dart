@@ -416,24 +416,25 @@ return RepaintBoundary(key: widget.boundaryKey, child: contenido);
 }
 return contenido;
 }
-Widget _btnVista(String label, VoidCallback onTap) {
-return InkWell(
-onTap: onTap,
-child: Container(
-padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-decoration: BoxDecoration(
-color: const Color(0xFF1B4332).withOpacity(0.85),
-borderRadius: BorderRadius.circular(5),
-),
-child: Text(
-label,
-style: const TextStyle(
-color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
-),
-),
-);
+  Widget _btnVista(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B4332).withOpacity(0.85),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+              color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
 }
-}
+
   class _Iso3DPainter extends CustomPainter {
   final Modelador3DTarima widget;
   final double rotY;
