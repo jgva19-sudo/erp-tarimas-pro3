@@ -868,11 +868,11 @@ name: 'Cotizacion_$folioLimpio',
     );
   }
 
-         static Future<void> imprimirNotaEmbalaje({
+  static Future<void> imprimirNotaEmbalaje({
     Map<String, dynamic> nota = const {},
     List<Map<String, dynamic>> items = const [],
     List<Map<String, dynamic>> partidas = const [],
-    String? clienteEmisor,
+    Map<String, dynamic>? clienteEmisor,
     String? rutaCertificadoPdf,
     String? nombreCertificado,
     bool compartirDirecto = false,
@@ -886,10 +886,12 @@ name: 'Cotizacion_$folioLimpio',
     final cliente = _t(nota, 'cliente_nombre',
         def: _t(nota, 'cliente', def: 'Cliente General'));
     final proyecto = _t(nota, 'proyecto', def: _t(nota, 'notas'));
-    final emisor = (clienteEmisor ?? '').trim();
+    final emisorNombre = clienteEmisor != null
+        ? _t(clienteEmisor, 'nombre', def: _t(clienteEmisor, 'razon_social'))
+        : '';
     final membreteFinal = membrete ??
-        (emisor.isNotEmpty
-            ? emisor
+        (emisorNombre.isNotEmpty
+            ? emisorNombre
             : _t(nota, 'membrete', def: 'SOLUCIONES'));
 
     double total = 0;
@@ -979,7 +981,6 @@ name: 'Cotizacion_$folioLimpio',
           onLayout: (format) async => bytes, name: 'Nota_Embalaje_$folio');
     }
   }
-
   static Future<void> imprimirOrdenFabricacion(
     Map<String, dynamic> orden,
     List<Map<String, dynamic>> items, {
