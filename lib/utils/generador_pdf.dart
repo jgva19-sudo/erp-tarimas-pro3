@@ -552,7 +552,7 @@ headers: [
 'C. Unit',
 'Subtotal',
 ],
-data: items.map((it) {
+data: listaItems.map((it) {
 final pt = _n(it, 'pt_total', def: _n(it, 'pie_tablar'));
 return [
 _t(it, 'mp_codigo'),
@@ -868,12 +868,14 @@ name: 'Cotizacion_$folioLimpio',
     );
   }
 
-  static Future<void> imprimirNotaEmbalaje({
+    static Future<void> imprimirNotaEmbalaje({
     Map<String, dynamic> nota = const {},
     List<Map<String, dynamic>> items = const [],
+    List<Map<String, dynamic>> partidas = const [],
     bool compartirDirecto = false,
     String? membrete,
   }) async {
+    final listaItems = partidas.isNotEmpty ? partidas : items;
     final pdf = pw.Document();
     final folio = _t(nota, 'folio', def: 'EMB-001');
     final fecha = _t(nota, 'fecha',
@@ -885,10 +887,11 @@ name: 'Cotizacion_$folioLimpio',
         membrete ?? _t(nota, 'membrete', def: 'SOLUCIONES');
 
     double total = 0;
-    for (final it in items) {
+    for (final it in listaItems) {
       total += _n(it, 'subtotal');
     }
     if (total <= 0) total = _n(nota, 'total');
+
 
     pdf.addPage(
       pw.MultiPage(
