@@ -868,12 +868,13 @@ name: 'Cotizacion_$folioLimpio',
     );
   }
 
-       static Future<void> imprimirNotaEmbalaje({
+         static Future<void> imprimirNotaEmbalaje({
     Map<String, dynamic> nota = const {},
     List<Map<String, dynamic>> items = const [],
     List<Map<String, dynamic>> partidas = const [],
     String? clienteEmisor,
     String? rutaCertificadoPdf,
+    String? nombreCertificado,
     bool compartirDirecto = false,
     String? membrete,
   }) async {
