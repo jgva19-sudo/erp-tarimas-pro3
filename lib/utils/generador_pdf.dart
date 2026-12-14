@@ -894,10 +894,11 @@ name: 'Cotizacion_$folioLimpio',
             ? emisorNombre
             : _t(nota, 'membrete', def: 'SOLUCIONES'));
 
-       double total = 0;
+         double total = 0;
     for (final it in (partidas.isNotEmpty ? partidas : items)) {
       total += _n(it, 'subtotal');
     }
+
     if (total <= 0) total = _n(nota, 'total');
 
     pdf.addPage(
