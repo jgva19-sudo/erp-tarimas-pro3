@@ -894,8 +894,8 @@ name: 'Cotizacion_$folioLimpio',
             ? emisorNombre
             : _t(nota, 'membrete', def: 'SOLUCIONES'));
 
-    double total = 0;
-    for (final it in listaItems) {
+       double total = 0;
+    for (final it in (partidas.isNotEmpty ? partidas : items)) {
       total += _n(it, 'subtotal');
     }
     if (total <= 0) total = _n(nota, 'total');
@@ -947,7 +947,7 @@ name: 'Cotizacion_$folioLimpio',
             cellStyle: const pw.TextStyle(fontSize: 8.2),
             border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
             headers: ['Cant.', 'Concepto / Embalaje', 'P. Unitario', 'Subtotal'],
-            data: listaItems
+                     data: (partidas.isNotEmpty ? partidas : items)
                 .map((it) => [
                       _n(it, 'cantidad', def: 1).toStringAsFixed(0),
                       _t(it, 'descripcion',
