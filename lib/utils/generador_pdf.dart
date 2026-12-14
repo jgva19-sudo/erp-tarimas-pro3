@@ -299,7 +299,8 @@ class GeneradorPdf {
 
     final condiciones = _t(cotizacion, 'condiciones_pago',
         def: '50% anticipo al confirmar pedido y 50% contra entrega.');
-       final ing = IngenieriaTarimas.calcularResistenciaYPeso(
+
+    final ing = IngenieriaTarimas.calcularResistenciaYPeso(
       tipoProducto: tipo,
       largoIn: largoIn,
       anchoIn: anchoIn,
@@ -308,6 +309,9 @@ class GeneradorPdf {
       tablasInf: 3,
       taconesFrontales: 3,
       filasHaciaAtras: 3,
+      entrelazarSup: false,
+      entrelazarInf: false,
+      conDiagonales: true,
       piesTablaresCotizados: totalPt,
     );
     final cargaDin = (ing['carga_dinamica_kg'] as double).toStringAsFixed(0);
@@ -511,10 +515,10 @@ class GeneradorPdf {
             ),
           ] else ...[
             pw.Text(
-              'DESGLOSE INTERNO DE MATERIALES, CORTES Y SERVICIOS (POR PIEZA)',
-              style: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
+'DESGLOSE INTERNO DE MATERIALES, CORTES Y SERVICIOS (POR PIEZA)',
+style: pw.TextStyle(
+fontSize: 9,
+fontWeight: pw.FontWeight.bold,
 color: colorHeaderTabla,
 ),
 ),
@@ -864,11 +868,12 @@ name: 'Cotizacion_$folioLimpio',
     );
   }
 
-  static Future<void> imprimirNotaEmbalaje(
-    Map<String, dynamic> nota,
-    List<Map<String, dynamic>> items, [
-    bool compartir = false,
-  ]) async {
+  static Future<void> imprimirNotaEmbalaje({
+    Map<String, dynamic> nota = const {},
+    List<Map<String, dynamic>> items = const [],
+    bool compartirDirecto = false,
+    String? membrete,
+  }) async {
     final pdf = pw.Document();
     final folio = _t(nota, 'folio', def: 'EMB-001');
     final fecha = _t(nota, 'fecha',
@@ -876,7 +881,8 @@ name: 'Cotizacion_$folioLimpio',
     final cliente = _t(nota, 'cliente_nombre',
         def: _t(nota, 'cliente', def: 'Cliente General'));
     final proyecto = _t(nota, 'proyecto', def: _t(nota, 'notas'));
-    final membrete = _t(nota, 'membrete', def: 'SOLUCIONES');
+    final membreteFinal =
+        membrete ?? _t(nota, 'membrete', def: 'SOLUCIONES');
 
     double total = 0;
     for (final it in items) {
@@ -889,7 +895,7 @@ name: 'Cotizacion_$folioLimpio',
         pageFormat: PdfPageFormat.letter,
         margin: const pw.EdgeInsets.all(28),
         header: (ctx) => _construirMembreteNotaEmbalaje(
-          membreteTipo: membrete,
+          membreteTipo: membreteFinal,
           folio: folio,
           fecha: fecha,
         ),
@@ -951,8 +957,9 @@ name: 'Cotizacion_$folioLimpio',
     );
 
     final bytes = await pdf.save();
-    if (compartir) {
-      await Printing.sharePdf(bytes: bytes, filename: 'Nota_Embalaje_$folio.pdf');
+    if (compartirDirecto) {
+      await Printing.sharePdf(
+          bytes: bytes, filename: 'Nota_Embalaje_$folio.pdf');
     } else {
       await Printing.layoutPdf(
           onLayout: (format) async => bytes, name: 'Nota_Embalaje_$folio');
@@ -961,9 +968,11 @@ name: 'Cotizacion_$folioLimpio',
 
   static Future<void> imprimirOrdenFabricacion(
     Map<String, dynamic> orden,
-    List<Map<String, dynamic>> items, [
+    List<Map<String, dynamic>> items, {
     bool compartir = false,
-  ]) async {
+    bool compartirDirecto = false,
+    Uint8List? planoBytes,
+  }) async {
     final pdf = pw.Document();
     final folio = _t(orden, 'folio', def: 'OF-00001');
     final fecha = _t(orden, 'fecha',
@@ -971,6 +980,7 @@ name: 'Cotizacion_$folioLimpio',
     final cliente = _t(orden, 'cliente', def: 'Producción Interna');
     final producto = _t(orden, 'producto', def: _t(orden, 'nombre'));
     final cant = _n(orden, 'cantidad', def: 1);
+    final planoImg = planoBytes != null ? pw.MemoryImage(planoBytes) : null;
 
     pdf.addPage(
       pw.MultiPage(
@@ -990,7 +1000,19 @@ name: 'Cotizacion_$folioLimpio',
           pw.Text(
               'Medidas: ${_n(orden, 'largo_in')}" × ${_n(orden, 'ancho_in')}" × ${_n(orden, 'alto_in')}"  |  Cantidad a Fabricar: ${cant.toStringAsFixed(0)} piezas',
               style: const pw.TextStyle(fontSize: 9)),
-          pw.SizedBox(height: 10),
+          pw.SizedBox(height: 8),
+          if (planoImg != null) ...[
+            pw.Container(
+              height: 180,
+              width: double.infinity,
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey400),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Image(planoImg, fit: pw.BoxFit.contain),
+            ),
+            pw.SizedBox(height: 8),
+          ],
           if (items.isNotEmpty)
             pw.TableHelper.fromTextArray(
               headerDecoration:
@@ -1001,34 +1023,33 @@ name: 'Cotizacion_$folioLimpio',
                   fontSize: 8),
               cellStyle: const pw.TextStyle(fontSize: 8),
               border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
-              headers: ['Código', 'Material', 'Detalle de Corte', 'Cantidad'],
-              data: items
-                  .map((it) => [
-                        _t(it, 'mp_codigo'),
-                        _t(it, 'mp_nombre'),
-                        _t(it, 'detalle_corte'),
-                        _n(it, 'cantidad').toStringAsFixed(0),
-                      ])
-                  .toList(),
-            ),
-        ],
-      ),
-    );
-
-    final bytes = await pdf.save();
-    if (compartir) {
-      await Printing.sharePdf(bytes: bytes, filename: 'Orden_$folio.pdf');
-    } else {
-      await Printing.layoutPdf(
-          onLayout: (format) async => bytes, name: 'Orden_$folio');
-    }
-  }
-
-  static Future<void> imprimirOrdenCompra(
+headers: ['Código', 'Material', 'Detalle de Corte', 'Cantidad'],
+data: items
+.map((it) => [
+_t(it, 'mp_codigo'),
+_t(it, 'mp_nombre'),
+_t(it, 'detalle_corte'),
+_n(it, 'cantidad').toStringAsFixed(0),
+])
+.toList(),
+),
+],
+),
+);
+final bytes = await pdf.save();
+if (compartir || compartirDirecto) {
+await Printing.sharePdf(bytes: bytes, filename: 'Orden_$folio.pdf');
+} else {
+await Printing.layoutPdf(
+onLayout: (format) async => bytes, name: 'Orden_$folio');
+}
+}
+static Future imprimirOrdenCompra(
 Map<String, dynamic> compra,
-List<Map<String, dynamic>> items, [
+List<Map<String, dynamic>> items, {
 bool compartir = false,
-]) async {
+bool compartirDirecto = false,
+}) async {
 final pdf = pw.Document();
 final folio = _t(compra, 'folio', def: 'OC-001');
 final fecha = _t(compra, 'fecha',
@@ -1082,7 +1103,7 @@ style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
 ),
 );
 final bytes = await pdf.save();
-if (compartir) {
+if (compartir || compartirDirecto) {
 await Printing.sharePdf(bytes: bytes, filename: 'Compra_$folio.pdf');
 } else {
 await Printing.layoutPdf(
@@ -1091,9 +1112,10 @@ onLayout: (format) async => bytes, name: 'Compra_$folio');
 }
 static Future imprimirNotaVenta(
 Map<String, dynamic> venta,
-List<Map<String, dynamic>> items, [
+List<Map<String, dynamic>> items, {
 bool compartir = false,
-]) async {
+bool compartirDirecto = false,
+}) async {
 final pdf = pw.Document();
 final folio = _t(venta, 'folio', def: 'NV-001');
 final fecha = _t(venta, 'fecha',
@@ -1147,7 +1169,7 @@ style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
 ),
 );
 final bytes = await pdf.save();
-if (compartir) {
+if (compartir || compartirDirecto) {
 await Printing.sharePdf(bytes: bytes, filename: 'Venta_$folio.pdf');
 } else {
 await Printing.layoutPdf(
