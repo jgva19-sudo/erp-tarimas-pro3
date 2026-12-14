@@ -868,11 +868,12 @@ name: 'Cotizacion_$folioLimpio',
     );
   }
 
-     static Future<void> imprimirNotaEmbalaje({
+       static Future<void> imprimirNotaEmbalaje({
     Map<String, dynamic> nota = const {},
     List<Map<String, dynamic>> items = const [],
     List<Map<String, dynamic>> partidas = const [],
     String? clienteEmisor,
+    String? rutaCertificadoPdf,
     bool compartirDirecto = false,
     String? membrete,
   }) async {
@@ -923,6 +924,12 @@ name: 'Cotizacion_$folioLimpio',
                 if (proyecto.isNotEmpty)
                   pw.Text('Referencia / Proyecto: $proyecto',
                       style: const pw.TextStyle(fontSize: 8.5)),
+                if ((rutaCertificadoPdf ?? '').isNotEmpty)
+                  pw.Text('Certificado NIMF-15 adjunto: $rutaCertificadoPdf',
+                      style: pw.TextStyle(
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColor.fromHex('#1B4332'))),
               ],
             ),
           ),
@@ -972,4 +979,219 @@ name: 'Cotizacion_$folioLimpio',
     }
   }
 
+  static Future<void> imprimirOrdenFabricacion(
+    Map<String, dynamic> orden,
+    List<Map<String, dynamic>> items, {
+    bool compartir = false,
+    bool compartirDirecto = false,
+    Uint8List? planoBytes,
+  }) async {
+    final pdf = pw.Document();
+    final folio = _t(orden, 'folio', def: 'OF-00001');
+    final fecha = _t(orden, 'fecha',
+        def: DateFormat('yyyy-MM-dd').format(DateTime.now()));
+    final cliente = _t(orden, 'cliente', def: 'Producción Interna');
+    final producto = _t(orden, 'producto', def: _t(orden, 'nombre'));
+    final cant = _n(orden, 'cantidad', def: 1);
+    final planoImg = planoBytes != null ? pw.MemoryImage(planoBytes) : null;
 
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(28),
+        header: (ctx) => _construirMembreteCotizacion(
+          tituloDoc: 'ORDEN DE FABRICACIÓN',
+          folio: folio,
+          fecha: fecha,
+          esInterna: true,
+        ),
+        build: (ctx) => [
+          pw.SizedBox(height: 10),
+          pw.Text('Cliente: $cliente  |  Modelo: $producto',
+              style:
+                  pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+              'Medidas: ${_n(orden, 'largo_in')}" × ${_n(orden, 'ancho_in')}" × ${_n(orden, 'alto_in')}"  |  Cantidad a Fabricar: ${cant.toStringAsFixed(0)} piezas',
+              style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 8),
+          if (planoImg != null) ...[
+            pw.Container(
+              height: 180,
+              width: double.infinity,
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey400),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Image(planoImg, fit: pw.BoxFit.contain),
+            ),
+            pw.SizedBox(height: 8),
+          ],
+          if (items.isNotEmpty)
+            pw.TableHelper.fromTextArray(
+              headerDecoration:
+                  pw.BoxDecoration(color: PdfColor.fromHex('#1B4332')),
+              headerStyle: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 8),
+              cellStyle: const pw.TextStyle(fontSize: 8),
+              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+              headers: ['Código', 'Material', 'Detalle de Corte', 'Cantidad'],
+              data: items
+                  .map((it) => [
+                        _t(it, 'mp_codigo'),
+                        _t(it, 'mp_nombre'),
+                        _t(it, 'detalle_corte'),
+                        _n(it, 'cantidad').toStringAsFixed(0),
+                      ])
+                  .toList(),
+            ),
+        ],
+      ),
+    );
+
+    final bytes = await pdf.save();
+    if (compartir || compartirDirecto) {
+      await Printing.sharePdf(bytes: bytes, filename: 'Orden_$folio.pdf');
+    } else {
+      await Printing.layoutPdf(
+          onLayout: (format) async => bytes, name: 'Orden_$folio');
+    }
+  }
+
+  static Future<void> imprimirOrdenCompra(
+    Map<String, dynamic> compra,
+    List<Map<String, dynamic>> items, {
+    bool compartir = false,
+    bool compartirDirecto = false,
+  }) async {
+    final pdf = pw.Document();
+    final folio = _t(compra, 'folio', def: 'OC-001');
+    final fecha = _t(compra, 'fecha',
+        def: DateFormat('yyyy-MM-dd').format(DateTime.now()));
+    final proveedor = _t(compra, 'proveedor', def: 'Proveedor');
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(28),
+        header: (ctx) => _construirMembreteCotizacion(
+          tituloDoc: 'ORDEN DE COMPRA',
+          folio: folio,
+          fecha: fecha,
+          esInterna: false,
+        ),
+        build: (ctx) => [
+          pw.SizedBox(height: 10),
+          pw.Text('Proveedor: $proveedor',
+              style:
+                  pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 8),
+          pw.TableHelper.fromTextArray(
+            headerDecoration:
+                pw.BoxDecoration(color: PdfColor.fromHex('#003399')),
+            headerStyle: pw.TextStyle(
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 8),
+            cellStyle: const pw.TextStyle(fontSize: 8),
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+            headers: ['Código', 'Descripción', 'Cant.', 'Costo Unit.', 'Total'],
+            data: items
+                .map((it) => [
+                      _t(it, 'mp_codigo'),
+                      _t(it, 'mp_nombre'),
+                      _n(it, 'cantidad').toStringAsFixed(2),
+                      _mxn(_n(it, 'costo_unitario')),
+                      _mxn(_n(it, 'subtotal')),
+                    ])
+                .toList(),
+          ),
+          pw.SizedBox(height: 10),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'TOTAL COMPRA: ${_mxn(_n(compra, 'total'))} MXN',
+              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final bytes = await pdf.save();
+    if (compartir || compartirDirecto) {
+      await Printing.sharePdf(bytes: bytes, filename: 'Compra_$folio.pdf');
+    } else {
+      await Printing.layoutPdf(
+          onLayout: (format) async => bytes, name: 'Compra_$folio');
+    }
+  }
+
+  static Future<void> imprimirNotaVenta(
+    Map<String, dynamic> venta,
+    List<Map<String, dynamic>> items, {
+    bool compartir = false,
+    bool compartirDirecto = false,
+}) async {
+final pdf = pw.Document();
+final folio = _t(venta, 'folio', def: 'NV-001');
+final fecha = _t(venta, 'fecha',
+def: DateFormat('yyyy-MM-dd').format(DateTime.now()));
+final cliente = _t(venta, 'cliente_nombre',
+def: _t(venta, 'cliente', def: 'Cliente General'));
+pdf.addPage(
+pw.MultiPage(
+pageFormat: PdfPageFormat.letter,
+margin: const pw.EdgeInsets.all(28),
+header: (ctx) => _construirMembreteCotizacion(
+tituloDoc: 'NOTA DE VENTA / REMISIÓN',
+folio: folio,
+fecha: fecha,
+esInterna: false,
+),
+build: (ctx) => [
+pw.SizedBox(height: 10),
+pw.Text('Cliente: $cliente',
+style:
+pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+pw.SizedBox(height: 8),
+pw.TableHelper.fromTextArray(
+headerDecoration:
+pw.BoxDecoration(color: PdfColor.fromHex('#003399')),
+headerStyle: pw.TextStyle(
+color: PdfColors.white,
+fontWeight: pw.FontWeight.bold,
+fontSize: 8),
+cellStyle: const pw.TextStyle(fontSize: 8),
+border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+headers: ['Cant.', 'Producto', 'Precio Unit.', 'Subtotal'],
+data: items
+.map((it) => [
+_n(it, 'cantidad', def: 1).toStringAsFixed(0),
+_t(it, 'producto', def: _t(it, 'nombre')),
+_mxn(_n(it, 'precio_unitario')),
+_mxn(_n(it, 'subtotal')),
+])
+.toList(),
+),
+pw.SizedBox(height: 10),
+pw.Align(
+alignment: pw.Alignment.centerRight,
+child: pw.Text(
+'TOTAL VENTA: ${_mxn(_n(venta, 'total'))} MXN',
+style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+),
+),
+],
+),
+);
+final bytes = await pdf.save();
+if (compartir || compartirDirecto) {
+await Printing.sharePdf(bytes: bytes, filename: 'Venta_$folio.pdf');
+} else {
+await Printing.layoutPdf(
+onLayout: (format) async => bytes, name: 'Venta_$folio');
+}
+}
+}
