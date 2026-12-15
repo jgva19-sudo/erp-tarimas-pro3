@@ -1549,7 +1549,7 @@ padding: const EdgeInsets.all(16),
 child: Column(
 crossAxisAlignment: CrossAxisAlignment.start,
 children: [
-seccionCard(
+_seccionCard(
 titulo: '1. Datos del Cliente, Lote y Estructura',
 icono: Icons.business,
 child: Column(
@@ -1571,7 +1571,7 @@ keyboardType: TextInputType.number,
 decoration: const InputDecoration(
 labelText: 'Cant. Lote (pzas)',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 ],
@@ -1651,7 +1651,7 @@ isDense: true),
 ),
 ),
 const SizedBox(height: 14),
-seccionCard(
+_seccionCard(
 titulo: '2. Medidas y Explosión de Materiales',
 icono: Icons.view_in_ar,
 child: Column(
@@ -1689,7 +1689,7 @@ controller: largoCtrl,
 decoration: InputDecoration(
 labelText: 'Largo ($sufijoU)',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 8),
@@ -1699,7 +1699,7 @@ controller: anchoCtrl,
 decoration: InputDecoration(
 labelText: 'Ancho ($sufijoU)',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 8),
@@ -1709,7 +1709,7 @@ controller: altoCtrl,
 decoration: InputDecoration(
 labelText: 'Alto ($sufijoU)',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 ],
@@ -1885,7 +1885,7 @@ fontWeight: FontWeight.bold,
 fontSize: 12),
 ),
 subtitle: Text(
-'${txt(it, 'detalle_corte')} | Cant: ${numVal(it, 'cantidad')} | PT: ${numVal(it, 'pie_tablar').toStringAsFixed(2)} | ${pesos(numVal(it, 'subtotal'))}',
+'${txt(it, 'detalle_corte')} | Cant: ${numVal(it, 'cantidad')} | PT: ${numVal(it, 'pie_tablar').toStringAsFixed(2)} | ${_pesos(numVal(it, 'subtotal'))}',
 style: const TextStyle(fontSize: 11),
 ),
 trailing: IconButton(
@@ -1900,7 +1900,7 @@ itemsMateriales.removeAt(idx)),
 ),
 ),
 const SizedBox(height: 14),
-seccionCard(
+_seccionCard(
 titulo: '4. Transporte, Certificación y Margen',
 icono: Icons.monetization_on,
 child: Column(
@@ -1914,7 +1914,7 @@ keyboardType: TextInputType.number,
 decoration: const InputDecoration(
 labelText: 'Transporte / pza ($)',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 const SizedBox(width: 8),
@@ -1926,7 +1926,7 @@ decoration: const InputDecoration(
 labelText:
 'Certificación HT / pza ($)',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 ],
@@ -1951,9 +1951,9 @@ controller: precioElegidoCtrl,
 keyboardType: TextInputType.number,
 decoration: InputDecoration(
 labelText:
-'Precio Final (${pesos(precioPropuesto)})',
+'Precio Final (${_pesos(precioPropuesto)})',
 isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 ],
