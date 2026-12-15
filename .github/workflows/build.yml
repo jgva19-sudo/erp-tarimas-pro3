@@ -30,18 +30,18 @@ jobs:
           if [ ! -s android/app/release.jks ]; then
             keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ERP, OU=TI, O=Soluciones, L=Cortazar, S=Gto, C=MX"
           fi
+          cat << 'EOF' > android/key.properties
+          storePassword=Tarimas2026
+          keyPassword=Tarimas2026
+          keyAlias=tarimas
+          storeFile=release.jks
+          EOF
           python3 -c '
           m = "android/app/src/main/AndroidManifest.xml"
           txt = open(m).read()
           if "INTERNET" not in txt:
               txt = txt.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <application", 1)
               open(m, "w").write(txt)
-          g = "android/app/build.gradle.kts"
-          cfg = open(g).read()
-          sign_cfg = "    signingConfigs {\n        create(\"release\") {\n            keyAlias = \"tarimas\"\n            keyPassword = \"Tarimas2026\"\n            storeFile = file(\"release.jks\")\n            storePassword = \"Tarimas2026\"\n        }\n    }\n    lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {"
-          cfg = cfg.replace("    buildTypes {", sign_cfg, 1)
-          cfg = cfg.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            isMinifyEnabled = false\n            isShrinkResources = false")
-          open(g, "w").write(cfg)
           r = "android/build.gradle.kts"
           patch = "\nsubprojects {\n    val cfg: (Project) -> Unit = { x ->\n        if (x.hasProperty(\"android\")) {\n            val ext = x.extensions.getByName(\"android\")\n            ext.javaClass.methods.find { it.name == \"setCompileSdkVersion\" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }?.invoke(ext, 36)\n        }\n    }\n    if (project.state.executed) cfg(project) else project.afterEvaluate { cfg(this) }\n}\n"
           open(r, "w").write(open(r).read() + patch)
@@ -64,7 +64,9 @@ jobs:
       - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
       - run: |
           mkdir -p out_apk
-          cp build/app/outputs/flutter-apk/app-release.apk out_apk/app-release.apk
+          APK_PATH=$(find build -name "*.apk" | head -n 1)
+          echo "APK encontrado en: $APK_PATH"
+          cp "$APK_PATH" out_apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk-release
