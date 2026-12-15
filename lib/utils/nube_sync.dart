@@ -5,9 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../db/db_helper.dart';
 
 class NubeSync {
-    static const String supabaseUrl =
-      'https://' 'vxmoyvshjgccnbumftpl' '.supabase.co';
-
+  static const String supabaseUrl =
+      'https://supabase.co';
 
   static const String supabaseKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4bW95dnNoamdjY25idW1mdHBsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNDM5ODAsImV4cCI6MjExMTkxOTk4MH0.w0QGdB4jj4ovgMdin-GOuAxI7ySjsgt4TvNq1W-pwe8';
@@ -27,6 +26,7 @@ class NubeSync {
     'compras',
     'compra_items',
     'cotizaciones',
+    'cotizacion_items',
     'ordenes_fabricacion',
     'ventas',
     'venta_items',
@@ -47,6 +47,7 @@ class NubeSync {
     'ventas': 'folio',
     'notas_embalaje': 'folio',
     'catalogo_embalaje': 'codigo',
+    'gastos_indirectos': 'folio',
   };
 
   static Future<void> iniciar() async {
@@ -67,6 +68,22 @@ class NubeSync {
     } catch (e) {
       ultimoEstado = 'Error init: $e';
     }
+  }
+
+  static Future<Map<String, dynamic>> _filtrarColumnasLocales(
+    Database db,
+    String tabla,
+    Map<String, dynamic> fila,
+  ) async {
+    final info = await db.rawQuery('PRAGMA table_info($tabla)');
+    final colsValidas = info.map((c) => c['name'].toString()).toSet();
+    final limpio = <String, dynamic>{};
+    fila.forEach((k, v) {
+      if (colsValidas.contains(k)) {
+        limpio[k] = v;
+      }
+    });
+    return limpio;
   }
 
   static Future<String> sincronizarAhora({BuildContext? context}) async {
@@ -100,6 +117,7 @@ class NubeSync {
 
           final campoUnico = _claveUnica[tabla];
 
+          // 1. SUBIR REGISTROS LOCALES A SUPABASE
           final locales = await db.query(tabla);
           if (locales.isNotEmpty) {
             if (campoUnico != null) {
@@ -115,9 +133,15 @@ class NubeSync {
             subidos += locales.length;
           }
 
+          // 2. DESCARGAR REGISTROS REMOTOS A SQLITE LOCAL
           final remotos = await client.from(tabla).select();
           for (final row in remotos) {
-            final mapRemoto = Map<String, dynamic>.from(row as Map);
+            final mapRemoto = await _filtrarColumnasLocales(
+              db,
+              tabla,
+              Map<String, dynamic>.from(row as Map),
+            );
+
             if (campoUnico != null && mapRemoto[campoUnico] != null) {
               final valUnico = mapRemoto[campoUnico];
               final yaExiste = await db.query(
@@ -136,10 +160,12 @@ class NubeSync {
                   whereArgs: [valUnico],
                 );
               } else {
+                final copiaInsert = Map<String, dynamic>.from(mapRemoto);
+                copiaInsert.remove('id');
                 await db.insert(
                   tabla,
-                  mapRemoto,
-                  conflictAlgorithm: ConflictAlgorithm.replace,
+                  copiaInsert,
+                  conflictAlgorithm: ConflictAlgorithm.ignore,
                 );
               }
             } else {
