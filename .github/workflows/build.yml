@@ -21,7 +21,7 @@ jobs:
         with:
           channel: 'stable'
           cache: true
-      - name: Configurar Android
+      - name: Configurar Android con Llave Fija
         run: |
           [ -f android/app/src/main/AndroidManifest.xml ] && cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
           flutter create --platforms=android --org com.solucionesintegrales .
@@ -33,7 +33,11 @@ jobs:
               t = t.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application", 1)
               open(p, "w").write(t)
           '
-          keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.jks
+          else
+            keytool -genkeypair -v -keystore android/app/release.jks -storepass Tarimas2026 -alias tarimas -keypass Tarimas2026 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SolucionesIntegrales, OU=TI, O=ERP, L=Cortazar, S=Guanajuato, C=MX"
+          fi
           python3 -c '
           p = "android/app/build.gradle.kts"
           t = open(p).read()
@@ -47,7 +51,7 @@ jobs:
       - name: Escapar signos de pesos sueltos en Dart
         run: python3 -c 'import re; p="lib/screens/cotizador_page.dart"; t=open(p,encoding="utf-8").read(); t=re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", t); open(p,"w",encoding="utf-8").write(t)'
       - run: flutter pub get
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} || true
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
       - run: |
           mkdir -p salida_apk
           find . -name "*release*.apk" -exec cp {} salida_apk/app-release.apk \;
@@ -55,6 +59,7 @@ jobs:
         with:
           name: apk-release
           path: salida_apk/app-release.apk
+
   build_windows:
     name: Compilar Windows (EXE)
     runs-on: windows-latest
@@ -63,10 +68,9 @@ jobs:
       - name: Instalar Flutter en Windows con Git
         shell: pwsh
         run: |
-          $repo = "https://github.com" + "/flutter/flutter.git"
+          $repo = "https://github.com"
           git clone $repo -b stable --depth 1 C:\flutter
           echo "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
       - name: Escapar signos de pesos sueltos en Dart
         shell: pwsh
         run: |
