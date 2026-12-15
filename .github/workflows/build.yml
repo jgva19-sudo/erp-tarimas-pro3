@@ -48,8 +48,22 @@ jobs:
           patch = "\nsubprojects { val cfg: (Project) -> Unit = { x -> if (x.hasProperty(\"android\")) { val ext = x.extensions.getByName(\"android\"); ext.javaClass.methods.find { it.name == \"setCompileSdkVersion\" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }?.invoke(ext, 36) } }; if (project.state.executed) cfg(project) else project.afterEvaluate { cfg(this) } }\n"
           open(r, "w").write(open(r).read() + patch)
           '
-      - name: Escapar signos de pesos sueltos en Dart
-        run: python3 -c 'import re; p="lib/screens/cotizador_page.dart"; t=open(p,encoding="utf-8").read(); t=re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", t); open(p,"w",encoding="utf-8").write(t)'
+      - name: Limpiar y reparar sintaxis en Dart
+        run: |
+          python3 -c '
+          import re
+          p = "lib/screens/cotizador_page.dart"
+          t = open(p, encoding="utf-8").read()
+          t = re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", t)
+          t = t.replace("onChanged: () =>", "onChanged: (_) =>")
+          t = t.replace("builder: () => Positioned(", "builder: (_) => Positioned(")
+          t = t.replace("} catch () {}", "} catch (_) {}")
+          t = re.sub(r"(?<![a-zA-Z0-9_])seccionCard\(", "_seccionCard(", t)
+          t = re.sub(r"(?<![a-zA-Z0-9_])pesos\(", "_pesos(", t)
+          t = re.sub(r"(?<![a-zA-Z0-9_])guardarSeguro\(", "_guardarSeguro(", t)
+          t = re.sub(r"(?<![a-zA-Z0-9_])renderizarWidgetPlano\(", "_renderizarWidgetPlano(", t)
+          open(p, "w", encoding="utf-8").write(t)
+          '
       - run: flutter pub get
       - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
       - run: |
@@ -71,13 +85,19 @@ jobs:
           $repo = "https://github.com"
           git clone $repo -b stable --depth 1 C:\flutter
           echo "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Escapar signos de pesos sueltos en Dart
+      - name: Limpiar y reparar sintaxis en Dart
         shell: pwsh
         run: |
           $f = "lib/screens/cotizador_page.dart"
           $t = Get-Content $f -Raw -Encoding UTF8
           $t = [regex]::Replace($t, '(?<!\\)\$(?![a-zA-Z_{])', '\$')
+          $t = $t.Replace('onChanged: () =>', 'onChanged: (_) =>')
+          $t = $t.Replace('builder: () => Positioned(', 'builder: (_) => Positioned(')
+          $t = $t.Replace('} catch () {}', '} catch (_) {}')
+          $t = [regex]::Replace($t, '(?<![a-zA-Z0-9_])seccionCard\(', '_seccionCard(')
+          $t = [regex]::Replace($t, '(?<![a-zA-Z0-9_])pesos\(', '_pesos(')
+          $t = [regex]::Replace($t, '(?<![a-zA-Z0-9_])guardarSeguro\(', '_guardarSeguro(')
+          $t = [regex]::Replace($t, '(?<![a-zA-Z0-9_])renderizarWidgetPlano\(', '_renderizarWidgetPlano(')
           Set-Content $f -Value $t -Encoding UTF8 -NoNewline
       - run: flutter create --platforms=windows .
       - run: flutter pub get
