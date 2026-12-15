@@ -28,10 +28,8 @@ class IngenieriaTarimas {
     },
   };
 
-  /// Convierte pulgadas a centímetros
   static double inToCm(double pulgadas) => pulgadas * 2.54;
 
-  /// Calcula cuántas tarimas o huacales caben en la unidad y el flete por pieza
   static Map<String, dynamic> calcularCubicaje({
     required String tipoUnidad,
     required double largoPiezaIn,
@@ -68,7 +66,6 @@ class IngenieriaTarimas {
     };
   }
 
-  /// Calcula cortes desde pieza madre, piezas madre consumidas, PT útiles y PT de merma
   static Map<String, dynamic> calcularCorteDesdeMadre({
     required double grosorIn,
     required double anchoIn,
@@ -83,7 +80,6 @@ class IngenieriaTarimas {
     final cant = cantidadPiezas > 0 ? cantidadPiezas : 1.0;
     final lMadre = largoMadreIn >= lCorte ? largoMadreIn : lCorte;
 
-    // Cuántos cortes salen de una pieza madre descontando disco de sierra
     int cortesPorMadre = 1;
     if (lMadre > lCorte) {
       cortesPorMadre =
@@ -107,7 +103,7 @@ class IngenieriaTarimas {
       'sobrante_por_madre_in': sobrantePorMadreIn,
     };
   }
-  /// Optimiza cortes sobre tabla madre para minimizar desperdicio
+
   static Map<String, dynamic> optimizarCorte({
     required double largoTablaMadreIn,
     required double largoCortePrincipalIn,
@@ -155,8 +151,6 @@ class IngenieriaTarimas {
     };
   }
 
-  /// Cálculo estructural de resistencia de carga (kg) y peso propio estimado (kg)
-  /// Basado en criterios NDS / ISO 8611 para madera de pino industrial
   static Map<String, dynamic> calcularResistenciaYPeso({
     required String tipoProducto,
     required double largoIn,
@@ -169,6 +163,7 @@ class IngenieriaTarimas {
     required bool entrelazarSup,
     required bool entrelazarInf,
     required bool conDiagonales,
+    bool supAlLargo = false,
     bool accPostesEsquina = false,
     double accAlturaPosteIn = 30.0,
     bool accLarguerosSup = false,
@@ -187,13 +182,14 @@ class IngenieriaTarimas {
     if (ptTotal <= 0) {
       final t = grosorPromedioIn > 0 ? grosorPromedioIn : 0.75;
       final a = anchoTablaPromedioIn > 0 ? anchoTablaPromedioIn : 3.5;
-      final ptSup = tablasSup * ((t * a * w) / 144.0);
-      final ptInf = tablasInf * ((t * a * w) / 144.0);
+      final luzTabla = supAlLargo ? l : w;
+      final ptSup = tablasSup * ((t * a * luzTabla) / 144.0);
+      final ptInf = tablasInf * ((t * a * luzTabla) / 144.0);
       final ptSoportes = esTacon
           ? (taconesFrontales * filasHaciaAtras * ((3.5 * 4.0 * 4.0) / 144.0))
           : (taconesFrontales * ((1.75 * 3.5 * l) / 144.0));
-      final ptEnlace =
-          ((entrelazarSup ? 3 : 0) + (entrelazarInf ? 2 : 0)) * ((t * a * l) / 144.0);
+      final ptEnlace = ((entrelazarSup ? 3 : 0) + (entrelazarInf ? 2 : 0)) *
+          ((t * a * l) / 144.0);
       ptTotal = ptSup + ptInf + ptSoportes + ptEnlace;
 
       if (!esHuacal && accPostesEsquina) {
@@ -222,8 +218,8 @@ class IngenieriaTarimas {
     final pesoMaderaKg = ptTotal * 1.22;
     final pesoTotalKg = (pesoMaderaKg * 1.035).clamp(4.0, 850.0);
 
-    final nApoyos = taconesFrontales.clamp(2, 6);
-    final claroLibreIn = w / (nApoyos - 1);
+    final nApoyos = (supAlLargo ? filasHaciaAtras : taconesFrontales).clamp(2, 6);
+    final claroLibreIn = (supAlLargo ? l : w) / (nApoyos - 1);
     final tEff = grosorPromedioIn.clamp(0.5, 2.0);
     final aEff = anchoTablaPromedioIn.clamp(2.5, 6.0);
 
@@ -254,7 +250,8 @@ class IngenieriaTarimas {
     if (esHuacal || accPostesEsquina) {
       final hRef = esHuacal ? h : accAlturaPosteIn;
       final factorEsbeltez = (48.0 / hRef.clamp(12.0, 96.0)).clamp(0.45, 1.35);
-      cargaApilamientoKg = 950.0 * factorEsbeltez * (conDiagonales ? 1.40 : 1.0);
+      cargaApilamientoKg =
+          950.0 * factorEsbeltez * (conDiagonales ? 1.40 : 1.0);
       if (l >= 60) cargaApilamientoKg *= 1.25;
       cargaApilamientoKg = cargaApilamientoKg.clamp(300.0, 4000.0);
     }
