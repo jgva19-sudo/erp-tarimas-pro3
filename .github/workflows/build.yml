@@ -1,4 +1,4 @@
-name: Build ERP Android
+name: Build ERP Android y Windows
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configurar Android y Firma
+      - name: Configurar Android, Firma Fija y Permisos
         run: |
           flutter create --platforms=android --org com.soluciones.erp .
           rm -rf test/widget_test.dart
@@ -47,35 +47,86 @@ jobs:
           if "INTERNET" not in txt:
               txt = txt.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <application", 1)
               open(m, "w").write(txt)
-          
+
           g = "android/app/build.gradle.kts"
           cfg = open(g).read()
+          if "import java.util.Properties" not in cfg:
+              cfg = "import java.util.Properties\nimport java.io.FileInputStream\n" + cfg
           cfg = cfg.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
-          if "proguard-rules.pro" not in cfg:
-              cfg = cfg.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"debug\")\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
+          signing_block = """
+              val keystorePropertiesFile = rootProject.file("key.properties")
+              val keystoreProperties = Properties()
+              if (keystorePropertiesFile.exists()) {
+                  keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+              }
+              signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties.getProperty("keyAlias")
+                      keyPassword = keystoreProperties.getProperty("keyPassword")
+                      storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                      storePassword = keystoreProperties.getProperty("storePassword")
+                  }
+              }
+          """
+          cfg = cfg.replace("buildTypes {", signing_block + "\n    buildTypes {")
+          cfg = cfg.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
           open(g, "w").write(cfg)
           '
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
-      
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=2.0.${{ github.run_number }}
+
       - name: Preparar APK
         run: |
           mkdir -p out_apk
           APK_PATH=$(find build -name "*.apk" | head -n 1)
-          echo "APK encontrado en: $APK_PATH"
-          cp "$APK_PATH" out_apk/app-release.apk
+          cp "$APK_PATH" out_apk/ERP-Tarimas-Pro.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: apk-release
-          path: out_apk/app-release.apk
+          path: out_apk/ERP-Tarimas-Pro.apk
 
+  windows_exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - run: flutter create --platforms=windows .
+      - run: rm -rf test/widget_test.dart
+      - run: flutter pub get
+      - run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=2.0.${{ github.run_number }}
+      - shell: pwsh
+        run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "ERP-Tarimas-Windows.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: ERP-Tarimas-Windows.zip
+
+  release_github:
+    needs: [android_apk, windows_exe]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-release
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: dist
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: ERP Tarimas v1.0.${{ github.run_number }}
-          files: out_apk/app-release.apk
+          tag_name: v2.0.${{ github.run_number }}
+          name: ERP Tarimas Pro v2.0.${{ github.run_number }}
+          files: |
+            dist/ERP-Tarimas-Pro.apk
+            dist/ERP-Tarimas-Windows.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
