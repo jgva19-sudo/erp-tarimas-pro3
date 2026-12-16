@@ -965,12 +965,12 @@ class _ModelosPageState extends State<ModelosPage>
     final enOrdenes = _tabCtrl.index == 1;
 
     return Scaffold(
-      appBar: AppBar(
+           appBar: AppBar(
         title: const Text('Modelos y Producción'),
         actions: [
-                   IconButton(
+          IconButton(
             icon: const Icon(Icons.sync),
-            tooltip: 'Actualizar Modelos y Nube',
+            tooltip: 'Sincronizar Modelos con Nube',
             onPressed: () async {
               await NubeSync.sincronizarAhora(context: context);
               await _cargarTodo();
@@ -982,6 +982,7 @@ class _ModelosPageState extends State<ModelosPage>
             onPressed: _abrirOptimizadorCortes,
           ),
         ],
+
         bottom: TabBar(
           controller: _tabCtrl,
           labelColor: Colors.white,
