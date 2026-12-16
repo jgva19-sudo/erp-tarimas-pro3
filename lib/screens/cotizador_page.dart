@@ -277,7 +277,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
     return '$prefijo-${maxNum + 1}';
   }
 
-  Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
+    Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
     final tipo = txt(c, 'tipo_producto', def: 'TARIMA');
     final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
     final codigoSugerido = await _generarCodigoModeloNomenclatura(tipo);
@@ -285,136 +285,148 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final codigoCtrl = TextEditingController(text: codigoSugerido);
     final nombreCtrl = TextEditingController(
       text: txt(c, 'nombre_proyecto',
-def: '$tipo ${numVal(c, 'largo_in')}x${numVal(c, 'ancho_in')}'),
-);
-final precioCtrl = TextEditingController(
-text: numVal(c, 'precio_sin_iva').toStringAsFixed(2),
-);
-final confirmar = await showDialog(
-context: context,
-builder: (ctx) => AlertDialog(
-title: const Text('Alta de Modelo en Catálogo Oficial'),
-content: SingleChildScrollView(
-child: Column(
-mainAxisSize: MainAxisSize.min,
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-Text(
-'Tipo: $tipo | Cliente: $clienteNombre\nMedidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"',
-style: const TextStyle(fontSize: 12.5, color: Colors.black87),
-),
-const SizedBox(height: 12),
-TextField(
-controller: codigoCtrl,
-decoration: const InputDecoration(
-labelText: 'Código Nomenclatura (Ej. TT-1000001)',
-border: OutlineInputBorder(),
-isDense: true,
-),
-),
-const SizedBox(height: 10),
-TextField(
-controller: nombreCtrl,
-decoration: const InputDecoration(
-labelText: 'Nombre Oficial del Modelo',
-border: OutlineInputBorder(),
-isDense: true,
-),
-),
-const SizedBox(height: 10),
-TextField(
-controller: precioCtrl,
-keyboardType: TextInputType.number,
-decoration: const InputDecoration(
-labelText: 'Precio Unitario s/IVA ($)',
-border: OutlineInputBorder(),
-isDense: true,
-),
-),
-],
-),
-),
-actions: [
-TextButton(
-onPressed: () => Navigator.pop(ctx, false),
-child: const Text('Cancelar'),
-),
-ElevatedButton.icon(
-style: ElevatedButton.styleFrom(
-backgroundColor: AppTheme.verdeBosque,
-foregroundColor: Colors.white,
-),
-onPressed: () => Navigator.pop(ctx, true),
-icon: const Icon(Icons.check),
-label: const Text('Registrar Modelo'),
-),
-],
-),
-);
-if (confirmar != true) return;
-try {
-final db = await DBHelper.database;
-String codigoFinal = codigoCtrl.text.trim().toUpperCase();
-final dup = await db.query('modelos',
-where: 'codigo = ?', whereArgs: [codigoFinal], limit: 1);
-if (dup.isNotEmpty) {
-codigoFinal = await _generarCodigoModeloNomenclatura(tipo);
-}
-final items = await _obtenerItemsCotizacion(c);
-final precioFinal =
-double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva');
-final modeloId = await _guardarSeguro('modelos', {
-'codigo': codigoFinal,
-'nombre': nombreCtrl.text.trim(),
-'tipo': tipo,
-'largo_in': numVal(c, 'largo_in'),
-'ancho_in': numVal(c, 'ancho_in'),
-'alto_in': numVal(c, 'alto_in'),
-'costo_total': numVal(c, 'costo_materiales'),
-'precio_sugerido': precioFinal,
-'stock_terminado': 0.0,
-});
-final materias = await db.query('materia_prima');
-for (final it in items) {
-final codMp = txt(it, 'mp_codigo').toUpperCase();
-if (codMp == 'FLETE' || codMp == 'NIMF-15') continue;
-final mpMatch = materias
-.where((m) => txt(m, 'codigo').toUpperCase() == codMp)
-.toList();
-final mpId = mpMatch.isNotEmpty ? intVal(mpMatch.first, 'id') : null;
-await guardarSeguro('modelo_items', {
-'modelo_id': modeloId,
-'materia_prima_id': mpId,
-'descripcion_pieza':
-'${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
-'cantidad': numVal(it, 'cantidad'),
-'detalle_corte': txt(it, 'detalle_corte'),
-'subtotal': numVal(it, 'subtotal'),
-});
-}
-try {
-await NubeSync.sincronizarAhora();
-} catch () {}
-if (mounted) {
-ScaffoldMessenger.of(context).showSnackBar(
-SnackBar(
-content: Text(
-'Modelo $codigoFinal registrado en Catálogo de Modelos y sincronizado.'),
-backgroundColor: AppTheme.verdeBosque,
-),
-);
-}
-} catch (e) {
-if (mounted) {
-ScaffoldMessenger.of(context).showSnackBar(
-SnackBar(
-content: Text('Error al dar de alta modelo: $e'),
-backgroundColor: Colors.red,
-),
-);
-}
-}
-}
+          def: '$tipo ${numVal(c, 'largo_in')}x${numVal(c, 'ancho_in')}'),
+    );
+    final precioCtrl = TextEditingController(
+      text: numVal(c, 'precio_sin_iva').toStringAsFixed(2),
+    );
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Alta de Modelo en Catálogo Oficial'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tipo: $tipo | Cliente: $clienteNombre\nMedidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"',
+                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codigoCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Código Nomenclatura (Ej. TT-1000001)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nombreCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre Oficial del Modelo',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: precioCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Precio Unitario s/IVA (\$)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.verdeBosque,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check),
+            label: const Text('Registrar Modelo'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+    try {
+      final db = await DBHelper.database;
+      for (final sql in [
+        'ALTER TABLE modelos ADD COLUMN alto_in REAL DEFAULT 0',
+        'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {}
+      }
+
+      String codigoFinal = codigoCtrl.text.trim().toUpperCase();
+      final dup = await db.query('modelos',
+          where: 'codigo = ?', whereArgs: [codigoFinal], limit: 1);
+      if (dup.isNotEmpty) {
+        codigoFinal = await _generarCodigoModeloNomenclatura(tipo);
+      }
+      final items = await _obtenerItemsCotizacion(c);
+      final precioFinal =
+          double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva');
+      final modeloId = await _guardarSeguro('modelos', {
+        'codigo': codigoFinal,
+        'nombre': nombreCtrl.text.trim().isEmpty
+            ? codigoFinal
+            : nombreCtrl.text.trim(),
+        'tipo': tipo,
+        'largo_in': numVal(c, 'largo_in'),
+        'ancho_in': numVal(c, 'ancho_in'),
+        'alto_in': numVal(c, 'alto_in'),
+        'costo_total': numVal(c, 'costo_materiales'),
+        'precio_sugerido': precioFinal,
+        'stock_terminado': 0.0,
+      });
+
+      final materias = await db.query('materia_prima');
+      for (final it in items) {
+        final codMp = txt(it, 'mp_codigo').toUpperCase();
+        if (codMp == 'FLETE' || codMp == 'NIMF-15') continue;
+        final mpMatch = materias
+            .where((m) => txt(m, 'codigo').toUpperCase() == codMp)
+            .toList();
+        final mpId = mpMatch.isNotEmpty ? intVal(mpMatch.first, 'id') : 0;
+        await _guardarSeguro('modelo_items', {
+          'modelo_id': modeloId,
+          'materia_prima_id': mpId,
+          'descripcion_pieza':
+              '${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
+          'cantidad': numVal(it, 'cantidad'),
+          'detalle_corte': txt(it, 'detalle_corte'),
+          'subtotal': numVal(it, 'subtotal'),
+        });
+      }
+
+      await NubeSync.sincronizarAhora();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Modelo $codigoFinal registrado en Catálogo de Modelos.'),
+            backgroundColor: AppTheme.verdeBosque,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al dar de alta modelo: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
     Future<String> _generarFolioCotizacionDiario() async {
     final db = await DBHelper.database;
     final prefijo = DateFormat('ddMMyyyy').format(DateTime.now());
