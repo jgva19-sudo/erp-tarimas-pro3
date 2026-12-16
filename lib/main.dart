@@ -61,6 +61,39 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     VentasPage(),
   ];
 
+  static const List<Map<String, dynamic>> _modulos = [
+    {
+      'label': 'Cotizar',
+      'icon': Icons.request_quote_outlined,
+      'selectedIcon': Icons.request_quote,
+    },
+    {
+      'label': 'Almacén',
+      'icon': Icons.inventory_2_outlined,
+      'selectedIcon': Icons.inventory_2,
+    },
+    {
+      'label': 'Modelos',
+      'icon': Icons.carpenter_outlined,
+      'selectedIcon': Icons.carpenter,
+    },
+    {
+      'label': 'Compras',
+      'icon': Icons.shopping_cart_outlined,
+      'selectedIcon': Icons.shopping_cart,
+    },
+    {
+      'label': 'Embalaje',
+      'icon': Icons.local_shipping_outlined,
+      'selectedIcon': Icons.local_shipping,
+    },
+    {
+      'label': 'Ventas',
+      'icon': Icons.point_of_sale_outlined,
+      'selectedIcon': Icons.point_of_sale,
+    },
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -71,8 +104,70 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     });
   }
 
+  void _cambiarModulo(int i) {
+    HapticFeedback.selectionClick();
+    setState(() => _indice = i);
+    NubeSync.sincronizarAhora();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final esPantallaAncha = MediaQuery.of(context).size.width >= 780;
+
+    if (esPantallaAncha) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _indice,
+              onDestinationSelected: _cambiarModulo,
+              extended: MediaQuery.of(context).size.width >= 1100,
+              backgroundColor: Colors.white,
+              indicatorColor: AppTheme.verdeMentaSuave,
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: AppTheme.verdeBosque,
+                      radius: 22,
+                      child: const Icon(Icons.pallet, color: Colors.white),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'ERP TARIMAS',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.verdeBosque,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              destinations: _modulos.map((m) {
+                return NavigationRailDestination(
+                  icon: Icon(m['icon'] as IconData),
+                  selectedIcon: Icon(
+                    m['selectedIcon'] as IconData,
+                    color: AppTheme.verdeBosque,
+                  ),
+                  label: Text(m['label'] as String),
+                );
+              }).toList(),
+            ),
+            const VerticalDivider(width: 1, thickness: 1),
+            Expanded(
+              child: IndexedStack(
+                index: _indice,
+                children: _pantallas,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       body: IndexedStack(
         index: _indice,
@@ -83,43 +178,17 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
         backgroundColor: Colors.white,
         indicatorColor: AppTheme.verdeMentaSuave,
         elevation: 8,
-        onDestinationSelected: (i) {
-          HapticFeedback.selectionClick();
-          setState(() => _indice = i);
-          NubeSync.sincronizarAhora(context: context);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.request_quote_outlined),
-            selectedIcon: Icon(Icons.request_quote, color: AppTheme.verdeBosque),
-            label: 'Cotizar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2, color: AppTheme.verdeBosque),
-            label: 'Almacén',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.carpenter_outlined),
-            selectedIcon: Icon(Icons.carpenter, color: AppTheme.verdeBosque),
-            label: 'Modelos',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            selectedIcon: Icon(Icons.shopping_cart, color: AppTheme.verdeBosque),
-            label: 'Compras',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.local_shipping_outlined),
-            selectedIcon: Icon(Icons.local_shipping, color: AppTheme.verdeBosque),
-            label: 'Embalaje',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.point_of_sale_outlined),
-            selectedIcon: Icon(Icons.point_of_sale, color: AppTheme.verdeBosque),
-            label: 'Ventas',
-          ),
-        ],
+        onDestinationSelected: _cambiarModulo,
+        destinations: _modulos.map((m) {
+          return NavigationDestination(
+            icon: Icon(m['icon'] as IconData),
+            selectedIcon: Icon(
+              m['selectedIcon'] as IconData,
+              color: AppTheme.verdeBosque,
+            ),
+            label: m['label'] as String,
+          );
+        }).toList(),
       ),
     );
   }
