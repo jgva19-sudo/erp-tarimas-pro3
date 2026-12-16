@@ -21,7 +21,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configurar Android, Firma Fija y Permisos
+      - name: Configurar Android, Firma Fija y SDK 36
         run: |
           flutter create --platforms=android --org com.soluciones.erp .
           rm -rf test/widget_test.dart
@@ -53,6 +53,7 @@ jobs:
           if "import java.util.Properties" not in cfg:
               cfg = "import java.util.Properties\nimport java.io.FileInputStream\n" + cfg
           cfg = cfg.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+          cfg = cfg.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
           signing_block = """
               val keystorePropertiesFile = rootProject.file("key.properties")
               val keystoreProperties = Properties()
@@ -71,6 +72,18 @@ jobs:
           cfg = cfg.replace("buildTypes {", signing_block + "\n    buildTypes {")
           cfg = cfg.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
           open(g, "w").write(cfg)
+
+          r = "android/build.gradle.kts"
+          patch = """
+          subprojects {
+              plugins.withId("com.android.library") {
+                  extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+                      compileSdk = 36
+                  }
+              }
+          }
+          """
+          open(r, "w").write(open(r).read() + patch)
           '
 
       - name: Limpiar sintaxis en cotizador_page.dart
