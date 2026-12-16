@@ -52,15 +52,6 @@ class MenuPrincipal extends StatefulWidget {
 class _MenuPrincipalState extends State<MenuPrincipal> {
   int _indice = 0;
 
-  final List<Widget> _pantallas = const [
-    CotizadorPage(),
-    InventariosPage(),
-    ModelosPage(),
-    ComprasPage(),
-    EmbalajePage(),
-    VentasPage(),
-  ];
-
   static const List<Map<String, dynamic>> _modulos = [
     {
       'label': 'Cotizar',
@@ -94,6 +85,25 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
     },
   ];
 
+  Widget _construirPantallaActual() {
+    switch (_indice) {
+      case 0:
+        return const CotizadorPage();
+      case 1:
+        return const InventariosPage();
+      case 2:
+        return const ModelosPage();
+      case 3:
+        return const ComprasPage();
+      case 4:
+        return const EmbalajePage();
+      case 5:
+        return const VentasPage();
+      default:
+        return const CotizadorPage();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -124,17 +134,17 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
               extended: MediaQuery.of(context).size.width >= 1100,
               backgroundColor: Colors.white,
               indicatorColor: AppTheme.verdeMentaSuave,
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
                 child: Column(
                   children: [
                     CircleAvatar(
                       backgroundColor: AppTheme.verdeBosque,
                       radius: 22,
-                      child: const Icon(Icons.pallet, color: Colors.white),
+                      child: Icon(Icons.pallet, color: Colors.white),
                     ),
-                    const SizedBox(height: 6),
-                    const Text(
+                    SizedBox(height: 6),
+                    Text(
                       'ERP TARIMAS',
                       style: TextStyle(
                         fontSize: 10,
@@ -157,22 +167,14 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
               }).toList(),
             ),
             const VerticalDivider(width: 1, thickness: 1),
-            Expanded(
-              child: IndexedStack(
-                index: _indice,
-                children: _pantallas,
-              ),
-            ),
+            Expanded(child: _construirPantallaActual()),
           ],
         ),
       );
     }
 
     return Scaffold(
-      body: IndexedStack(
-        index: _indice,
-        children: _pantallas,
-      ),
+      body: _construirPantallaActual(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _indice,
         backgroundColor: Colors.white,
