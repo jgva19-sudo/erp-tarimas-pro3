@@ -24,6 +24,7 @@ jobs:
       - name: Configurar Android y Firma
         run: |
           flutter create --platforms=android --org com.soluciones.erp .
+          rm -rf test/widget_test.dart
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | tr -d '[:space:]' | base64 -d > android/app/release.jks || true
           fi
@@ -63,6 +64,7 @@ jobs:
         run: |
           mkdir -p out_apk
           APK_PATH=$(find build -name "*.apk" | head -n 1)
+          echo "APK encontrado en: $APK_PATH"
           cp "$APK_PATH" out_apk/app-release.apk
 
       - uses: actions/upload-artifact@v4
