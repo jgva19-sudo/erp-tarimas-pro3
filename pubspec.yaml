@@ -1,7 +1,7 @@
 name: erp_tarimas_pro
 description: Sistema ERP y Cotizador 3D para fabricacion de tarimas, huacales y embalaje industrial.
 publish_to: 'none'
-version: 1.0.2+3
+version: 2.0.0+1
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
