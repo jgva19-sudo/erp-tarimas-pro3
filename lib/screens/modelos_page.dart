@@ -968,6 +968,14 @@ class _ModelosPageState extends State<ModelosPage>
       appBar: AppBar(
         title: const Text('Modelos y Producción'),
         actions: [
+                   IconButton(
+            icon: const Icon(Icons.sync),
+            tooltip: 'Actualizar Modelos y Nube',
+            onPressed: () async {
+              await NubeSync.sincronizarAhora(context: context);
+              await _cargarTodo();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.content_cut),
             tooltip: 'Optimizador de Cortes de Madera',
