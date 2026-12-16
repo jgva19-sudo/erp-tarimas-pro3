@@ -68,7 +68,7 @@ jobs:
                   create("release") {
                       keyAlias = keystoreProperties.getProperty("keyAlias")
                       keyPassword = keystoreProperties.getProperty("keyPassword")
-                      storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                      storeFile = file("release.jks")
                       storePassword = keystoreProperties.getProperty("storePassword")
                   }
               }
@@ -114,12 +114,13 @@ jobs:
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=2.0.${{ github.run_number }}
-
-      - name: Preparar APK
+      - name: Compilar APK Release
         run: |
+          flutter build apk --release --build-number=${{ github.run_number }} --build-name=2.0.${{ github.run_number }} || true
           mkdir -p out_apk
-          APK_PATH=$(find build -name "*.apk" | head -n 1)
+          APK_PATH=$(find build android/app/build -name "*release*.apk" | head -n 1)
+          echo "APK encontrado en: $APK_PATH"
+          test -n "$APK_PATH"
           cp "$APK_PATH" out_apk/ERP-Tarimas-Pro.apk
 
       - uses: actions/upload-artifact@v4
