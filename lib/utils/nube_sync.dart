@@ -86,6 +86,35 @@ class NubeSync {
     return limpio;
   }
 
+  static Future<void> _subirConRespaldoColumna(
+    SupabaseClient client,
+    String tabla,
+    List<Map<String, dynamic>> filas,
+    String? campoUnico,
+  ) async {
+    try {
+      if (campoUnico != null) {
+        await client.from(tabla).upsert(filas, onConflict: campoUnico);
+      } else {
+        await client.from(tabla).upsert(filas);
+      }
+    } catch (e) {
+      final msg = e.toString();
+      final match = RegExp(r"Could not find the '([^']+)' column").firstMatch(msg);
+      if (match != null) {
+        final colFaltante = match.group(1)!;
+        final recortadas = filas.map((f) {
+          final c = Map<String, dynamic>.from(f);
+          c.remove(colFaltante);
+          return c;
+        }).toList();
+        await _subirConRespaldoColumna(client, tabla, recortadas, campoUnico);
+      } else {
+        rethrow;
+      }
+    }
+  }
+
   static Future<String> sincronizarAhora({BuildContext? context}) async {
     if (!_inicializado) {
       await iniciar();
@@ -117,23 +146,17 @@ class NubeSync {
 
           final campoUnico = _claveUnica[tabla];
 
-          // 1. SUBIR REGISTROS LOCALES A SUPABASE
           final locales = await db.query(tabla);
           if (locales.isNotEmpty) {
-            if (campoUnico != null) {
-              final sinId = locales.map((fila) {
-                final copia = Map<String, dynamic>.from(fila);
-                copia.remove('id');
-                return copia;
-              }).toList();
-              await client.from(tabla).upsert(sinId, onConflict: campoUnico);
-            } else {
-              await client.from(tabla).upsert(locales);
-            }
+            final preparar = locales.map((fila) {
+              final copia = Map<String, dynamic>.from(fila);
+              if (campoUnico != null) copia.remove('id');
+              return copia;
+            }).toList();
+            await _subirConRespaldoColumna(client, tabla, preparar, campoUnico);
             subidos += locales.length;
           }
 
-          // 2. DESCARGAR REGISTROS REMOTOS A SQLITE LOCAL
           final remotos = await client.from(tabla).select();
           for (final row in remotos) {
             final mapRemoto = await _filtrarColumnasLocales(
@@ -205,7 +228,7 @@ class NubeSync {
       SnackBar(
         content: Text(msg, style: const TextStyle(fontSize: 12)),
         backgroundColor: esError ? Colors.red.shade800 : Colors.green.shade800,
-        duration: const Duration(seconds: 6),
+        duration: const Duration(seconds: 5),
       ),
     );
   }
