@@ -7,7 +7,8 @@ import 'package:intl/intl.dart';
 String txt(Map<String, dynamic> map, String key, {String def = ''}) {
   final val = map[key];
   if (val == null) return def;
-  return val.toString();
+  final str = val.toString().trim();
+  return str.isEmpty ? def : str;
 }
 
 double numVal(Map<String, dynamic> map, String key, {double def = 0.0}) {
@@ -51,6 +52,7 @@ class DBHelper {
         notas TEXT
       )
     ''');
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS kardex_ajustes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,12 +64,105 @@ class DBHelper {
         referencia TEXT
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gastos_indirectos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folio TEXT UNIQUE,
+        categoria TEXT,
+        concepto TEXT,
+        proveedor TEXT,
+        fecha TEXT,
+        subtotal REAL,
+        iva REAL,
+        total REAL,
+        tiene_factura INTEGER DEFAULT 1
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS notas_embalaje (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folio TEXT UNIQUE,
+        fecha TEXT,
+        modo_encabezado TEXT,
+        emisor_id INTEGER,
+        de_parte_de TEXT,
+        receptor_nombre TEXT,
+        receptor_direccion TEXT,
+        hora_salida TEXT,
+        hora_arribo TEXT,
+        observaciones TEXT,
+        items_json TEXT,
+        certificado_id INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS certificados_tratamiento (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT,
+        folio_cert TEXT,
+        fecha TEXT,
+        ruta_archivo TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS catalogo_embalaje (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        codigo TEXT UNIQUE,
+        descripcion TEXT,
+        unidad TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cotizacion_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cotizacion_id INTEGER,
+        cotizacion_folio TEXT,
+        mp_codigo TEXT,
+        mp_nombre TEXT,
+        detalle_corte TEXT,
+        cantidad REAL DEFAULT 1,
+        pt_total REAL DEFAULT 0,
+        pt_merma REAL DEFAULT 0,
+        largo_madre_in REAL DEFAULT 96,
+        costo_unitario REAL DEFAULT 0,
+        subtotal REAL DEFAULT 0,
+        es_auto INTEGER DEFAULT 1
+      )
+    ''');
+
     final alters = [
       'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0',
       'ALTER TABLE modelos ADD COLUMN alto_in REAL DEFAULT 0',
+      'ALTER TABLE clientes ADD COLUMN regimen_fiscal TEXT DEFAULT \'601 - General de Ley Personas Morales\'',
+      'ALTER TABLE clientes ADD COLUMN uso_cfdi TEXT DEFAULT \'G01 - Adquisición de mercancías\'',
+      'ALTER TABLE ventas ADD COLUMN cliente_nombre TEXT',
+      'ALTER TABLE ventas ADD COLUMN cliente_rfc TEXT',
+      'ALTER TABLE ventas ADD COLUMN cliente_cp TEXT',
+      'ALTER TABLE ventas ADD COLUMN direccion_entrega TEXT',
+      'ALTER TABLE ventas ADD COLUMN regimen_receptor TEXT DEFAULT \'601 - General de Ley Personas Morales\'',
+      'ALTER TABLE ventas ADD COLUMN uso_cfdi TEXT DEFAULT \'G01 - Adquisición de mercancías\'',
+      'ALTER TABLE ventas ADD COLUMN forma_pago TEXT DEFAULT \'03 - Transferencia electrónica de fondos\'',
+      'ALTER TABLE ventas ADD COLUMN metodo_pago TEXT DEFAULT \'PUE - Pago en una sola exhibición\'',
+      'ALTER TABLE ventas ADD COLUMN uuid_sat TEXT DEFAULT \'\'',
       'ALTER TABLE cotizaciones ADD COLUMN alto_in REAL DEFAULT 0',
       'ALTER TABLE cotizaciones ADD COLUMN notas TEXT',
+      'ALTER TABLE cotizaciones ADD COLUMN cantidad_lote REAL DEFAULT 1',
+      'ALTER TABLE cotizaciones ADD COLUMN mano_obra REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN costo_materiales REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN total_pt REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN transporte REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN certificacion REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN utilidad_pct REAL DEFAULT 30',
+      'ALTER TABLE cotizaciones ADD COLUMN precio_propuesto REAL DEFAULT 0',
+      'ALTER TABLE cotizaciones ADD COLUMN condiciones_pago TEXT',
+      'ALTER TABLE cotizaciones ADD COLUMN config_diseno TEXT',
     ];
+
     for (final sql in alters) {
       try {
         await db.execute(sql);
@@ -80,7 +175,7 @@ class DBHelper {
 
     final database = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE config (
@@ -103,7 +198,7 @@ class DBHelper {
         await db.execute('''
           CREATE TABLE materia_prima (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            codigo TEXT,
+            codigo TEXT UNIQUE,
             nombre TEXT,
             categoria TEXT,
             grueso_in REAL,
@@ -120,7 +215,7 @@ class DBHelper {
         await db.execute('''
           CREATE TABLE modelos (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            codigo TEXT,
+            codigo TEXT UNIQUE,
             nombre TEXT,
             tipo TEXT,
             largo_in REAL,
@@ -187,6 +282,8 @@ class DBHelper {
             nombre TEXT,
             rfc TEXT,
             cp TEXT,
+            regimen_fiscal TEXT DEFAULT '601 - General de Ley Personas Morales',
+            uso_cfdi TEXT DEFAULT 'G01 - Adquisición de mercancías',
             direccion_fiscal TEXT,
             direccion_entrega TEXT,
             telefono TEXT
@@ -201,133 +298,119 @@ class DBHelper {
             modelo_id INTEGER,
             nombre_proyecto TEXT,
             tipo_producto TEXT,
+            cantidad_lote REAL DEFAULT 1,
             largo_in REAL,
             ancho_in REAL,
             alto_in REAL DEFAULT 0,
+            total_pt REAL DEFAULT 0,
+            costo_materiales REAL DEFAULT 0,
+            mano_obra REAL DEFAULT 0,
+            transporte REAL DEFAULT 0,
+            certificacion REAL DEFAULT 0,
+            utilidad_pct REAL DEFAULT 30,
+            precio_propuesto REAL DEFAULT 0,
             fecha TEXT,
             precio_sin_iva REAL,
             iva REAL,
             total_con_iva REAL,
-            notas TEXT
-          )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE ventas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            folio TEXT UNIQUE,
-            cliente_id INTEGER,
-            fecha TEXT,
-            estatus TEXT,
-            subtotal REAL,
-            iva REAL,
-            total REAL
-          )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE venta_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            venta_id INTEGER,
-            modelo_id INTEGER,
-            descripcion TEXT,
-            cantidad REAL,
-            precio_unitario REAL,
-            subtotal REAL
-          )
-        ''');
-      },
-    );
-
-    await _asegurarTablas(database);
-    return database;
-  }
-
-  static Future<Map<String, dynamic>> obtenerConfig() async {
-    final db = await database;
-    const datosFiscales = {
-      'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
-      'rfc': 'VAAG8208193D5',
-      'direccion':
-          'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
-      'telefono': '',
-    };
-    final res = await db.query('config', where: 'id = 1');
-    if (res.isNotEmpty) {
-      if (txt(res.first, 'rfc') != 'VAAG8208193D5') {
-        await db.update('config', datosFiscales, where: 'id = 1');
-        return {'id': 1, ...datosFiscales};
-      }
-      return res.first;
-    }
-    return datosFiscales;
-  }
-
-  static Future<String> obtenerNombreNegocio() async {
-    final cfg = await obtenerConfig();
-    return txt(cfg, 'nombre_negocio',
-        def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
-  }
-
-  static Future<String> generarFolioDiario(String tabla) async {
-    final db = await database;
-    final hoyPrefijo = DateFormat('yyMMdd').format(DateTime.now());
-    final res = await db.rawQuery(
-      "SELECT COUNT(*) as total FROM $tabla WHERE folio LIKE ?",
-      ['$hoyPrefijo.%'],
-    );
-    final conteo = (res.first['total'] as int? ?? 0) + 1;
-    final consecutivo = conteo.toString().padLeft(2, '0');
-    return '$hoyPrefijo.$consecutivo';
-  }
-
-  static Future<String> generarFolioOF() async {
-    final db = await database;
-    final res = await db.rawQuery(
-      "SELECT folio FROM ordenes_fabricacion WHERE folio LIKE 'OF-%'",
-    );
-    int maxNum = 0;
-    for (final row in res) {
-      final f = txt(row, 'folio');
-      final partes = f.split('-');
-      if (partes.length == 2) {
-        final actual = int.tryParse(partes.last) ?? 0;
-        if (actual > maxNum) maxNum = actual;
-      }
-    }
-    final siguiente = (maxNum + 1).toString().padLeft(7, '0');
-    return 'OF-$siguiente';
-  }
-
-  static Future<String> generarCodigoAscendente({
-    required String tabla,
-    required String prefijo,
-    int inicio = 10001,
-  }) async {
-    final db = await database;
-    final res = await db.rawQuery(
-      "SELECT codigo FROM $tabla WHERE codigo LIKE ?",
-      ['$prefijo-%'],
-    );
-
-    int maxNum = inicio - 1;
-    for (final row in res) {
-      final cod = txt(row, 'codigo');
-      final partes = cod.split('-');
-      if (partes.length == 2) {
-        final numActual = int.tryParse(partes.last) ?? 0;
-        if (numActual > maxNum) {
-          maxNum = numActual;
-        }
-      }
-    }
-    return '$prefijo-${maxNum + 1}';
-  }
-
-  static Future<void> cerrarBD() async {
-    if (_db != null) {
-      await _db!.close();
-      _db = null;
-    }
-  }
+condiciones_pago TEXT,
+config_diseno TEXT,
+notas TEXT
+)
+''');
+await db.execute('''
+CREATE TABLE ventas (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+folio TEXT UNIQUE,
+cliente_id INTEGER DEFAULT 0,
+cliente_nombre TEXT,
+cliente_rfc TEXT,
+cliente_cp TEXT,
+direccion_entrega TEXT,
+regimen_receptor TEXT DEFAULT '601 - General de Ley Personas Morales',
+uso_cfdi TEXT DEFAULT 'G01 - Adquisición de mercancías',
+forma_pago TEXT DEFAULT '03 - Transferencia electrónica de fondos',
+metodo_pago TEXT DEFAULT 'PUE - Pago en una sola exhibición',
+uuid_sat TEXT DEFAULT '',
+fecha TEXT,
+estatus TEXT,
+subtotal REAL,
+iva REAL,
+total REAL
+)
+''');
+await db.execute('''
+CREATE TABLE venta_items (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+venta_id INTEGER,
+modelo_id INTEGER,
+descripcion TEXT,
+cantidad REAL,
+precio_unitario REAL,
+subtotal REAL
+)
+''');
+},
+);
+await _asegurarTablas(database);
+return database;
+}
+static Future<Map<String, dynamic>> obtenerConfig() async {
+final db = await database;
+const datosFiscales = {
+'nombre_negocio': 'SOLUCIONES INTEGRALES E INNOVACIONES',
+'rfc': 'VAAG8208193D5',
+'direccion':
+'Fray Martín de Porres 330, Colonia Padre Nieves, Cortazar, Gto.',
+'telefono': '',
+};
+final res = await db.query('config', where: 'id = 1');
+if (res.isNotEmpty) {
+if (txt(res.first, 'rfc') != 'VAAG8208193D5') {
+await db.update('config', datosFiscales, where: 'id = 1');
+return {'id': 1, ...datosFiscales, 'telefono': txt(res.first, 'telefono')};
+}
+return res.first;
+}
+return datosFiscales;
+}
+static Future obtenerNombreNegocio() async {
+final cfg = await obtenerConfig();
+return txt(cfg, 'nombre_negocio',
+def: 'SOLUCIONES INTEGRALES E INNOVACIONES');
+}
+static Future generarFolioDiario(String tabla) async {
+final db = await database;
+final hoyPrefijo = DateFormat('ddMMyy').format(DateTime.now());
+final res = await db.rawQuery(
+"SELECT COUNT(*) as total FROM $tabla WHERE folio LIKE ?",
+['$hoyPrefijo.%'],
+);
+final conteo = (res.first['total'] as int? ?? 0) + 1;
+final consecutivo = conteo.toString().padLeft(2, '0');
+return '$hoyPrefijo.$consecutivo';
+}
+static Future generarFolioOF() async {
+final db = await database;
+final res = await db.rawQuery(
+"SELECT folio FROM ordenes_fabricacion WHERE folio LIKE 'OF-%'",
+);
+int maxNum = 0;
+for (final row in res) {
+final f = txt(row, 'folio');
+final partes = f.split('-');
+if (partes.length == 2) {
+final actual = int.tryParse(partes.last) ?? 0;
+if (actual > maxNum) maxNum = actual;
+}
+}
+final siguiente = (maxNum + 1).toString().padLeft(5, '0');
+return 'OF-$siguiente';
+}
+static Future cerrarBD() async {
+if (_db != null) {
+await _db!.close();
+_db = null;
+}
+}
 }
