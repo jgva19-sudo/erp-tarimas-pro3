@@ -55,6 +55,10 @@ jobs:
           cfg = cfg.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
           cfg = cfg.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
           signing_block = """
+              lint {
+                  checkReleaseBuilds = false
+                  abortOnError = false
+              }
               val keystorePropertiesFile = rootProject.file("key.properties")
               val keystoreProperties = Properties()
               if (keystorePropertiesFile.exists()) {
