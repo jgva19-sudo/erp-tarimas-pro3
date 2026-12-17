@@ -277,7 +277,7 @@ class _CotizadorPageState extends State<CotizadorPage> {
     return '$prefijo-${maxNum + 1}';
   }
 
-    Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
+  Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
     final tipo = txt(c, 'tipo_producto', def: 'TARIMA');
     final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
     final codigoSugerido = await _generarCodigoModeloNomenclatura(tipo);
@@ -285,148 +285,144 @@ class _CotizadorPageState extends State<CotizadorPage> {
     final codigoCtrl = TextEditingController(text: codigoSugerido);
     final nombreCtrl = TextEditingController(
       text: txt(c, 'nombre_proyecto',
-          def: '$tipo ${numVal(c, 'largo_in')}x${numVal(c, 'ancho_in')}'),
-    );
-    final precioCtrl = TextEditingController(
-      text: numVal(c, 'precio_sin_iva').toStringAsFixed(2),
-    );
-    final confirmar = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Alta de Modelo en Catálogo Oficial'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Tipo: $tipo | Cliente: $clienteNombre\nMedidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"',
-                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: codigoCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Código Nomenclatura (Ej. TT-1000001)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: nombreCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre Oficial del Modelo',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: precioCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Precio Unitario s/IVA (\$)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.verdeBosque,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            icon: const Icon(Icons.check),
-            label: const Text('Registrar Modelo'),
-          ),
-        ],
-      ),
-    );
-    if (confirmar != true) return;
-    try {
-      final db = await DBHelper.database;
-      for (final sql in [
-        'ALTER TABLE modelos ADD COLUMN alto_in REAL DEFAULT 0',
-        'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0',
-      ]) {
-        try {
-          await db.execute(sql);
-        } catch (_) {}
-      }
-
-      String codigoFinal = codigoCtrl.text.trim().toUpperCase();
-      final dup = await db.query('modelos',
-          where: 'codigo = ?', whereArgs: [codigoFinal], limit: 1);
-      if (dup.isNotEmpty) {
-        codigoFinal = await _generarCodigoModeloNomenclatura(tipo);
-      }
-      final items = await _obtenerItemsCotizacion(c);
-      final precioFinal =
-          double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva');
-      final modeloId = await _guardarSeguro('modelos', {
-        'codigo': codigoFinal,
-        'nombre': nombreCtrl.text.trim().isEmpty
-            ? codigoFinal
-            : nombreCtrl.text.trim(),
-        'tipo': tipo,
-        'largo_in': numVal(c, 'largo_in'),
-        'ancho_in': numVal(c, 'ancho_in'),
-        'alto_in': numVal(c, 'alto_in'),
-        'costo_total': numVal(c, 'costo_materiales'),
-        'precio_sugerido': precioFinal,
-        'stock_terminado': 0.0,
-      });
-
-      final materias = await db.query('materia_prima');
-      for (final it in items) {
-        final codMp = txt(it, 'mp_codigo').toUpperCase();
-        if (codMp == 'FLETE' || codMp == 'NIMF-15') continue;
-        final mpMatch = materias
-            .where((m) => txt(m, 'codigo').toUpperCase() == codMp)
-            .toList();
-        final mpId = mpMatch.isNotEmpty ? intVal(mpMatch.first, 'id') : 0;
-        await _guardarSeguro('modelo_items', {
-          'modelo_id': modeloId,
-          'materia_prima_id': mpId,
-          'descripcion_pieza':
-              '${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
-          'cantidad': numVal(it, 'cantidad'),
-          'detalle_corte': txt(it, 'detalle_corte'),
-          'subtotal': numVal(it, 'subtotal'),
-        });
-      }
-
-      await NubeSync.sincronizarAhora();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                'Modelo $codigoFinal registrado en Catálogo de Modelos.'),
-            backgroundColor: AppTheme.verdeBosque,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al dar de alta modelo: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
+def: '$tipo ${numVal(c, 'largo_in')}x${numVal(c, 'ancho_in')}'),
+);
+final precioCtrl = TextEditingController(
+text: numVal(c, 'precio_sin_iva').toStringAsFixed(2),
+);
+final confirmar = await showDialog(
+context: context,
+builder: (ctx) => AlertDialog(
+title: const Text('Alta de Modelo en Catálogo Oficial'),
+content: SingleChildScrollView(
+child: Column(
+mainAxisSize: MainAxisSize.min,
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Text(
+'Tipo: $tipo | Cliente: $clienteNombre\nMedidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"',
+style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+),
+const SizedBox(height: 12),
+TextField(
+controller: codigoCtrl,
+decoration: const InputDecoration(
+labelText: 'Código Nomenclatura (Ej. TT-1000001)',
+border: OutlineInputBorder(),
+isDense: true,
+),
+),
+const SizedBox(height: 10),
+TextField(
+controller: nombreCtrl,
+decoration: const InputDecoration(
+labelText: 'Nombre Oficial del Modelo',
+border: OutlineInputBorder(),
+isDense: true,
+),
+),
+const SizedBox(height: 10),
+TextField(
+controller: precioCtrl,
+keyboardType: TextInputType.number,
+decoration: const InputDecoration(
+labelText: 'Precio Unitario s/IVA ($)',
+border: OutlineInputBorder(),
+isDense: true,
+),
+),
+],
+),
+),
+actions: [
+TextButton(
+onPressed: () => Navigator.pop(ctx, false),
+child: const Text('Cancelar'),
+),
+ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: AppTheme.verdeBosque,
+foregroundColor: Colors.white,
+),
+onPressed: () => Navigator.pop(ctx, true),
+icon: const Icon(Icons.check),
+label: const Text('Registrar Modelo'),
+),
+],
+),
+);
+if (confirmar != true) return;
+try {
+final db = await DBHelper.database;
+for (final sql in [
+'ALTER TABLE modelos ADD COLUMN alto_in REAL DEFAULT 0',
+'ALTER TABLE modelos ADD COLUMN stock_terminado REAL DEFAULT 0',
+]) {
+try {
+await db.execute(sql);
+} catch (_) {}
+}
+String codigoFinal = codigoCtrl.text.trim().toUpperCase();
+final dup = await db.query('modelos',
+where: 'codigo = ?', whereArgs: [codigoFinal], limit: 1);
+if (dup.isNotEmpty) {
+codigoFinal = await _generarCodigoModeloNomenclatura(tipo);
+}
+final items = await _obtenerItemsCotizacion(c);
+final precioFinal =
+double.tryParse(precioCtrl.text) ?? numVal(c, 'precio_sin_iva');
+final modeloId = await _guardarSeguro('modelos', {
+'codigo': codigoFinal,
+'nombre': nombreCtrl.text.trim().isEmpty
+? codigoFinal
+: nombreCtrl.text.trim(),
+'tipo': tipo,
+'largo_in': numVal(c, 'largo_in'),
+'ancho_in': numVal(c, 'ancho_in'),
+'alto_in': numVal(c, 'alto_in'),
+'costo_total': numVal(c, 'costo_materiales'),
+'precio_sugerido': precioFinal,
+'stock_terminado': 0.0,
+});
+final materias = await db.query('materia_prima');
+for (final it in items) {
+final codMp = txt(it, 'mp_codigo').toUpperCase();
+if (codMp == 'FLETE' || codMp == 'NIMF-15') continue;
+final mpMatch = materias
+.where((m) => txt(m, 'codigo').toUpperCase() == codMp)
+.toList();
+final mpId = mpMatch.isNotEmpty ? intVal(mpMatch.first, 'id') : 0;
+await _guardarSeguro('modelo_items', {
+'modelo_id': modeloId,
+'materia_prima_id': mpId,
+'descripcion_pieza':
+'${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
+'cantidad': numVal(it, 'cantidad'),
+'detalle_corte': txt(it, 'detalle_corte'),
+'subtotal': numVal(it, 'subtotal'),
+});
+}
+await NubeSync.sincronizarAhora();
+if (mounted) {
+ScaffoldMessenger.of(context).showSnackBar(
+SnackBar(
+content: Text(
+'Modelo $codigoFinal dado de alta en Catálogo Oficial de Modelos.'),
+backgroundColor: AppTheme.verdeBosque,
+),
+);
+}
+} catch (e) {
+if (mounted) {
+ScaffoldMessenger.of(context).showSnackBar(
+SnackBar(
+content: Text('Error al dar de alta modelo: $e'),
+backgroundColor: Colors.red,
+),
+);
+}
+}
+}
     Future<String> _generarFolioCotizacionDiario() async {
     final db = await DBHelper.database;
     final prefijo = DateFormat('ddMMyyyy').format(DateTime.now());
@@ -1016,35 +1012,21 @@ onSelectionChanged: (s) => onChanged(s.first),
 
     int hLatPostes = intVal(cfg, 'hLatPostes', def: 3);
     int hLatTravesanos = intVal(cfg, 'hLatTravesanos', def: 3);
-    String hLatDiagTipo =
-        txt(cfg, 'hLatDiagTipo', def: 'En V (2 por lado)');
-    String hLatDiagClaro =
-        txt(cfg, 'hLatDiagClaro', def: 'Todos los claros');
     int? mpHParedId = cfg['mpHParedId'] != null
         ? intVal(cfg, 'mpHParedId')
         : _buscarIdPorPrefijo(materiasPrimas, ['TA', 'TR']);
     int? mpHPosteId = cfg['mpHPosteId'] != null
         ? intVal(cfg, 'mpHPosteId')
         : _buscarIdPorPrefijo(materiasPrimas, ['BA', 'PO']);
-    final lDiagLatCtrl = TextEditingController(
-        text: cfg['lDiagLatIn'] != null && numVal(cfg, 'lDiagLatIn') > 0
-            ? _formatearUnidad(numVal(cfg, 'lDiagLatIn'), usarCm)
-            : '');
 
     int hCabPostes = intVal(cfg, 'hCabPostes', def: 2);
     int hCabTravesanos = intVal(cfg, 'hCabTravesanos', def: 3);
-    String hCabDiagTipo =
-        txt(cfg, 'hCabDiagTipo', def: '1 Diagonal (/)');
     int? mpHCabParedId = cfg['mpHCabParedId'] != null
         ? intVal(cfg, 'mpHCabParedId')
         : mpHParedId;
     int? mpHCabPosteId = cfg['mpHCabPosteId'] != null
         ? intVal(cfg, 'mpHCabPosteId')
         : mpHPosteId;
-    final lDiagCabCtrl = TextEditingController(
-        text: cfg['lDiagCabIn'] != null && numVal(cfg, 'lDiagCabIn') > 0
-            ? _formatearUnidad(numVal(cfg, 'lDiagCabIn'), usarCm)
-            : '');
 
     bool hConTapa = cfg['hConTapa'] != false;
     int hTapaTablas = intVal(cfg, 'hTapaTablas', def: 5);
@@ -1139,27 +1121,25 @@ onSelectionChanged: (s) => onChanged(s.first),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
-return StatefulBuilder(
-builder: (ctx, setStateSheet) {
-void cambiarUnidadMedida(bool nuevoUsarCm) {
-if (nuevoUsarCm == usarCm) return;
-final ctrls = [
-largoCtrl,
-anchoCtrl,
-altoCtrl,
-accAlturaPosteCtrl,
-aSupPuntaCtrl,
-hTacCtrl,
-hTac2Ctrl,
-lDiagLatCtrl,
-lDiagCabCtrl,
-grosorMatCtrl,
-anchoMatCtrl,
-largoMatCtrl,
-largoMadreCtrl,
-];
-final valoresIn =
-ctrls.map((c) => _leerEnPulgadas(c.text, usarCm)).toList();
+        return StatefulBuilder(
+          builder: (ctx, setStateSheet) {
+            void cambiarUnidadMedida(bool nuevoUsarCm) {
+              if (nuevoUsarCm == usarCm) return;
+              final ctrls = [
+                largoCtrl,
+                anchoCtrl,
+                altoCtrl,
+                accAlturaPosteCtrl,
+                aSupPuntaCtrl,
+                hTacCtrl,
+                hTac2Ctrl,
+                grosorMatCtrl,
+                anchoMatCtrl,
+                largoMatCtrl,
+                largoMadreCtrl,
+              ];
+              final valoresIn =
+                  ctrls.map((c) => _leerEnPulgadas(c.text, usarCm)).toList();
 setStateSheet(() {
 usarCm = nuevoUsarCm;
 for (int i = 0; i < ctrls.length; i++) {
@@ -1481,204 +1461,201 @@ itemsMateriales
 ..addAll(generados)
 ..addAll(manualesConservados);
 }
-              final sufijoU = usarCm ? 'cm' : 'in';
-
-            Widget dropdownMpCapa({
-              required String label,
-              required int? value,
-              required void Function(int?) onChanged,
-            }) {
-              if (materiasPrimas.isEmpty) return const SizedBox.shrink();
-              final idsValidos =
-                  materiasPrimas.map((m) => intVal(m, 'id')).toSet();
-              final valSeguro = (value != null && idsValidos.contains(value))
-                  ? value
-                  : intVal(materiasPrimas.first, 'id');
-              return DropdownButtonFormField<int>(
-                value: valSeguro,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: label,
-                  isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                ),
-                items: materiasPrimas.map((m) {
-                  final u = _obtenerUnidad(m);
-                  final cBase = _obtenerCostoBaseMaterial(m, u == 'PT');
-                  return DropdownMenuItem<int>(
-                    value: intVal(m, 'id'),
-                    child: Text(
-                      '${txt(m, 'codigo')} - ${txt(m, 'nombre')} (${_pesos(cBase)}/$u)',
-                      style: const TextStyle(fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: onChanged,
-              );
-            }
-
-            final itemsFiltrados = (!usaSubensambles || tabActiva == 'TODOS')
-                ? itemsMateriales
-                : itemsMateriales
-                    .where((it) => it['subensamble'] == tabActiva)
-                    .toList();
-
-            return Container(
-              height: MediaQuery.of(ctx).size.height * 0.94,
-              decoration: const BoxDecoration(
-                color: Color(0xFFF4F6F9),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
-                    decoration: const BoxDecoration(
-                      color: AppTheme.verdeBosque,
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.calculate, color: Colors.white),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            esEdicion
-                                ? 'Editar Cotización #${folioCtrl.text}'
-                                : 'Ingeniería y Cotización Técnica',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, color: Colors.white),
-                          onPressed: () => Navigator.pop(sheetCtx),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _seccionCard(
-                            titulo: '1. Datos del Cliente, Lote y Estructura',
-                            icono: Icons.business,
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextField(
-                                        controller: folioCtrl,
-                                        decoration: const InputDecoration(
-                                            labelText: 'Folio', isDense: true),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: TextField(
-                                        controller: cantidadLoteCtrl,
-                                        keyboardType: TextInputType.number,
-                                        decoration: const InputDecoration(
-                                            labelText: 'Cant. Lote (pzas)',
-                                            isDense: true),
-                                        onChanged: (_) => setStateSheet(() {}),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                DropdownButtonFormField<String>(
-                                  value: tipoProducto,
-                                  decoration: const InputDecoration(
-                                      labelText: 'Tipo de Estructura',
-                                      isDense: true),
-                                  items: const [
-                                    DropdownMenuItem(
-                                        value: 'TARIMA',
-                                        child: Text(
-                                            'Tarima de Barrote (2 Entradas)')),
-                                    DropdownMenuItem(
-                                        value: 'TARIMA BARROTE SAQUE',
-                                        child: Text(
-                                            'Tarima de Barrote c/Saque (4 Vías)')),
-                                    DropdownMenuItem(
-                                        value: 'TARIMA TACON',
-                                        child: Text(
-                                            'Tarima de Tacón / Bloque (4 Vías)')),
-                                    DropdownMenuItem(
-                                        value: 'HUACAL',
-                                        child:
-                                            Text('Huacal / Reja Industrial')),
-                                    DropdownMenuItem(
-                                        value: 'CAJA',
-                                        child:
-                                            Text('Caja Cerrada / Embalaje')),
-                                    DropdownMenuItem(
-                                        value: 'ESPECIAL',
-                                        child: Text('Diseño Especial')),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setStateSheet(() {
-                                        tipoProducto = v;
-                                        if ((v == 'HUACAL' || v == 'CAJA') &&
-                                            altoIn < 12) {
-                                          altoCtrl.text =
-                                              _formatearUnidad(36.0, usarCm);
-                                        }
-                                      });
-                                    }
-                                  },
-                                ),
-                                const SizedBox(height: 10),
-                                if (clientes.isNotEmpty)
-                                  DropdownButtonFormField<String>(
-                                    decoration: const InputDecoration(
-                                        labelText:
-                                            'Cliente Registrado (Opcional)',
-                                        isDense: true),
-                                    items: clientes
-                                        .map((cl) => DropdownMenuItem<String>(
-                                            value: txt(cl, 'nombre'),
-                                            child: Text(txt(cl, 'nombre'))))
-                                        .toList(),
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        setStateSheet(
-                                            () => clienteCtrl.text = val);
-                                      }
-                                    },
-                                  ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: clienteCtrl,
-                                  decoration: const InputDecoration(
-                                      labelText: 'Nombre del Cliente *',
-                                      isDense: true),
-                                ),
-                                const SizedBox(height: 10),
-                                TextField(
-                                  controller: proyectoCtrl,
-                                  decoration: const InputDecoration(
-                                      labelText:
-                                          'Nombre del Modelo / Proyecto *',
-                                      isDense: true),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          _seccionCard(
+final sufijoU = usarCm ? 'cm' : 'in';
+Widget dropdownMpCapa({
+required String label,
+required int? value,
+required void Function(int?) onChanged,
+}) {
+if (materiasPrimas.isEmpty) return const SizedBox.shrink();
+final idsValidos =
+materiasPrimas.map((m) => intVal(m, 'id')).toSet();
+final valSeguro = (value != null && idsValidos.contains(value))
+? value
+: intVal(materiasPrimas.first, 'id');
+return DropdownButtonFormField(
+value: valSeguro,
+isExpanded: true,
+decoration: InputDecoration(
+labelText: label,
+isDense: true,
+contentPadding:
+const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+),
+items: materiasPrimas.map((m) {
+final u = _obtenerUnidad(m);
+final cBase = _obtenerCostoBaseMaterial(m, u == 'PT');
+return DropdownMenuItem(
+value: intVal(m, 'id'),
+child: Text(
+'${txt(m, 'codigo')} - ${txt(m, 'nombre')} (${_pesos(cBase)}/$u)',
+style: const TextStyle(fontSize: 12),
+overflow: TextOverflow.ellipsis,
+),
+);
+}).toList(),
+onChanged: onChanged,
+);
+}
+final itemsFiltrados = (!usaSubensambles || tabActiva == 'TODOS')
+? itemsMateriales
+: itemsMateriales
+.where((it) => it['subensamble'] == tabActiva)
+.toList();
+return Container(
+height: MediaQuery.of(ctx).size.height * 0.94,
+decoration: const BoxDecoration(
+color: Color(0xFFF4F6F9),
+borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+),
+child: Column(
+children: [
+Container(
+padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+decoration: const BoxDecoration(
+color: AppTheme.verdeBosque,
+borderRadius:
+BorderRadius.vertical(top: Radius.circular(24)),
+),
+child: Row(
+children: [
+const Icon(Icons.calculate, color: Colors.white),
+const SizedBox(width: 10),
+Expanded(
+child: Text(
+esEdicion
+? 'Editar Cotización #${folioCtrl.text}'
+: 'Ingeniería y Cotización Técnica',
+style: const TextStyle(
+color: Colors.white,
+fontSize: 17,
+fontWeight: FontWeight.bold,
+),
+),
+),
+IconButton(
+icon: const Icon(Icons.close, color: Colors.white),
+onPressed: () => Navigator.pop(sheetCtx),
+),
+],
+),
+),
+Expanded(
+child: SingleChildScrollView(
+padding: const EdgeInsets.all(16),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+seccionCard(
+titulo: '1. Datos del Cliente, Lote y Estructura',
+icono: Icons.business,
+child: Column(
+children: [
+Row(
+children: [
+Expanded(
+child: TextField(
+controller: folioCtrl,
+decoration: const InputDecoration(
+labelText: 'Folio', isDense: true),
+),
+),
+const SizedBox(width: 8),
+Expanded(
+child: TextField(
+controller: cantidadLoteCtrl,
+keyboardType: TextInputType.number,
+decoration: const InputDecoration(
+labelText: 'Cant. Lote (pzas)',
+isDense: true),
+onChanged: () => setStateSheet(() {}),
+),
+),
+],
+),
+const SizedBox(height: 10),
+DropdownButtonFormField(
+value: tipoProducto,
+decoration: const InputDecoration(
+labelText: 'Tipo de Estructura',
+isDense: true),
+items: const [
+DropdownMenuItem(
+value: 'TARIMA',
+child: Text(
+'Tarima de Barrote (2 Entradas)')),
+DropdownMenuItem(
+value: 'TARIMA BARROTE SAQUE',
+child: Text(
+'Tarima de Barrote c/Saque (4 Vías)')),
+DropdownMenuItem(
+value: 'TARIMA TACON',
+child: Text(
+'Tarima de Tacón / Bloque (4 Vías)')),
+DropdownMenuItem(
+value: 'HUACAL',
+child:
+Text('Huacal / Reja Industrial')),
+DropdownMenuItem(
+value: 'CAJA',
+child:
+Text('Caja Cerrada / Embalaje')),
+DropdownMenuItem(
+value: 'ESPECIAL',
+child: Text('Diseño Especial')),
+],
+onChanged: (v) {
+if (v != null) {
+setStateSheet(() {
+tipoProducto = v;
+if ((v == 'HUACAL' || v == 'CAJA') &&
+altoIn < 12) {
+altoCtrl.text =
+_formatearUnidad(36.0, usarCm);
+}
+});
+}
+},
+),
+const SizedBox(height: 10),
+if (clientes.isNotEmpty)
+DropdownButtonFormField(
+decoration: const InputDecoration(
+labelText:
+'Cliente Registrado (Opcional)',
+isDense: true),
+items: clientes
+.map((cl) => DropdownMenuItem(
+value: txt(cl, 'nombre'),
+child: Text(txt(cl, 'nombre'))))
+.toList(),
+onChanged: (val) {
+if (val != null) {
+setStateSheet(
+() => clienteCtrl.text = val);
+}
+},
+),
+const SizedBox(height: 10),
+TextField(
+controller: clienteCtrl,
+decoration: const InputDecoration(
+labelText: 'Nombre del Cliente *',
+isDense: true),
+),
+const SizedBox(height: 10),
+TextField(
+controller: proyectoCtrl,
+decoration: const InputDecoration(
+labelText:
+'Nombre del Modelo / Proyecto *',
+isDense: true),
+),
+],
+),
+),
+const SizedBox(height: 14),
+_seccionCard(
 titulo: '2. Medidas, Visor 3D y Despiece',
 icono: Icons.view_in_ar,
 child: Column(
@@ -1776,11 +1753,8 @@ hMedidaInterior: hMedidaInterior,
 hTipoBase: hTipoBase,
 hLatPostes: hLatPostes,
 hLatTravesanos: hLatTravesanos,
-hLatDiagTipo: hLatDiagTipo,
-hLatDiagClaro: hLatDiagClaro,
 hCabPostes: hCabPostes,
 hCabTravesanos: hCabTravesanos,
-hCabDiagTipo: hCabDiagTipo,
 hTapaTablas: hTapaTablas,
 hTapaBarrotes: hTapaBarrotes,
 hTapaBarAlLargo: hTapaBarAlLargo,
@@ -1996,7 +1970,7 @@ label: const Text(
 ),
 ),
 const SizedBox(height: 14),
-_seccionCard(
+seccionCard(
 titulo:
 '3. Lista de Materia Prima (${itemsMateriales.length})',
 icono: Icons.list_alt,
@@ -2006,7 +1980,7 @@ if (usaSubensambles) ...[
 SingleChildScrollView(
 scrollDirection: Axis.horizontal,
 child: Row(
-children: _subensamblesConfig.map((s) {
+children: subensamblesConfig.map((s) {
 final sel =
 subensambleSel == s['id'];
 return Padding(
@@ -2383,7 +2357,7 @@ Row(
 children: [
 Expanded(
 child: Text(
-'#$folio • $cliente',
+'#folio • cliente',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 15,
@@ -2399,11 +2373,11 @@ fontSize: 12, color: Colors.grey),
 ],
 ),
 const SizedBox(height: 4),
-Text('$proyecto ($tipo)',
+Text('proyecto (tipo)',
 style: const TextStyle(
 fontWeight: FontWeight.w600)),
 Text(
-'Medidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"  |  Unitario: ${_pesos(precio)}  |  Total c/IVA: ${_pesos(totalIva)}',
+'Medidas: ${numVal(c, 'largo_in')}" × \({numVal(c, 'ancho_in')}" × \){numVal(c, 'alto_in')}"  |  Unitario: \({_pesos(precio)}  \vert{}  Total c/IVA:\){_pesos(totalIva)}',
 style: const TextStyle(fontSize: 12.5),
 ),
 const Divider(height: 16),
