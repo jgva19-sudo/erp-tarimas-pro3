@@ -1089,34 +1089,35 @@ compartirDirecto: compartirDirecto,
 membrete: membretePdf,
 );
 }
-@override
-Widget build(BuildContext context) {
-return Scaffold(
-appBar: AppBar(
-title: const Text('Embalaje y Entregas'),
-actions: [
-IconButton(
-icon: const Icon(Icons.category),
-tooltip: 'Catálogo Códigos Embalaje (EMB-0001)',
-onPressed: _abrirCatalogoEmbalaje,
-),
-IconButton(
-icon: const Icon(Icons.verified_user),
-tooltip: 'Certificados de Tratamiento (Subir PDF)',
-onPressed: abrirGestorCertificados,
-),
-IconButton(
-icon: const Icon(Icons.contacts),
-tooltip: 'Agenda de Clientes y Direcciones',
-onPressed: () => Navigator.push(
-context,
-MaterialPageRoute(
-builder: () => const CatalogosPage(tabInicial: 0),
-),
-),
-),
-],
-),
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Embalaje y Entregas'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.category),
+            tooltip: 'Catálogo Códigos Embalaje (EMB-0001)',
+            onPressed: _abrirCatalogoEmbalaje,
+          ),
+          IconButton(
+            icon: const Icon(Icons.verified_user),
+            tooltip: 'Certificados de Tratamiento (Subir PDF)',
+            onPressed: _abrirGestorCertificados,
+          ),
+          IconButton(
+            icon: const Icon(Icons.contacts),
+            tooltip: 'Agenda de Clientes y Direcciones',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CatalogosPage(tabInicial: 0),
+              ),
+            ),
+          ),
+        ],
+      ),
+
 floatingActionButton: FloatingActionButton.extended(
 onPressed: _nuevaNotaEntrega,
 icon: const Icon(Icons.note_add),
