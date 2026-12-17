@@ -21,70 +21,46 @@ class GeneradorPdf {
   static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 30.0 : 38.0;
+    final boxSize = compacto ? 30.0 : 38.0;
 
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       mainAxisSize: pw.MainAxisSize.min,
       children: [
-        pw.SizedBox(
-          width: sizeIso,
-          height: sizeIso,
-          child: pw.CustomPaint(
-            size: PdfPoint(sizeIso, sizeIso),
-            painter: (canvas, size) {
-              const int n = 9;
-              final cx = size.x * 0.50;
-              final cy = size.y * 0.50;
-              final maxR = size.y * 0.46;
-
-              for (int i = 0; i < n; i++) {
-                final t = i / (n - 1);
-                final ang = -1.1 + t * 5.4;
-                final dist = maxR * (0.24 + 0.34 * t);
-                final px = cx + math.cos(ang) * dist;
-                final py = cy + math.sin(ang) * dist;
-                final rx = maxR * (0.24 + 0.28 * t);
-                final ry = maxR * (0.13 + 0.12 * t);
-
-                canvas
-                  ..saveContext()
-                  ..setFillColor(i.isEven ? azulRey : grisAcero);
-
-                const steps = 18;
-                final rot = ang + 1.57;
-                final cosR = math.cos(rot);
-                final sinR = math.sin(rot);
-
-                for (int s = 0; s <= steps; s++) {
-                  final a = (s / steps) * math.pi;
-                  final lx = math.cos(a) * rx;
-                  final ly = math.sin(a) * ry;
-                  final gx = px + lx * cosR - ly * sinR;
-                  final gy = py + lx * sinR + ly * cosR;
-                  if (s == 0) {
-                    canvas.moveTo(gx, gy);
-                  } else {
-                    canvas.lineTo(gx, gy);
-                  }
-                }
-                for (int s = steps; s >= 0; s--) {
-                  final a = (s / steps) * math.pi;
-                  final lx = math.cos(a) * rx;
-                  final ly = math.sin(a) * (ry * 0.40);
-                  final gx = px + lx * cosR - ly * sinR;
-                  final gy = py + lx * sinR + ly * cosR;
-                  canvas.lineTo(gx, gy);
-                }
-                canvas
-                  ..closePath()
-                  ..fillPath()
-                  ..restoreContext();
-              }
-            },
+        pw.Container(
+          width: boxSize,
+          height: boxSize,
+          decoration: pw.BoxDecoration(
+            color: azulRey,
+            borderRadius: const pw.BorderRadius.only(
+              topLeft: pw.Radius.circular(8),
+              bottomRight: pw.Radius.circular(8),
+            ),
+          ),
+          alignment: pw.Alignment.center,
+          child: pw.Container(
+            width: boxSize - 5,
+            height: boxSize - 5,
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColors.white, width: 1.1),
+              borderRadius: const pw.BorderRadius.only(
+                topLeft: pw.Radius.circular(6),
+                bottomRight: pw.Radius.circular(6),
+              ),
+            ),
+            alignment: pw.Alignment.center,
+            child: pw.Text(
+              'SI',
+              style: pw.TextStyle(
+                color: PdfColors.white,
+                fontSize: compacto ? 13 : 16.5,
+                fontWeight: pw.FontWeight.bold,
+                letterSpacing: 0.8,
+              ),
+            ),
           ),
         ),
-        pw.SizedBox(width: compacto ? 7 : 10),
+        pw.SizedBox(width: compacto ? 8 : 11),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisSize: pw.MainAxisSize.min,
@@ -93,9 +69,9 @@ class GeneradorPdf {
               'SOLUCIONES INTEGRALES',
               style: pw.TextStyle(
                 color: azulRey,
-                fontSize: compacto ? 9.2 : 12.2,
+                fontSize: compacto ? 9.5 : 12.5,
                 fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.4,
+                letterSpacing: 0.5,
               ),
             ),
             pw.Text(
@@ -104,13 +80,13 @@ class GeneradorPdf {
                 color: grisAcero,
                 fontSize: compacto ? 6.5 : 8.2,
                 fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.8,
+                letterSpacing: 0.9,
               ),
             ),
             pw.SizedBox(height: 2.5),
             pw.Container(
-              width: compacto ? 115 : 155,
-              height: 0.8,
+              width: compacto ? 115 : 158,
+              height: 0.9,
               color: azulRey,
             ),
             pw.SizedBox(height: 2.5),
@@ -127,6 +103,7 @@ class GeneradorPdf {
       ],
     );
   }
+
 
   static pw.Widget _logoVfVectorial() {
     final negroLogo = PdfColor.fromHex('#1A1A1A');
