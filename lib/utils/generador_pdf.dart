@@ -33,20 +33,20 @@ class GeneradorPdf {
           height: sizeIso,
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
-            painter: (canvas, size) {
-              // Núcleo a la izquierda y abajo para que los gajos grandes abracen la "S" a la derecha
-              final cx = size.x * 0.36;
-              final cy = size.y * 0.44;
-              final maxR = size.y * 0.52;
+                  painter: (canvas, size) {
+              // Núcleo abajo-izquierda para que al girar 180° los gajos grandes suban y abracen la "S"
+              final cx = size.x * 0.44;
+              final cy = size.y * 0.56;
+              final maxR = size.y * 0.48;
               const int camaras = 10;
 
               for (int i = 0; i < camaras; i++) {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                // Giro horario: empieza pequeño a la izquierda (pi) y crece hacia arriba y derecha
-                final ang0 = math.pi - (t0 * 4.35);
-                final ang1 = math.pi - (t1 * 4.35) - 0.14;
+                // Giro de 180° respecto al anterior (empieza en 0 / abajo-izq y sube envolviendo la S)
+                final ang0 = (2 * math.pi) - (t0 * 4.25);
+                final ang1 = (2 * math.pi) - (t1 * 4.25) - 0.14;
 
                 final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
                 final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
@@ -89,7 +89,8 @@ class GeneradorPdf {
                   ..closePath()
                   ..fillAndStrokePath();
               }
-            },
+            },     
+      
           ),
         ),
         // Texto centrado verticalmente y arrancando justo dentro del abrazo de la concha sobre la "S"
