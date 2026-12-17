@@ -18,33 +18,30 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-   static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+    static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 38.0 : 48.0;
+    final sizeIso = compacto ? 46.0 : 62.0;
 
     return pw.Stack(
       alignment: pw.Alignment.centerLeft,
       children: [
-        // Concha Nautilus a la izquierda: nace pequeña a la izquierda y crece envolviendo la "S"
         pw.SizedBox(
           width: sizeIso,
           height: sizeIso,
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
-                  painter: (canvas, size) {
-              // Núcleo abajo-izquierda para que al girar 180° los gajos grandes suban y abracen la "S"
-              final cx = size.x * 0.44;
-              final cy = size.y * 0.56;
-              final maxR = size.y * 0.48;
+            painter: (canvas, size) {
+              final cx = size.x * 0.46;
+              final cy = size.y * 0.54;
+              final maxR = size.y * 0.49;
               const int camaras = 10;
 
               for (int i = 0; i < camaras; i++) {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                // Giro de 180° respecto al anterior (empieza en 0 / abajo-izq y sube envolviendo la S)
                 final ang0 = (2 * math.pi) - (t0 * 4.25);
                 final ang1 = (2 * math.pi) - (t1 * 4.25) - 0.14;
 
@@ -81,7 +78,7 @@ class GeneradorPdf {
                 canvas
                   ..setFillColor(i.isEven ? azulRey : azulBrillante)
                   ..setStrokeColor(PdfColors.white)
-                  ..setLineWidth(compacto ? 1.0 : 1.35)
+                  ..setLineWidth(compacto ? 1.1 : 1.5)
                   ..moveTo(xInt0, yInt0)
                   ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
                   ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
@@ -89,42 +86,67 @@ class GeneradorPdf {
                   ..closePath()
                   ..fillAndStrokePath();
               }
-            },     
-      
+            },
           ),
         ),
-        // Texto centrado verticalmente y arrancando justo dentro del abrazo de la concha sobre la "S"
         pw.Padding(
-          padding: pw.EdgeInsets.only(left: compacto ? 24.0 : 30.0),
+          padding: pw.EdgeInsets.only(left: compacto ? 34.0 : 45.0),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             mainAxisSize: pw.MainAxisSize.min,
             children: [
-              pw.Text(
-                'SOLUCIONES INTEGRALES',
-                style: pw.TextStyle(
-                  color: azulRey,
-                  fontSize: compacto ? 9.5 : 12.2,
-                  fontWeight: pw.FontWeight.bold,
-                  letterSpacing: 0.4,
-                ),
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                mainAxisSize: pw.MainAxisSize.min,
+                children: [
+                  pw.Text(
+                    'INNOVACIÓN',
+                    style: pw.TextStyle(
+                      color: azulRey,
+                      fontSize: compacto ? 11.0 : 14.5,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  pw.SizedBox(width: compacto ? 4 : 6),
+                  pw.Container(
+                    padding: pw.EdgeInsets.symmetric(
+                      horizontal: compacto ? 4.5 : 6,
+                      vertical: compacto ? 1.5 : 2,
+                    ),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#EFF6FF'),
+                      borderRadius: pw.BorderRadius.circular(10),
+                      border: pw.Border.all(color: azulBrillante, width: 0.9),
+                    ),
+                    child: pw.Text(
+                      '&',
+                      style: pw.TextStyle(
+                        font: pw.Font.timesBoldItalic(),
+                        color: azulBrillante,
+                        fontSize: compacto ? 10.5 : 13.5,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              pw.SizedBox(height: 1),
               pw.Text(
-                'E INNOVACIONES DISEÑO',
+                'DISEÑO INDUSTRIAL',
                 style: pw.TextStyle(
                   color: grisAcero,
-                  fontSize: compacto ? 6.5 : 8.2,
+                  fontSize: compacto ? 7.5 : 9.6,
                   fontWeight: pw.FontWeight.bold,
-                  letterSpacing: 0.8,
+                  letterSpacing: 1.8,
                 ),
               ),
-              pw.SizedBox(height: 2.5),
+              pw.SizedBox(height: 3),
               pw.Container(
-                width: compacto ? 115 : 155,
-                height: 0.9,
+                width: compacto ? 118 : 162,
+                height: 1.0,
                 color: azulBrillante,
               ),
-              pw.SizedBox(height: 2.5),
+              pw.SizedBox(height: 3),
               pw.Text(
                 'C R E A T I V I D A D   E N   T U S   M A N O S',
                 style: pw.TextStyle(
@@ -139,8 +161,6 @@ class GeneradorPdf {
       ],
     );
   }
-
-
 
 
   static pw.Widget _logoVfVectorial() {
