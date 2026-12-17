@@ -1055,7 +1055,7 @@ _n(it, 'cantidad', def: 1).toStringAsFixed(0),
 _t(it, 'unidad', def: 'PZA'),
 _t(it, 'codigo'),
 _t(it, 'descripcion',
-def: t(it, 'concepto', def: t(it, 'nombre'))),
+ def: _t(it, 'concepto', def: _t(it, 'nombre'))),
 ])
 .toList(),
 ),
@@ -1167,8 +1167,9 @@ data: items
 .map((it) => [
 _t(it, 'mp_codigo'),
 _t(it, 'mp_nombre'),
-t(it, 'detalle_corte'),
-n(it, 'cantidad').toStringAsFixed(0),
+ _t(it, 'detalle_corte'),
+_n(it, 'cantidad').toStringAsFixed(0),
+
 ])
 .toList(),
 ),
@@ -1227,7 +1228,7 @@ data: items
 _t(it, 'mp_codigo'),
 _t(it, 'mp_nombre'),
 _n(it, 'cantidad').toStringAsFixed(2),
-_mxn(_n(it, 'costo_unitario')),
+_mxn(_n(it, 'subtotal')),
 mxn(n(it, 'subtotal')),
 ])
 .toList(),
@@ -1295,7 +1296,8 @@ data: items
 _n(it, 'cantidad', def: 1).toStringAsFixed(0),
 _t(it, 'producto', def: _t(it, 'nombre')),
 _mxn(_n(it, 'precio_unitario')),
-mxn(n(it, 'subtotal')),
+_mxn(_n(it, 'subtotal')),
+
 ])
 .toList(),
 ),
