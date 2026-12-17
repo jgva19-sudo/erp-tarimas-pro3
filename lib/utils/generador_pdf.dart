@@ -20,108 +20,111 @@ class GeneradorPdf {
 
   static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
-    final wLogo = compacto ? 32.0 : 38.0;
-    final hLogo = compacto ? 32.0 : 38.0;
+    final grisAcero = PdfColor.fromHex('#64748B');
+    final sizeIso = compacto ? 30.0 : 38.0;
 
-    return pw.Container(
-      width: compacto ? 205 : 248,
-      padding: pw.EdgeInsets.symmetric(
-        horizontal: compacto ? 8 : 10,
-        vertical: compacto ? 6 : 8,
-      ),
-      decoration: pw.BoxDecoration(
-        color: azulRey,
-        borderRadius: pw.BorderRadius.circular(5),
-      ),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.center,
-        mainAxisSize: pw.MainAxisSize.min,
-        children: [
-          pw.SizedBox(
-            width: wLogo,
-            height: hLogo,
-            child: pw.CustomPaint(
-              size: PdfPoint(wLogo, hLogo),
-              painter: (canvas, size) {
-                const int n = 9;
-                final cx = size.x * 0.50;
-                final cy = size.y * 0.50;
-                final maxR = size.y * 0.44;
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
+      mainAxisSize: pw.MainAxisSize.min,
+      children: [
+        pw.SizedBox(
+          width: sizeIso,
+          height: sizeIso,
+          child: pw.CustomPaint(
+            size: PdfPoint(sizeIso, sizeIso),
+            painter: (canvas, size) {
+              const int n = 9;
+              final cx = size.x * 0.50;
+              final cy = size.y * 0.50;
+              final maxR = size.y * 0.46;
 
-                for (int i = 0; i < n; i++) {
-                  final t = i / (n - 1);
-                  final ang = -1.2 + t * 5.2;
-                  final dist = maxR * (0.26 + 0.34 * t);
-                  final px = cx + math.cos(ang) * dist;
-                  final py = cy + math.sin(ang) * dist;
-                  final rx = maxR * (0.24 + 0.28 * t);
-                  final ry = maxR * (0.13 + 0.12 * t);
+              for (int i = 0; i < n; i++) {
+                final t = i / (n - 1);
+                final ang = -1.1 + t * 5.4;
+                final dist = maxR * (0.24 + 0.34 * t);
+                final px = cx + math.cos(ang) * dist;
+                final py = cy + math.sin(ang) * dist;
+                final rx = maxR * (0.24 + 0.28 * t);
+                final ry = maxR * (0.13 + 0.12 * t);
 
-                  canvas
-                    ..saveContext()
-                    ..setFillColor(PdfColors.white);
+                canvas
+                  ..saveContext()
+                  ..setFillColor(i.isEven ? azulRey : grisAcero);
 
-                  const steps = 18;
-                  final rot = ang + 1.57;
-                  final cosR = math.cos(rot);
-                  final sinR = math.sin(rot);
+                const steps = 18;
+                final rot = ang + 1.57;
+                final cosR = math.cos(rot);
+                final sinR = math.sin(rot);
 
-                  for (int s = 0; s <= steps; s++) {
-                    final a = (s / steps) * math.pi;
-                    final lx = math.cos(a) * rx;
-                    final ly = math.sin(a) * ry;
-                    final gx = px + lx * cosR - ly * sinR;
-                    final gy = py + lx * sinR + ly * cosR;
-                    if (s == 0) {
-                      canvas.moveTo(gx, gy);
-                    } else {
-                      canvas.lineTo(gx, gy);
-                    }
-                  }
-                  for (int s = steps; s >= 0; s--) {
-                    final a = (s / steps) * math.pi;
-                    final lx = math.cos(a) * rx;
-                    final ly = math.sin(a) * (ry * 0.42);
-                    final gx = px + lx * cosR - ly * sinR;
-                    final gy = py + lx * sinR + ly * cosR;
+                for (int s = 0; s <= steps; s++) {
+                  final a = (s / steps) * math.pi;
+                  final lx = math.cos(a) * rx;
+                  final ly = math.sin(a) * ry;
+                  final gx = px + lx * cosR - ly * sinR;
+                  final gy = py + lx * sinR + ly * cosR;
+                  if (s == 0) {
+                    canvas.moveTo(gx, gy);
+                  } else {
                     canvas.lineTo(gx, gy);
                   }
-                  canvas
-                    ..closePath()
-                    ..fillPath()
-                    ..restoreContext();
                 }
-              },
-            ),
+                for (int s = steps; s >= 0; s--) {
+                  final a = (s / steps) * math.pi;
+                  final lx = math.cos(a) * rx;
+                  final ly = math.sin(a) * (ry * 0.40);
+                  final gx = px + lx * cosR - ly * sinR;
+                  final gy = py + lx * sinR + ly * cosR;
+                  canvas.lineTo(gx, gy);
+                }
+                canvas
+                  ..closePath()
+                  ..fillPath()
+                  ..restoreContext();
+              }
+            },
           ),
-          pw.SizedBox(width: 8),
-          pw.Expanded(
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              mainAxisSize: pw.MainAxisSize.min,
-              children: [
-                pw.Text(
-                  'SOLUCIONES INTEGRALES E INNOVACIONES DISEÑO',
-                  style: pw.TextStyle(
-                    color: PdfColors.white,
-                    fontSize: compacto ? 5.6 : 6.4,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 3.5),
-                pw.Text(
-                  'C R E A T I V I D A D   E N   T U S   M A N O S',
-                  style: pw.TextStyle(
-                    color: PdfColors.white,
-                    fontSize: compacto ? 5.5 : 6.2,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ],
+        ),
+        pw.SizedBox(width: compacto ? 7 : 10),
+        pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          mainAxisSize: pw.MainAxisSize.min,
+          children: [
+            pw.Text(
+              'SOLUCIONES INTEGRALES',
+              style: pw.TextStyle(
+                color: azulRey,
+                fontSize: compacto ? 9.2 : 12.2,
+                fontWeight: pw.FontWeight.bold,
+                letterSpacing: 0.4,
+              ),
             ),
-          ),
-        ],
-      ),
+            pw.Text(
+              'E INNOVACIONES DISEÑO',
+              style: pw.TextStyle(
+                color: grisAcero,
+                fontSize: compacto ? 6.5 : 8.2,
+                fontWeight: pw.FontWeight.bold,
+                letterSpacing: 0.8,
+              ),
+            ),
+            pw.SizedBox(height: 2.5),
+            pw.Container(
+              width: compacto ? 115 : 155,
+              height: 0.8,
+              color: azulRey,
+            ),
+            pw.SizedBox(height: 2.5),
+            pw.Text(
+              'C R E A T I V I D A D   E N   T U S   M A N O S',
+              style: pw.TextStyle(
+                color: PdfColor.fromHex('#334155'),
+                fontSize: compacto ? 4.8 : 5.8,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
