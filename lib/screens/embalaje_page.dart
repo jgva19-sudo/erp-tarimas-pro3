@@ -1048,7 +1048,7 @@ if (mounted) {
 ScaffoldMessenger.of(context).showSnackBar(
 SnackBar(
 content: Text(
-'Listo: Creada Venta #$folioVenta por $${total.toStringAsFixed(2)}. Abre Ventas -> CFDI SAT.',
+'Listo: Creada Venta #$folioVenta por ${total.toStringAsFixed(2)} MXN. Abre Ventas -> CFDI SAT.',
 ),
 backgroundColor: const Color(0xFF1B5E20),
 ),
