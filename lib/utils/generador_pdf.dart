@@ -18,11 +18,11 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-    static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+     static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 46.0 : 62.0;
+    final sizeIso = compacto ? 48.0 : 64.0;
 
     return pw.Stack(
       alignment: pw.Alignment.centerLeft,
@@ -33,7 +33,7 @@ class GeneradorPdf {
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
-              final cx = size.x * 0.46;
+              final cx = size.x * 0.48;
               final cy = size.y * 0.54;
               final maxR = size.y * 0.49;
               const int camaras = 10;
@@ -42,8 +42,9 @@ class GeneradorPdf {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                final ang0 = (2 * math.pi) - (t0 * 4.25);
-                final ang1 = (2 * math.pi) - (t1 * 4.25) - 0.14;
+                // Giro adicional de 20° (-0.35 rad en sentido horario) para envolver la "I"
+                final ang0 = (2 * math.pi) - 0.35 - (t0 * 4.25);
+                final ang1 = (2 * math.pi) - 0.35 - (t1 * 4.25) - 0.14;
 
                 final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
                 final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
@@ -90,7 +91,7 @@ class GeneradorPdf {
           ),
         ),
         pw.Padding(
-          padding: pw.EdgeInsets.only(left: compacto ? 34.0 : 45.0),
+          padding: pw.EdgeInsets.only(left: compacto ? 36.0 : 48.0),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             mainAxisSize: pw.MainAxisSize.min,
@@ -103,16 +104,16 @@ class GeneradorPdf {
                     'INNOVACIÓN',
                     style: pw.TextStyle(
                       color: azulRey,
-                      fontSize: compacto ? 11.0 : 14.5,
+                      fontSize: compacto ? 10.5 : 13.8,
                       fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 0.6,
+                      letterSpacing: 0.5,
                     ),
                   ),
-                  pw.SizedBox(width: compacto ? 4 : 6),
+                  pw.SizedBox(width: compacto ? 4 : 5),
                   pw.Container(
                     padding: pw.EdgeInsets.symmetric(
-                      horizontal: compacto ? 4.5 : 6,
-                      vertical: compacto ? 1.5 : 2,
+                      horizontal: compacto ? 4.5 : 5.5,
+                      vertical: compacto ? 1.0 : 1.5,
                     ),
                     decoration: pw.BoxDecoration(
                       color: PdfColor.fromHex('#EFF6FF'),
@@ -124,25 +125,35 @@ class GeneradorPdf {
                       style: pw.TextStyle(
                         font: pw.Font.timesBoldItalic(),
                         color: azulBrillante,
-                        fontSize: compacto ? 10.5 : 13.5,
+                        fontSize: compacto ? 9.5 : 12.2,
                       ),
+                    ),
+                  ),
+                  pw.SizedBox(width: compacto ? 4 : 5),
+                  pw.Text(
+                    'DISEÑO',
+                    style: pw.TextStyle(
+                      color: azulRey,
+                      fontSize: compacto ? 10.5 : 13.8,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ],
               ),
-              pw.SizedBox(height: 1),
+              pw.SizedBox(height: 1.5),
               pw.Text(
-                'DISEÑO INDUSTRIAL',
+                'SOLUCIONES INTEGRALES',
                 style: pw.TextStyle(
                   color: grisAcero,
-                  fontSize: compacto ? 7.5 : 9.6,
+                  fontSize: compacto ? 7.2 : 9.4,
                   fontWeight: pw.FontWeight.bold,
                   letterSpacing: 1.8,
                 ),
               ),
               pw.SizedBox(height: 3),
               pw.Container(
-                width: compacto ? 118 : 162,
+                width: compacto ? 132 : 178,
                 height: 1.0,
                 color: azulBrillante,
               ),
@@ -151,7 +162,7 @@ class GeneradorPdf {
                 'C R E A T I V I D A D   E N   T U S   M A N O S',
                 style: pw.TextStyle(
                   color: PdfColor.fromHex('#334155'),
-                  fontSize: compacto ? 4.8 : 5.8,
+                  fontSize: compacto ? 5.0 : 6.1,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
