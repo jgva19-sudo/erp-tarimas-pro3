@@ -74,7 +74,7 @@ jobs:
               }
           """
           cfg = cfg.replace("buildTypes {", signing_block + "\n    buildTypes {")
-          cfg = cfg.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
+          cfg = cfg.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")\n            isMinifyEnabled = false\n            isShrinkResources = false")
           open(g, "w").write(cfg)
 
           r = "android/build.gradle.kts"
