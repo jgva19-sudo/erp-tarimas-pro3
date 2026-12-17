@@ -1223,15 +1223,15 @@ fontSize: 8),
 cellStyle: const pw.TextStyle(fontSize: 8),
 border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
 headers: ['Código', 'Descripción', 'Cant.', 'Costo Unit.', 'Total'],
-data: items
-.map((it) => [
-_t(it, 'mp_codigo'),
-_t(it, 'mp_nombre'),
-_n(it, 'cantidad').toStringAsFixed(2),
-_mxn(_n(it, 'subtotal')),
-mxn(n(it, 'subtotal')),
-])
-.toList(),
+            data: items
+                .map((it) => [
+                      _t(it, 'mp_codigo'),
+                      _t(it, 'mp_nombre'),
+                      _n(it, 'cantidad').toStringAsFixed(2),
+                      _mxn(_n(it, 'costo_unitario')),
+                      _mxn(_n(it, 'subtotal')),
+                    ])
+                .toList(),
 ),
 pw.SizedBox(height: 10),
 pw.Align(
