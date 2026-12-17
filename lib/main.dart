@@ -21,7 +21,6 @@ void main() async {
 
   runApp(const ErpTarimasApp());
 
-  // Inicia sincronización en segundo plano sin bloquear el arranque
   Future.microtask(() async {
     try {
       await NubeSync.iniciar();
@@ -29,10 +28,6 @@ void main() async {
       debugPrint('Error iniciando NubeSync: $e');
     }
   });
-}
-
-
-  runApp(const ErpTarimasApp());
 }
 
 class ErpTarimasApp extends StatelessWidget {
@@ -114,7 +109,7 @@ class _MenuPrincipalState extends State<MenuPrincipal> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 1), () {
+    Future.delayed(const Duration(seconds: 2), () {
       if (mounted) {
         NubeSync.sincronizarAhora(context: context);
       }
