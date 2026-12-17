@@ -33,31 +33,70 @@ class GeneradorPdf {
           height: sizeIso,
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
-                       painter: (canvas, size) {
-              final cx = size.x * 0.48;
-              final cy = size.y * 0.52;
-              final colores = [
-                azulBrillante,
-                azulRey,
-                azulBrillante,
-                azulRey,
-                azulRey,
-                azulRey,
-              ];
+                                   painter: (canvas, size) {
+              // Núcleo descentrado abajo-derecha para dar aire al crecimiento superior
+              final cx = size.x * 0.60;
+              final cy = size.y * 0.36;
+              final maxR = size.y * 0.54;
+              const int camaras = 11;
 
-              for (int i = 0; i < 6; i++) {
-                final radio = (size.y * 0.11) + (i * size.y * 0.068);
-                final grosor = (compacto ? 1.4 : 1.75) + (i * 0.22);
-                // Desplaza el centro en espiral (X e Y) para crear el efecto caparazón de caracol
-                final offsetX = cx + (i * 0.85);
-                final offsetY = cy - (i * 0.65);
+              for (int i = 0; i < camaras; i++) {
+                final t0 = i / camaras;
+                final t1 = (i + 1) / camaras;
+
+                // Giro progresivo de 1.6 vueltas desde el caracol central hasta el ala superior
+                final ang0 = -1.8 + (t0 * 6.4);
+                final ang1 = -1.8 + (t1 * 6.4) + 0.14; // Ligero traslape suave entre gajos
+
+                // Crecimiento exponencial que realza el tamaño de las últimas cámaras
+                final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.55));
+                final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.55));
+                final rInt0 = rExt0 * 0.38;
+                final rInt1 = rExt1 * 0.38;
+
+                // Puntos base (núcleo) y punta (borde exterior)
+                final xInt0 = cx + math.cos(ang0) * rInt0;
+                final yInt0 = cy + math.sin(ang0) * rInt0;
+
+                final xExt0 = cx + math.cos(ang0 + 0.22) * rExt0;
+                final yExt0 = cy + math.sin(ang0 + 0.22) * rExt0;
+
+                final xExt1 = cx + math.cos(ang1 + 0.28) * rExt1;
+                final yExt1 = cy + math.sin(ang1 + 0.28) * rExt1;
+
+                final xInt1 = cx + math.cos(ang1) * rInt1;
+                final yInt1 = cy + math.sin(ang1) * rInt1;
+
+                // Puntos de control Bézier para curvar las costillas hacia atrás como gajos reales
+                final rMed0 = (rInt0 + rExt0) * 0.56;
+                final xCost0 = cx + math.cos(ang0 - 0.18) * rMed0;
+                final yCost0 = cy + math.sin(ang0 - 0.18) * rMed0;
+
+                final rLomo = ((rExt0 + rExt1) * 0.5) * 1.14;
+                final angLomo = ((ang0 + ang1) * 0.5) + 0.26;
+                final xLomo = cx + math.cos(angLomo) * rLomo;
+                final yLomo = cy + math.sin(angLomo) * rLomo;
+
+                final rMed1 = (rInt1 + rExt1) * 0.56;
+                final xCost1 = cx + math.cos(ang1 - 0.18) * rMed1;
+                final yCost1 = cy + math.sin(ang1 - 0.18) * rMed1;
 
                 canvas
-                  ..setStrokeColor(colores[i])
-                  ..setLineWidth(grosor)
-                  ..drawEllipse(offsetX, offsetY, radio, radio * 0.92)
-                  ..strokePath();
+                  ..setFillColor(i.isEven ? azulRey : azulBrillante)
+                  ..setStrokeColor(PdfColors.white)
+                  ..setLineWidth(compacto ? 1.0 : 1.35)
+                  ..moveTo(xInt0, yInt0)
+                  // Costilla inferior curvada hacia atrás
+                  ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
+                  // Lomo exterior abombado y creciente
+                  ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
+                  // Costilla superior curvada
+                  ..curveTo(xCost1, yCost1, xCost1, yCost1, xInt1, yInt1)
+                  ..closePath()
+                  ..fillAndStrokePath();
               }
+            },
+
 
               // Corte diagonal suave en blanco para abrir el espiral como caparazón de caracol
               canvas
