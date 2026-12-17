@@ -1,4 +1,4 @@
-
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -18,11 +18,11 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-     static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+  static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 32.0 : 40.0;
+    final sizeIso = compacto ? 34.0 : 42.0;
 
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -33,8 +33,7 @@ class GeneradorPdf {
           height: sizeIso,
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
-                                   painter: (canvas, size) {
-              // Núcleo descentrado abajo-derecha para dar aire al crecimiento superior
+            painter: (canvas, size) {
               final cx = size.x * 0.60;
               final cy = size.y * 0.36;
               final maxR = size.y * 0.54;
@@ -44,17 +43,14 @@ class GeneradorPdf {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                // Giro progresivo de 1.6 vueltas desde el caracol central hasta el ala superior
                 final ang0 = -1.8 + (t0 * 6.4);
-                final ang1 = -1.8 + (t1 * 6.4) + 0.14; // Ligero traslape suave entre gajos
+                final ang1 = -1.8 + (t1 * 6.4) + 0.14;
 
-                // Crecimiento exponencial que realza el tamaño de las últimas cámaras
                 final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.55));
                 final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.55));
                 final rInt0 = rExt0 * 0.38;
                 final rInt1 = rExt1 * 0.38;
 
-                // Puntos base (núcleo) y punta (borde exterior)
                 final xInt0 = cx + math.cos(ang0) * rInt0;
                 final yInt0 = cy + math.sin(ang0) * rInt0;
 
@@ -67,7 +63,6 @@ class GeneradorPdf {
                 final xInt1 = cx + math.cos(ang1) * rInt1;
                 final yInt1 = cy + math.sin(ang1) * rInt1;
 
-                // Puntos de control Bézier para curvar las costillas hacia atrás como gajos reales
                 final rMed0 = (rInt0 + rExt0) * 0.56;
                 final xCost0 = cx + math.cos(ang0 - 0.18) * rMed0;
                 final yCost0 = cy + math.sin(ang0 - 0.18) * rMed0;
@@ -86,33 +81,16 @@ class GeneradorPdf {
                   ..setStrokeColor(PdfColors.white)
                   ..setLineWidth(compacto ? 1.0 : 1.35)
                   ..moveTo(xInt0, yInt0)
-                  // Costilla inferior curvada hacia atrás
                   ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
-                  // Lomo exterior abombado y creciente
                   ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
-                  // Costilla superior curvada
                   ..curveTo(xCost1, yCost1, xCost1, yCost1, xInt1, yInt1)
                   ..closePath()
                   ..fillAndStrokePath();
               }
             },
-
-
-              // Corte diagonal suave en blanco para abrir el espiral como caparazón de caracol
-              canvas
-                ..setFillColor(PdfColors.white)
-                ..moveTo(0, 0)
-                ..lineTo(cx + 2.0, 0)
-                ..lineTo(cx - 5.5, size.y)
-                ..lineTo(0, size.y)
-                ..closePath()
-                ..fillPath();
-            },
-
-            
           ),
         ),
-        pw.SizedBox(width: compacto ? 6 : 8),
+        pw.SizedBox(width: compacto ? 8 : 11),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisSize: pw.MainAxisSize.min,
@@ -155,6 +133,7 @@ class GeneradorPdf {
       ],
     );
   }
+
 
 
   static pw.Widget _logoVfVectorial() {
