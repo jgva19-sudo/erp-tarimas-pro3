@@ -90,7 +90,7 @@ jobs:
           open(r, "w").write(open(r).read() + patch)
           '
 
-      - name: Limpiar sintaxis en cotizador_page.dart
+            - name: Limpiar sintaxis en cotizador_page.dart
         run: |
           python3 -c '
           import re
@@ -103,14 +103,22 @@ jobs:
           s = s.replace("*contadorMini", "_contadorMini")
           s = s.replace("*seccionCard", "_seccionCard")
           s = s.replace("*pesos(", "_pesos(")
+          s = s.replace("*subensamblesConfig", "_subensamblesConfig")
+          s = s.replace("subensamblesConfig.map**", "_subensamblesConfig.map")
+          s = re.sub(r"(?<![a-zA-Z0-9_])subensamblesConfig\b", "_subensamblesConfig", s)
           s = s.replace("onChanged: () =>", "onChanged: (_) =>")
           s = s.replace("onSelected: () =>", "onSelected: (_) =>")
           s = s.replace("} catch () {}", "} catch (_) {}")
+          s = s.replace("\\vert{}", "|")
+          s = s.replace("\x27#folio • cliente\x27", "\x27#$folio • $cliente\x27")
+          s = s.replace("\x27proyecto (tipo)\x27", "\x27$proyecto ($tipo)\x27")
+          s = s.replace("\\\"", "\"")
           s = re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", s)
           for fn in ["guardarSeguro", "contadorMini", "seccionCard", "pesos", "renderizarWidgetPlano"]:
               s = re.sub(rf"(?<![a-zA-Z0-9_]){fn}\(", f"_{fn}(", s)
           open(f, "w", encoding="utf-8").write(s)
           '
+
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
