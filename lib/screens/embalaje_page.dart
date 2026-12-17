@@ -1069,11 +1069,11 @@ final modo = txt(nota, 'modo_encabezado', def: 'VF EMPAQUES');
 final membretePdf =
 (modo == 'CLIENTE') ? 'VF EMPAQUES' : modo.toUpperCase();
 final rawItems = txt(nota, 'items_json');
-final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
-? (jsonDecode(rawItems) as List)
-.map((e) => Map<String, dynamic>.from(e as Map))
-.toList()
-: [];
+    final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
+        ? (jsonDecode(rawItems) as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList()
+        : [];
 final certRuta = txt(nota, 'cert_ruta');
 final certNombre = txt(nota, 'cert_nombre');
 final certFolio = txt(nota, 'cert_folio');
