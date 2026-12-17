@@ -19,11 +19,18 @@ void main() async {
     databaseFactory = databaseFactoryFfi;
   }
 
-  try {
-    await NubeSync.iniciar();
-  } catch (e) {
-    debugPrint('Error iniciando NubeSync: $e');
-  }
+  runApp(const ErpTarimasApp());
+
+  // Inicia sincronización en segundo plano sin bloquear el arranque
+  Future.microtask(() async {
+    try {
+      await NubeSync.iniciar();
+    } catch (e) {
+      debugPrint('Error iniciando NubeSync: $e');
+    }
+  });
+}
+
 
   runApp(const ErpTarimasApp());
 }
