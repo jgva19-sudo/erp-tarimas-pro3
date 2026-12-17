@@ -18,46 +18,55 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-  static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+    static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
+    final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final boxSize = compacto ? 30.0 : 38.0;
+    final sizeIso = compacto ? 32.0 : 40.0;
 
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       mainAxisSize: pw.MainAxisSize.min,
       children: [
-        pw.Container(
-          width: boxSize,
-          height: boxSize,
-          decoration: pw.BoxDecoration(
-            color: azulRey,
-            borderRadius: const pw.BorderRadius.only(
-              topLeft: pw.Radius.circular(8),
-              bottomRight: pw.Radius.circular(8),
-            ),
-          ),
-          alignment: pw.Alignment.center,
-          child: pw.Container(
-            width: boxSize - 5,
-            height: boxSize - 5,
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: PdfColors.white, width: 1.1),
-              borderRadius: const pw.BorderRadius.only(
-                topLeft: pw.Radius.circular(6),
-                bottomRight: pw.Radius.circular(6),
-              ),
-            ),
-            alignment: pw.Alignment.center,
-            child: pw.Text(
-              'SI',
-              style: pw.TextStyle(
-                color: PdfColors.white,
-                fontSize: compacto ? 13 : 16.5,
-                fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.8,
-              ),
-            ),
+        pw.SizedBox(
+          width: sizeIso,
+          height: sizeIso,
+          child: pw.CustomPaint(
+            size: PdfPoint(sizeIso, sizeIso),
+            painter: (canvas, size) {
+              final cx = size.x * 0.44;
+              final cy = size.y * 0.50;
+              final colores = [
+                grisAcero,
+                azulBrillante,
+                azulRey,
+                azulBrillante,
+                azulRey,
+              ];
+
+              canvas.setLineCap(PdfLineCap.round);
+
+              for (int i = 0; i < 5; i++) {
+                final radio = (size.y * 0.14) + (i * size.y * 0.082);
+                final grosor = (compacto ? 1.5 : 1.9) + (i * 0.28);
+                final offsetX = cx + (i * 0.55);
+                final startAng = -1.25 + (i * 0.14);
+                final endAng = 1.45 + (i * 0.14);
+
+                canvas
+                  ..setStrokeColor(colores[i])
+                  ..setLineWidth(grosor)
+                  ..drawArc(
+                    offsetX - radio,
+                    cy - radio,
+                    offsetX + radio,
+                    cy + radio,
+                    startAng,
+                    endAng,
+                  )
+                  ..strokePath();
+              }
+            },
           ),
         ),
         pw.SizedBox(width: compacto ? 8 : 11),
@@ -69,9 +78,9 @@ class GeneradorPdf {
               'SOLUCIONES INTEGRALES',
               style: pw.TextStyle(
                 color: azulRey,
-                fontSize: compacto ? 9.5 : 12.5,
+                fontSize: compacto ? 9.5 : 12.2,
                 fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.5,
+                letterSpacing: 0.4,
               ),
             ),
             pw.Text(
@@ -80,14 +89,14 @@ class GeneradorPdf {
                 color: grisAcero,
                 fontSize: compacto ? 6.5 : 8.2,
                 fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.9,
+                letterSpacing: 0.8,
               ),
             ),
             pw.SizedBox(height: 2.5),
             pw.Container(
-              width: compacto ? 115 : 158,
+              width: compacto ? 115 : 155,
               height: 0.9,
-              color: azulRey,
+              color: azulBrillante,
             ),
             pw.SizedBox(height: 2.5),
             pw.Text(
