@@ -2377,7 +2377,8 @@ Text('proyecto (tipo)',
 style: const TextStyle(
 fontWeight: FontWeight.w600)),
 Text(
-'Medidas: ${numVal(c, 'largo_in')}" × \({numVal(c, 'ancho_in')}" × \){numVal(c, 'alto_in')}"  |  Unitario: \({_pesos(precio)}  \vert{}  Total c/IVA:\){_pesos(totalIva)}',
+ 'Medidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"  |  Unitario: ${_pesos(precio)}  |  Total c/IVA: ${_pesos(totalIva)}',
+
 style: const TextStyle(fontSize: 12.5),
 ),
 const Divider(height: 16),
