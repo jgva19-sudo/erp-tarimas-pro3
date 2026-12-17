@@ -33,35 +33,44 @@ class GeneradorPdf {
           height: sizeIso,
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
-            painter: (canvas, size) {
-              final cx = size.x * 0.42;
-              final cy = size.y * 0.50;
+                       painter: (canvas, size) {
+              final cx = size.x * 0.48;
+              final cy = size.y * 0.52;
               final colores = [
                 azulBrillante,
                 azulRey,
                 azulBrillante,
                 azulRey,
                 azulRey,
+                azulRey,
               ];
 
-              for (int i = 0; i < 5; i++) {
-                final radio = (size.y * 0.13) + (i * size.y * 0.082);
-                final grosor = (compacto ? 1.5 : 1.9) + (i * 0.25);
-                final offsetX = cx + (i * 0.6);
+              for (int i = 0; i < 6; i++) {
+                final radio = (size.y * 0.11) + (i * size.y * 0.068);
+                final grosor = (compacto ? 1.4 : 1.75) + (i * 0.22);
+                // Desplaza el centro en espiral (X e Y) para crear el efecto caparazón de caracol
+                final offsetX = cx + (i * 0.85);
+                final offsetY = cy - (i * 0.65);
 
                 canvas
                   ..setStrokeColor(colores[i])
                   ..setLineWidth(grosor)
-                  ..drawEllipse(offsetX, cy, radio, radio)
+                  ..drawEllipse(offsetX, offsetY, radio, radio * 0.92)
                   ..strokePath();
               }
 
-              // Cubre la mitad izquierda en blanco puro para formar los medios círculos crecientes
+              // Corte diagonal suave en blanco para abrir el espiral como caparazón de caracol
               canvas
                 ..setFillColor(PdfColors.white)
-                ..drawRect(0, 0, cx, size.y)
+                ..moveTo(0, 0)
+                ..lineTo(cx + 2.0, 0)
+                ..lineTo(cx - 5.5, size.y)
+                ..lineTo(0, size.y)
+                ..closePath()
                 ..fillPath();
             },
+
+            
           ),
         ),
         pw.SizedBox(width: compacto ? 6 : 8),
