@@ -18,7 +18,7 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-    static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+     static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
@@ -34,42 +34,37 @@ class GeneradorPdf {
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
-              final cx = size.x * 0.44;
+              final cx = size.x * 0.42;
               final cy = size.y * 0.50;
               final colores = [
-                grisAcero,
                 azulBrillante,
                 azulRey,
                 azulBrillante,
+                azulRey,
                 azulRey,
               ];
 
-              canvas.setLineCap(PdfLineCap.round);
-
               for (int i = 0; i < 5; i++) {
-                final radio = (size.y * 0.14) + (i * size.y * 0.082);
-                final grosor = (compacto ? 1.5 : 1.9) + (i * 0.28);
-                final offsetX = cx + (i * 0.55);
-                final startAng = -1.25 + (i * 0.14);
-                final endAng = 1.45 + (i * 0.14);
+                final radio = (size.y * 0.13) + (i * size.y * 0.082);
+                final grosor = (compacto ? 1.5 : 1.9) + (i * 0.25);
+                final offsetX = cx + (i * 0.6);
 
                 canvas
                   ..setStrokeColor(colores[i])
                   ..setLineWidth(grosor)
-                  ..drawArc(
-                    offsetX - radio,
-                    cy - radio,
-                    offsetX + radio,
-                    cy + radio,
-                    startAng,
-                    endAng,
-                  )
+                  ..drawEllipse(offsetX, cy, radio, radio)
                   ..strokePath();
               }
+
+              // Cubre la mitad izquierda en blanco puro para formar los medios círculos crecientes
+              canvas
+                ..setFillColor(PdfColors.white)
+                ..drawRect(0, 0, cx, size.y)
+                ..fillPath();
             },
           ),
         ),
-        pw.SizedBox(width: compacto ? 8 : 11),
+        pw.SizedBox(width: compacto ? 6 : 8),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisSize: pw.MainAxisSize.min,
