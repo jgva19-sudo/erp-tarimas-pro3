@@ -18,63 +18,65 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-  static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+   static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 34.0 : 42.0;
+    final sizeIso = compacto ? 38.0 : 48.0;
 
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      mainAxisSize: pw.MainAxisSize.min,
+    return pw.Stack(
+      alignment: pw.Alignment.centerLeft,
       children: [
+        // Concha Nautilus a la izquierda: nace pequeña a la izquierda y crece envolviendo la "S"
         pw.SizedBox(
           width: sizeIso,
           height: sizeIso,
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
-              final cx = size.x * 0.60;
-              final cy = size.y * 0.36;
-              final maxR = size.y * 0.54;
-              const int camaras = 11;
+              // Núcleo a la izquierda y abajo para que los gajos grandes abracen la "S" a la derecha
+              final cx = size.x * 0.36;
+              final cy = size.y * 0.44;
+              final maxR = size.y * 0.52;
+              const int camaras = 10;
 
               for (int i = 0; i < camaras; i++) {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                final ang0 = -1.8 + (t0 * 6.4);
-                final ang1 = -1.8 + (t1 * 6.4) + 0.14;
+                // Giro horario: empieza pequeño a la izquierda (pi) y crece hacia arriba y derecha
+                final ang0 = math.pi - (t0 * 4.35);
+                final ang1 = math.pi - (t1 * 4.35) - 0.14;
 
-                final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.55));
-                final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.55));
-                final rInt0 = rExt0 * 0.38;
-                final rInt1 = rExt1 * 0.38;
+                final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
+                final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
+                final rInt0 = rExt0 * 0.36;
+                final rInt1 = rExt1 * 0.36;
 
                 final xInt0 = cx + math.cos(ang0) * rInt0;
                 final yInt0 = cy + math.sin(ang0) * rInt0;
 
-                final xExt0 = cx + math.cos(ang0 + 0.22) * rExt0;
-                final yExt0 = cy + math.sin(ang0 + 0.22) * rExt0;
+                final xExt0 = cx + math.cos(ang0 - 0.22) * rExt0;
+                final yExt0 = cy + math.sin(ang0 - 0.22) * rExt0;
 
-                final xExt1 = cx + math.cos(ang1 + 0.28) * rExt1;
-                final yExt1 = cy + math.sin(ang1 + 0.28) * rExt1;
+                final xExt1 = cx + math.cos(ang1 - 0.28) * rExt1;
+                final yExt1 = cy + math.sin(ang1 - 0.28) * rExt1;
 
                 final xInt1 = cx + math.cos(ang1) * rInt1;
                 final yInt1 = cy + math.sin(ang1) * rInt1;
 
                 final rMed0 = (rInt0 + rExt0) * 0.56;
-                final xCost0 = cx + math.cos(ang0 - 0.18) * rMed0;
-                final yCost0 = cy + math.sin(ang0 - 0.18) * rMed0;
+                final xCost0 = cx + math.cos(ang0 + 0.18) * rMed0;
+                final yCost0 = cy + math.sin(ang0 + 0.18) * rMed0;
 
                 final rLomo = ((rExt0 + rExt1) * 0.5) * 1.14;
-                final angLomo = ((ang0 + ang1) * 0.5) + 0.26;
+                final angLomo = ((ang0 + ang1) * 0.5) - 0.26;
                 final xLomo = cx + math.cos(angLomo) * rLomo;
                 final yLomo = cy + math.sin(angLomo) * rLomo;
 
                 final rMed1 = (rInt1 + rExt1) * 0.56;
-                final xCost1 = cx + math.cos(ang1 - 0.18) * rMed1;
-                final yCost1 = cy + math.sin(ang1 - 0.18) * rMed1;
+                final xCost1 = cx + math.cos(ang1 + 0.18) * rMed1;
+                final yCost1 = cy + math.sin(ang1 + 0.18) * rMed1;
 
                 canvas
                   ..setFillColor(i.isEven ? azulRey : azulBrillante)
@@ -90,49 +92,53 @@ class GeneradorPdf {
             },
           ),
         ),
-        pw.SizedBox(width: compacto ? 8 : 11),
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          mainAxisSize: pw.MainAxisSize.min,
-          children: [
-            pw.Text(
-              'SOLUCIONES INTEGRALES',
-              style: pw.TextStyle(
-                color: azulRey,
-                fontSize: compacto ? 9.5 : 12.2,
-                fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.4,
+        // Texto centrado verticalmente y arrancando justo dentro del abrazo de la concha sobre la "S"
+        pw.Padding(
+          padding: pw.EdgeInsets.only(left: compacto ? 24.0 : 30.0),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            mainAxisSize: pw.MainAxisSize.min,
+            children: [
+              pw.Text(
+                'SOLUCIONES INTEGRALES',
+                style: pw.TextStyle(
+                  color: azulRey,
+                  fontSize: compacto ? 9.5 : 12.2,
+                  fontWeight: pw.FontWeight.bold,
+                  letterSpacing: 0.4,
+                ),
               ),
-            ),
-            pw.Text(
-              'E INNOVACIONES DISEÑO',
-              style: pw.TextStyle(
-                color: grisAcero,
-                fontSize: compacto ? 6.5 : 8.2,
-                fontWeight: pw.FontWeight.bold,
-                letterSpacing: 0.8,
+              pw.Text(
+                'E INNOVACIONES DISEÑO',
+                style: pw.TextStyle(
+                  color: grisAcero,
+                  fontSize: compacto ? 6.5 : 8.2,
+                  fontWeight: pw.FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
               ),
-            ),
-            pw.SizedBox(height: 2.5),
-            pw.Container(
-              width: compacto ? 115 : 155,
-              height: 0.9,
-              color: azulBrillante,
-            ),
-            pw.SizedBox(height: 2.5),
-            pw.Text(
-              'C R E A T I V I D A D   E N   T U S   M A N O S',
-              style: pw.TextStyle(
-                color: PdfColor.fromHex('#334155'),
-                fontSize: compacto ? 4.8 : 5.8,
-                fontWeight: pw.FontWeight.bold,
+              pw.SizedBox(height: 2.5),
+              pw.Container(
+                width: compacto ? 115 : 155,
+                height: 0.9,
+                color: azulBrillante,
               ),
-            ),
-          ],
+              pw.SizedBox(height: 2.5),
+              pw.Text(
+                'C R E A T I V I D A D   E N   T U S   M A N O S',
+                style: pw.TextStyle(
+                  color: PdfColor.fromHex('#334155'),
+                  fontSize: compacto ? 4.8 : 5.8,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
+
 
 
 
