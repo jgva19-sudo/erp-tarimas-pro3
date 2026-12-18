@@ -94,7 +94,7 @@ class GeneradorPdf {
         ),
         pw.Padding(
           padding: pw.EdgeInsets.only(
-            left: compacto ? 40.0 : 54.0,
+            left: compacto ? 50.0 : 68.0,
             bottom: compacto ? 13.0 : 18.0,
           ),
           child: pw.Column(
