@@ -18,11 +18,12 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-        static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+          static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 60.0 : 80.0;
+    // Un poco más grande (88.0) para abarcar toda la altura desde CREATIVIDAD hasta encima de la S
+    final sizeIso = compacto ? 66.0 : 88.0;
 
     return pw.Stack(
       alignment: pw.Alignment.bottomLeft,
@@ -33,19 +34,17 @@ class GeneradorPdf {
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
-              // Núcleo centrado verticalmente para que la cola baje a CREATIVIDAD y la cabeza suba sobre la S
               final cx = size.x * 0.50;
-              final cy = size.y * 0.44;
-              final maxR = size.y * 0.48;
+              final cy = size.y * 0.42;
+              final maxR = size.y * 0.50;
               const int camaras = 10;
 
               for (int i = 0; i < camaras; i++) {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                // Giro horario (-0.85 rad) para que el gajo superior envuelva justo encima de la S
-                final ang0 = (2 * math.pi) - 0.85 - (t0 * 4.30);
-                final ang1 = (2 * math.pi) - 0.85 - (t1 * 4.30) - 0.14;
+                final ang0 = (2 * math.pi) - 0.88 - (t0 * 4.30);
+                final ang1 = (2 * math.pi) - 0.88 - (t1 * 4.30) - 0.14;
 
                 final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
                 final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
@@ -80,7 +79,7 @@ class GeneradorPdf {
                 canvas
                   ..setFillColor(i.isEven ? azulRey : azulBrillante)
                   ..setStrokeColor(PdfColors.white)
-                  ..setLineWidth(compacto ? 1.15 : 1.55)
+                  ..setLineWidth(compacto ? 1.2 : 1.6)
                   ..moveTo(xInt0, yInt0)
                   ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
                   ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
@@ -93,8 +92,8 @@ class GeneradorPdf {
         ),
         pw.Padding(
           padding: pw.EdgeInsets.only(
-            left: compacto ? 42.0 : 56.0,
-            bottom: compacto ? 5.0 : 8.0,
+            left: compacto ? 40.0 : 54.0,
+            bottom: compacto ? 9.0 : 13.0,
           ),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
