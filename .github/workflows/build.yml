@@ -21,7 +21,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configurar Android, Firma Fija y SDK 36
+      - name: Configurar Android, Firma Fija y SDK Universal
         run: |
           flutter create --platforms=android --org com.soluciones.erp .
           rm -rf test/widget_test.dart
@@ -37,23 +37,25 @@ jobs:
           keyAlias=tarimas
           storeFile=release.jks
           EOF
-          cat << 'EOF' > android/app/proguard-rules.pro
-          -dontwarn com.google.mlkit.vision.text.**
-          -keep class com.google.mlkit.vision.text.** { *; }
-          EOF
           python3 -c '
+          import os
           m = "android/app/src/main/AndroidManifest.xml"
           txt = open(m).read()
           if "INTERNET" not in txt:
               txt = txt.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <application", 1)
-              open(m, "w").write(txt)
+          txt = txt.replace("android:testOnly=\"true\"", "")
+          open(m, "w").write(txt)
 
           g = "android/app/build.gradle.kts"
           cfg = open(g).read()
           if "import java.util.Properties" not in cfg:
               cfg = "import java.util.Properties\nimport java.io.FileInputStream\n" + cfg
-          cfg = cfg.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+          cfg = cfg.replace("minSdk = flutter.minSdkVersion", "minSdk = 21")
+          cfg = cfg.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 35")
           cfg = cfg.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
+          ndks = sorted(os.listdir("/usr/local/lib/android/sdk/ndk")) if os.path.exists("/usr/local/lib/android/sdk/ndk") else []
+          if ndks:
+              cfg = cfg.replace("ndkVersion = flutter.ndkVersion", f"ndkVersion = \"{ndks[-1]}\"")
           signing_block = """
               lint {
                   checkReleaseBuilds = false
@@ -90,35 +92,6 @@ jobs:
           open(r, "w").write(open(r).read() + patch)
           '
 
-      - name: Limpiar sintaxis en cotizador_page.dart
-        shell: bash
-        run: |
-          python3 -c '
-          import re
-          f = "lib/screens/cotizador_page.dart"
-          s = open(f, encoding="utf-8").read()
-          s = s.replace("(*)", "(_)")
-          s = s.replace("*EdgeInsets.zero*", "EdgeInsets.zero")
-          s = s.replace("**Colors.red**", "Colors.red")
-          s = s.replace("*itemsFiltrados.map*", "itemsFiltrados.map")
-          s = s.replace("*contadorMini", "_contadorMini")
-          s = s.replace("*seccionCard", "_seccionCard")
-          s = s.replace("*pesos(", "_pesos(")
-          s = s.replace("*subensamblesConfig", "_subensamblesConfig")
-          s = re.sub(r"(?<![a-zA-Z0-9_])subensamblesConfig\b", "_subensamblesConfig", s)
-          s = s.replace("onChanged: () =>", "onChanged: (_) =>")
-          s = s.replace("onSelected: () =>", "onSelected: (_) =>")
-          s = s.replace("} catch () {}", "} catch (_) {}")
-          s = s.replace("\\vert{}", "|")
-          s = s.replace("\x27#folio • cliente\x27", "\x27#$folio • $cliente\x27")
-          s = s.replace("\x27proyecto (tipo)\x27", "\x27$proyecto ($tipo)\x27")
-          s = s.replace("\\\"", "\"")
-          s = re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", s)
-          for fn in ["guardarSeguro", "contadorMini", "seccionCard", "pesos", "renderizarWidgetPlano"]:
-              s = re.sub(rf"(?<![a-zA-Z0-9_]){fn}\(", f"_{fn}(", s)
-          open(f, "w", encoding="utf-8").write(s)
-          '
-
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: Compilar APK Release
@@ -146,34 +119,6 @@ jobs:
       - run: flutter create --platforms=windows .
       - shell: pwsh
         run: Remove-Item -Recurse -Force test/widget_test.dart -ErrorAction SilentlyContinue
-      - name: Limpiar sintaxis en cotizador_page.dart
-        shell: bash
-        run: |
-          python3 -c '
-          import re
-          f = "lib/screens/cotizador_page.dart"
-          s = open(f, encoding="utf-8").read()
-          s = s.replace("(*)", "(_)")
-          s = s.replace("*EdgeInsets.zero*", "EdgeInsets.zero")
-          s = s.replace("**Colors.red**", "Colors.red")
-          s = s.replace("*itemsFiltrados.map*", "itemsFiltrados.map")
-          s = s.replace("*contadorMini", "_contadorMini")
-          s = s.replace("*seccionCard", "_seccionCard")
-          s = s.replace("*pesos(", "_pesos(")
-          s = s.replace("*subensamblesConfig", "_subensamblesConfig")
-          s = re.sub(r"(?<![a-zA-Z0-9_])subensamblesConfig\b", "_subensamblesConfig", s)
-          s = s.replace("onChanged: () =>", "onChanged: (_) =>")
-          s = s.replace("onSelected: () =>", "onSelected: (_) =>")
-          s = s.replace("} catch () {}", "} catch (_) {}")
-          s = s.replace("\\vert{}", "|")
-          s = s.replace("\x27#folio • cliente\x27", "\x27#$folio • $cliente\x27")
-          s = s.replace("\x27proyecto (tipo)\x27", "\x27$proyecto ($tipo)\x27")
-          s = s.replace("\\\"", "\"")
-          s = re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", s)
-          for fn in ["guardarSeguro", "contadorMini", "seccionCard", "pesos", "renderizarWidgetPlano"]:
-              s = re.sub(rf"(?<![a-zA-Z0-9_]){fn}\(", f"_{fn}(", s)
-          open(f, "w", encoding="utf-8").write(s)
-          '
       - run: flutter pub get
       - run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=2.0.${{ github.run_number }}
       - shell: pwsh
