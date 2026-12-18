@@ -18,14 +18,14 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-     static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+       static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 48.0 : 64.0;
+    final sizeIso = compacto ? 54.0 : 72.0;
 
     return pw.Stack(
-      alignment: pw.Alignment.centerLeft,
+      alignment: pw.Alignment.bottomLeft,
       children: [
         pw.SizedBox(
           width: sizeIso,
@@ -34,15 +34,14 @@ class GeneradorPdf {
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
               final cx = size.x * 0.48;
-              final cy = size.y * 0.54;
-              final maxR = size.y * 0.49;
+              final cy = size.y * 0.52;
+              final maxR = size.y * 0.50;
               const int camaras = 10;
 
               for (int i = 0; i < camaras; i++) {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                // Giro adicional de 20° (-0.35 rad en sentido horario) para envolver la "I"
                 final ang0 = (2 * math.pi) - 0.35 - (t0 * 4.25);
                 final ang1 = (2 * math.pi) - 0.35 - (t1 * 4.25) - 0.14;
 
@@ -79,7 +78,7 @@ class GeneradorPdf {
                 canvas
                   ..setFillColor(i.isEven ? azulRey : azulBrillante)
                   ..setStrokeColor(PdfColors.white)
-                  ..setLineWidth(compacto ? 1.1 : 1.5)
+                  ..setLineWidth(compacto ? 1.15 : 1.55)
                   ..moveTo(xInt0, yInt0)
                   ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
                   ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
@@ -91,69 +90,36 @@ class GeneradorPdf {
           ),
         ),
         pw.Padding(
-          padding: pw.EdgeInsets.only(left: compacto ? 36.0 : 48.0),
+          padding: pw.EdgeInsets.only(
+            left: compacto ? 40.0 : 54.0,
+            bottom: compacto ? 3.0 : 5.0,
+          ),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             mainAxisSize: pw.MainAxisSize.min,
             children: [
-              pw.Row(
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
-                mainAxisSize: pw.MainAxisSize.min,
-                children: [
-                  pw.Text(
-                    'INNOVACIÓN',
-                    style: pw.TextStyle(
-                      color: azulRey,
-                      fontSize: compacto ? 10.5 : 13.8,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  pw.SizedBox(width: compacto ? 4 : 5),
-                  pw.Container(
-                    padding: pw.EdgeInsets.symmetric(
-                      horizontal: compacto ? 4.5 : 5.5,
-                      vertical: compacto ? 1.0 : 1.5,
-                    ),
-                    decoration: pw.BoxDecoration(
-                      color: PdfColor.fromHex('#EFF6FF'),
-                      borderRadius: pw.BorderRadius.circular(10),
-                      border: pw.Border.all(color: azulBrillante, width: 0.9),
-                    ),
-                    child: pw.Text(
-                      '&',
-                      style: pw.TextStyle(
-                        font: pw.Font.timesBoldItalic(),
-                        color: azulBrillante,
-                        fontSize: compacto ? 9.5 : 12.2,
-                      ),
-                    ),
-                  ),
-                  pw.SizedBox(width: compacto ? 4 : 5),
-                  pw.Text(
-                    'DISEÑO',
-                    style: pw.TextStyle(
-                      color: azulRey,
-                      fontSize: compacto ? 10.5 : 13.8,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-              pw.SizedBox(height: 1.5),
               pw.Text(
                 'SOLUCIONES INTEGRALES',
                 style: pw.TextStyle(
+                  color: azulRey,
+                  fontSize: compacto ? 10.5 : 13.8,
+                  fontWeight: pw.FontWeight.bold,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              pw.SizedBox(height: 1.5),
+              pw.Text(
+                'INNOVACIÓN Y DISEÑO',
+                style: pw.TextStyle(
                   color: grisAcero,
-                  fontSize: compacto ? 7.2 : 9.4,
+                  fontSize: compacto ? 7.6 : 10.0,
                   fontWeight: pw.FontWeight.bold,
                   letterSpacing: 1.8,
                 ),
               ),
               pw.SizedBox(height: 3),
               pw.Container(
-                width: compacto ? 132 : 178,
+                width: compacto ? 140 : 188,
                 height: 1.0,
                 color: azulBrillante,
               ),
@@ -172,7 +138,6 @@ class GeneradorPdf {
       ],
     );
   }
-
 
   static pw.Widget _logoVfVectorial() {
     final negroLogo = PdfColor.fromHex('#1A1A1A');
