@@ -12,6 +12,7 @@ import '../utils/ingenieria_tarimas.dart';
 import '../utils/nube_sync.dart';
 import '../utils/whatsapp_helper.dart';
 import '../widgets/modelador_3d_tarima.dart';
+import 'estadisticas_page.dart';
 
 class ModelosPage extends StatefulWidget {
   const ModelosPage({super.key});
