@@ -92,6 +92,35 @@ jobs:
           open(r, "w").write(open(r).read() + patch)
           '
 
+      - name: Limpiar sintaxis en cotizador_page.dart
+        shell: bash
+        run: |
+          python3 -c '
+          import re
+          f = "lib/screens/cotizador_page.dart"
+          s = open(f, encoding="utf-8").read()
+          s = s.replace("(*)", "(_)")
+          s = s.replace("*EdgeInsets.zero*", "EdgeInsets.zero")
+          s = s.replace("**Colors.red**", "Colors.red")
+          s = s.replace("*itemsFiltrados.map*", "itemsFiltrados.map")
+          s = s.replace("*contadorMini", "_contadorMini")
+          s = s.replace("*seccionCard", "_seccionCard")
+          s = s.replace("*pesos(", "_pesos(")
+          s = s.replace("*subensamblesConfig", "_subensamblesConfig")
+          s = re.sub(r"(?<![a-zA-Z0-9_])subensamblesConfig\b", "_subensamblesConfig", s)
+          s = s.replace("onChanged: () =>", "onChanged: (_) =>")
+          s = s.replace("onSelected: () =>", "onSelected: (_) =>")
+          s = s.replace("} catch () {}", "} catch (_) {}")
+          s = s.replace("\\vert{}", "|")
+          s = s.replace("\x27#folio • cliente\x27", "\x27#$folio • $cliente\x27")
+          s = s.replace("\x27proyecto (tipo)\x27", "\x27$proyecto ($tipo)\x27")
+          s = s.replace("\\\"", "\"")
+          s = re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", s)
+          for fn in ["guardarSeguro", "contadorMini", "seccionCard", "pesos", "renderizarWidgetPlano"]:
+              s = re.sub(rf"(?<![a-zA-Z0-9_]){fn}\(", f"_{fn}(", s)
+          open(f, "w", encoding="utf-8").write(s)
+          '
+
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: Compilar APK Release
@@ -107,7 +136,6 @@ jobs:
         with:
           name: apk-release
           path: out_apk/ERP-Tarimas-Pro.apk
-
   windows_exe:
     runs-on: windows-latest
     steps:
@@ -119,6 +147,34 @@ jobs:
       - run: flutter create --platforms=windows .
       - shell: pwsh
         run: Remove-Item -Recurse -Force test/widget_test.dart -ErrorAction SilentlyContinue
+      - name: Limpiar sintaxis en cotizador_page.dart
+        shell: bash
+        run: |
+          python3 -c '
+          import re
+          f = "lib/screens/cotizador_page.dart"
+          s = open(f, encoding="utf-8").read()
+          s = s.replace("(*)", "(_)")
+          s = s.replace("*EdgeInsets.zero*", "EdgeInsets.zero")
+          s = s.replace("**Colors.red**", "Colors.red")
+          s = s.replace("*itemsFiltrados.map*", "itemsFiltrados.map")
+          s = s.replace("*contadorMini", "_contadorMini")
+          s = s.replace("*seccionCard", "_seccionCard")
+          s = s.replace("*pesos(", "_pesos(")
+          s = s.replace("*subensamblesConfig", "_subensamblesConfig")
+          s = re.sub(r"(?<![a-zA-Z0-9_])subensamblesConfig\b", "_subensamblesConfig", s)
+          s = s.replace("onChanged: () =>", "onChanged: (_) =>")
+          s = s.replace("onSelected: () =>", "onSelected: (_) =>")
+          s = s.replace("} catch () {}", "} catch (_) {}")
+          s = s.replace("\\vert{}", "|")
+          s = s.replace("\x27#folio • cliente\x27", "\x27#$folio • $cliente\x27")
+          s = s.replace("\x27proyecto (tipo)\x27", "\x27$proyecto ($tipo)\x27")
+          s = s.replace("\\\"", "\"")
+          s = re.sub(r"(?<!\\)\$(?![a-zA-Z_{])", r"\\$", s)
+          for fn in ["guardarSeguro", "contadorMini", "seccionCard", "pesos", "renderizarWidgetPlano"]:
+              s = re.sub(rf"(?<![a-zA-Z0-9_]){fn}\(", f"_{fn}(", s)
+          open(f, "w", encoding="utf-8").write(s)
+          '
       - run: flutter pub get
       - run: flutter build windows --release --build-number=${{ github.run_number }} --build-name=2.0.${{ github.run_number }}
       - shell: pwsh
