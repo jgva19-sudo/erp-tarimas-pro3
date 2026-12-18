@@ -891,9 +891,21 @@ class _ModelosPageState extends State<ModelosPage>
               ),
             ),
             actions: [
+                    IconButton(
+         icon: const Icon(Icons.analytics_outlined),
+         tooltip: '¿Qué puedo fabricar con mi Stock?',
+         onPressed: () => Navigator.push(
+           context,
+           MaterialPageRoute(
+             builder: (_) => const EstadisticasPage(tabInicial: 1),
+           ),
+         ),
+       ),
+
               TextButton(
                   onPressed: () => Navigator.pop(ctx),
                   child: const Text('Cerrar')),
+              
             ],
           );
         },
