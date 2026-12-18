@@ -521,7 +521,7 @@ if (monto > 0)
 Padding(
 padding: const EdgeInsets.only(top: 4),
 child: Text(
-'Ingreso acumulado s/IVA: $${NumberFormat('#,##0.00').format(monto)}',
+'Ingreso acumulado s/IVA: \${NumberFormat('#,##0.00').format(monto)}',
 style: const TextStyle(
 fontSize: 11.5, color: Colors.grey),
 ),
