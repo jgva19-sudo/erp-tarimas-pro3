@@ -34,8 +34,8 @@ class GeneradorPdf {
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
-              final cx = size.x * 0.50;
-              final cy = size.y * 0.42;
+              final cx = size.x * 0.45;
+              final cy = size.y * 0.30;
               final maxR = size.y * 0.50;
               const int camaras = 10;
 
@@ -93,7 +93,7 @@ class GeneradorPdf {
         pw.Padding(
           padding: pw.EdgeInsets.only(
             left: compacto ? 40.0 : 54.0,
-            bottom: compacto ? 9.0 : 13.0,
+            bottom: compacto ? 2.0 : 4.0,
           ),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
