@@ -5,9 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../db/db_helper.dart';
 
 class NubeSync {
-    static const String _projectRef = 'vxmoyvshjgccnbumftpl';
+  static const String _projectRef = 'vxmoyvshjgccnbumftpl';
   static const String supabaseUrl = 'https://$_projectRef.supabase.co';
-
 
   static const String supabaseKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4bW95dnNoamdjY25idW1mdHBsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNDM5ODAsImV4cCI6MjExMTkxOTk4MH0.w0QGdB4jj4ovgMdin-GOuAxI7ySjsgt4TvNq1W-pwe8';
@@ -63,7 +62,7 @@ class NubeSync {
 
       _timerSync?.cancel();
       _timerSync = Timer.periodic(
-        const Duration(seconds: 15),
+        const Duration(seconds: 20),
         (_) => sincronizarAhora(),
       );
     } catch (e) {
@@ -93,6 +92,7 @@ class NubeSync {
     List<Map<String, dynamic>> filas,
     String? campoUnico,
   ) async {
+    if (filas.isEmpty) return;
     try {
       if (campoUnico != null) {
         await client.from(tabla).upsert(filas, onConflict: campoUnico);
@@ -111,6 +111,13 @@ class NubeSync {
           return c;
         }).toList();
         await _subirConRespaldoColumna(client, tabla, recortadas, campoUnico);
+      } else if (filas.length > 1) {
+        // Si falla el lote, intenta fila por fila para no perder las demás
+        for (final f in filas) {
+          try {
+            await _subirConRespaldoColumna(client, tabla, [f], campoUnico);
+          } catch (_) {}
+        }
       } else {
         rethrow;
       }
@@ -148,6 +155,7 @@ class NubeSync {
 
           final campoUnico = _claveUnica[tabla];
 
+          // 1. SUBIR DATOS LOCALES -> SUPABASE
           final locales = await db.query(tabla);
           if (locales.isNotEmpty) {
             final preparar = locales.map((fila) {
@@ -159,6 +167,7 @@ class NubeSync {
             subidos += locales.length;
           }
 
+          // 2. DESCARGAR DATOS SUPABASE -> LOCAL
           final remotos = await client.from(tabla).select();
           for (final row in remotos) {
             final mapRemoto = await _filtrarColumnasLocales(
@@ -167,7 +176,9 @@ class NubeSync {
               Map<String, dynamic>.from(row as Map),
             );
 
-            if (campoUnico != null && mapRemoto[campoUnico] != null) {
+            if (campoUnico != null &&
+                mapRemoto[campoUnico] != null &&
+                mapRemoto[campoUnico].toString().trim().isNotEmpty) {
               final valUnico = mapRemoto[campoUnico];
               final yaExiste = await db.query(
                 tabla,
@@ -230,7 +241,7 @@ class NubeSync {
       SnackBar(
         content: Text(msg, style: const TextStyle(fontSize: 12)),
         backgroundColor: esError ? Colors.red.shade800 : Colors.green.shade800,
-        duration: const Duration(seconds: 5),
+        duration: const Duration(seconds: 6),
       ),
     );
   }
