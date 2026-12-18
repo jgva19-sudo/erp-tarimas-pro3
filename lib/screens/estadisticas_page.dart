@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
 import '../theme/app_theme.dart';
 import '../utils/calculos_madera.dart';
+import '../utils/generador_pdf.dart';
 
 class EstadisticasPage extends StatefulWidget {
   final int tabInicial;
@@ -18,7 +18,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
   late TabController _tabCtrl;
   bool _cargando = true;
 
-  // Datos crudos
   List<Map<String, dynamic>> _ventas = [];
   List<Map<String, dynamic>> _ventaItems = [];
   List<Map<String, dynamic>> _notasEmbalaje = [];
@@ -27,11 +26,9 @@ class _EstadisticasPageState extends State<EstadisticasPage>
   List<Map<String, dynamic>> _materias = [];
   List<Map<String, dynamic>> _clientes = [];
 
-  // Filtros Pestaña 1 (Clientes y Modelos)
-  String _periodoSel = 'MES'; // SEMANA, MES, TRIMESTRE, TODO
+  String _periodoSel = 'MES';
   String _clienteSel = 'TODOS';
 
-  // Selección Pestaña 2 (Simulador Combinado de Producción)
   final Map<int, double> _pedidoSimulado = {};
 
   @override
@@ -122,12 +119,12 @@ class _EstadisticasPageState extends State<EstadisticasPage>
   }
 
   double _extraerLargoCorteIn(String detalleCorte) {
-    final match = RegExp(r'(?:Corte|x)\s*([0-9\s/\.]+)').firstMatch(detalleCorte);
+    final match =
+        RegExp(r'(?:Corte|x)\s*([0-9\s/\.]+)').firstMatch(detalleCorte);
     if (match == null) return 0.0;
     return CalculosMadera.parsearFraccion(match.group(1) ?? '');
   }
 
-  /// Calcula el consumo unitario real (en piezas/tablas de almacén) por cada unidad de modelo
   List<Map<String, dynamic>> _consumoUnitarioModelo(int modeloId) {
     final items =
         _modeloItems.where((it) => it['modelo_id'] == modeloId).toList();
@@ -182,7 +179,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
     return agrupado.values.toList();
   }
 
-  /// Calcula cuántas piezas completas de un modelo se pueden fabricar con el stock actual
   Map<String, dynamic> _calcularCapacidadModelo(Map<String, dynamic> mod) {
     final mId = mod['id'] as int;
     final consumos = _consumoUnitarioModelo(mId);
@@ -217,6 +213,39 @@ class _EstadisticasPageState extends State<EstadisticasPage>
       'consumos': consumos,
     };
   }
+
+  Future<void> _abrirPdfDocumento(Map<String, dynamic> doc) async {
+    final tipo = txt(doc, 'tipo_doc');
+    final registro = doc['registro'] as Map<String, dynamic>;
+
+    if (tipo == 'VENTA') {
+      final db = await DBHelper.database;
+      final items = await db.query(
+        'venta_items',
+        where: 'venta_id = ?',
+        whereArgs: [registro['id']],
+      );
+      await GeneradorPdf.imprimirNotaVenta(
+        registro,
+        items,
+        compartirDirecto: false,
+      );
+    } else {
+      final rawItems = txt(registro, 'items_json');
+      final List<Map<String, dynamic>> partidas = rawItems.startsWith('[')
+          ? (jsonDecode(rawItems) as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList()
+          : List.empty();
+      final modo = txt(registro, 'modo_encabezado', def: 'VF EMPAQUES');
+      await GeneradorPdf.imprimirNotaEmbalaje(
+        nota: registro,
+        partidas: partidas,
+        compartirDirecto: false,
+        membrete: modo,
+      );
+    }
+  }
   Widget _construirTabClientesModelos() {
     final Set<String> nombresClientes = {'TODOS'};
     for (final c in _clientes) {
@@ -236,7 +265,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
       _clienteSel = 'TODOS';
     }
 
-    // Consolidar Ventas + Entregas por Cliente y Modelo
     final Map<String, Map<String, dynamic>> porCliente = {};
     final Map<String, Map<String, dynamic>> porModeloGlobal = {};
     double totalPiezasPeriodo = 0;
@@ -249,7 +277,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
       required String descMod,
       required double piezas,
       required double monto,
-      required String fuente,
     }) {
       if (!_entraEnPeriodo(fecha)) return;
       final cliClean = cliente.isEmpty ? 'CLIENTE GENERAL' : cliente.trim();
@@ -269,6 +296,7 @@ class _EstadisticasPageState extends State<EstadisticasPage>
             'monto': 0.0,
             'ultima_fecha': fecha,
             'modelos': <String, Map<String, dynamic>>{},
+            'documentos': <Map<String, dynamic>>[],
           });
 
       final cMap = porCliente[cliClean]!;
@@ -302,7 +330,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
           (porModeloGlobal[claveMod]!['monto'] as double) + monto;
     }
 
-    // 1. Procesar Ventas registradas
     final Map<int, Map<String, dynamic>> mapaVentas = {
       for (final v in _ventas)
         if (v['id'] != null) (v['id'] as int): v
@@ -314,21 +341,42 @@ class _EstadisticasPageState extends State<EstadisticasPage>
       if (v == null) continue;
       final desc = txt(vi, 'descripcion');
       final cod = _extraerCodigoModelo(desc);
+      final cliClean = txt(v, 'cliente_nombre').isEmpty
+          ? 'CLIENTE GENERAL'
+          : txt(v, 'cliente_nombre').trim();
+
       registrarMovimiento(
-        cliente: txt(v, 'cliente_nombre'),
+        cliente: cliClean,
         fecha: txt(v, 'fecha'),
         codigoMod: cod,
         descMod: desc,
         piezas: numVal(vi, 'cantidad'),
         monto: numVal(vi, 'subtotal'),
-        fuente: 'VENTA',
       );
+
+      if (porCliente.containsKey(cliClean)) {
+        final docsCli =
+            porCliente[cliClean]!['documentos'] as List<Map<String, dynamic>>;
+        final folVenta = txt(v, 'folio');
+        if (!docsCli
+            .any((d) => d['folio'] == folVenta && d['tipo_doc'] == 'VENTA')) {
+          docsCli.add({
+            'tipo_doc': 'VENTA',
+            'folio': folVenta,
+            'fecha': txt(v, 'fecha'),
+            'total': numVal(v, 'total'),
+            'registro': v,
+          });
+        }
+      }
     }
 
-    // 2. Procesar Notas de Entrega de Embalaje que no vengan duplicadas
     for (final ne in _notasEmbalaje) {
       final raw = txt(ne, 'items_json');
       if (!raw.startsWith('[')) continue;
+      final cliClean = txt(ne, 'receptor_nombre').isEmpty
+          ? 'CLIENTE GENERAL'
+          : txt(ne, 'receptor_nombre').trim();
       try {
         final lista = jsonDecode(raw) as List;
         for (final item in lista) {
@@ -336,14 +384,28 @@ class _EstadisticasPageState extends State<EstadisticasPage>
           final cod = txt(m, 'codigo');
           final desc = txt(m, 'descripcion');
           registrarMovimiento(
-            cliente: txt(ne, 'receptor_nombre'),
+            cliente: cliClean,
             fecha: txt(ne, 'fecha'),
             codigoMod: cod,
             descMod: '$cod - $desc',
             piezas: numVal(m, 'cantidad'),
             monto: 0.0,
-            fuente: 'ENTREGA',
           );
+        }
+        if (porCliente.containsKey(cliClean)) {
+          final docsCli = porCliente[cliClean]!['documentos']
+              as List<Map<String, dynamic>>;
+          final folNe = txt(ne, 'folio');
+          if (!docsCli
+              .any((d) => d['folio'] == folNe && d['tipo_doc'] == 'ENTREGA')) {
+            docsCli.add({
+              'tipo_doc': 'ENTREGA',
+              'folio': folNe,
+              'fecha': txt(ne, 'fecha'),
+              'total': 0.0,
+              'registro': ne,
+            });
+          }
         }
       } catch (_) {}
     }
@@ -361,7 +423,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Selector de periodo Semanal / Mensual / Trimestral / Todo
           SizedBox(
             width: double.infinity,
             child: SegmentedButton<String>(
@@ -407,7 +468,6 @@ class _EstadisticasPageState extends State<EstadisticasPage>
             },
           ),
           const SizedBox(height: 12),
-          // Tarjetas KPI del periodo
           Row(
             children: [
               Expanded(
@@ -450,9 +510,9 @@ class _EstadisticasPageState extends State<EstadisticasPage>
                       const Text('Facturación s/IVA',
                           style: TextStyle(fontSize: 11.5)),
                       Text(
-                        '\$${NumberFormat('#,##0.00').format(totalMontoVentas)}',
+                        '${totalMontoVentas.toStringAsFixed(2)} MXN',
                         style: TextStyle(
-                          fontSize: 17,
+                          fontSize: 16.5,
                           fontWeight: FontWeight.bold,
                           color: Colors.blue.shade900,
                         ),
@@ -468,30 +528,29 @@ class _EstadisticasPageState extends State<EstadisticasPage>
             'Ranking de Modelos más Solicitados',
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
-          const SizedBox(height: 6),
-          if (listaModelosRanking.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(14),
-                child: Text(
-                    'Sin movimientos registrados en este periodo para el filtro seleccionado.'),
-              ),
-            )
-          else
-            ...listaModelosRanking.take(8).map((mod) {
-              final pzas = mod['piezas'] as double;
-              final monto = mod['monto'] as double;
-              final pct = totalPiezasPeriodo > 0
-                  ? (pzas / totalPiezasPeriodo)
-                  : 0.0;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 6),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+const SizedBox(height: 6),
+if (listaModelosRanking.isEmpty)
+const Card(
+child: Padding(
+padding: EdgeInsets.all(14),
+child: Text(
+'Sin movimientos registrados en este periodo para el filtro seleccionado.'),
+),
+)
+else
+...listaModelosRanking.take(8).map((mod) {
+final pzas = mod['piezas'] as double;
+final monto = mod['monto'] as double;
+final pct =
+totalPiezasPeriodo > 0 ? (pzas / totalPiezasPeriodo) : 0.0;
+return Card(
+margin: const EdgeInsets.only(bottom: 6),
+child: Padding(
+padding: const EdgeInsets.all(10),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Row(
 children: [
 Expanded(
 child: Text(
@@ -533,7 +592,7 @@ fontSize: 11.5, color: Colors.grey),
 }),
 const SizedBox(height: 14),
 const Text(
-'Detalle Puntual por Cliente y Modelo',
+'Detalle por Cliente, Modelos y Documentos PDF',
 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
 ),
 const SizedBox(height: 6),
@@ -543,6 +602,8 @@ cli['modelos'] as Map<String, Map<String, dynamic>>;
 final modsList = modsMap.values.toList()
 ..sort((a, b) =>
 (b['piezas'] as double).compareTo(a['piezas'] as double));
+final docsList =
+(cli['documentos'] as List<Map<String, dynamic>>);
 return Card(
 margin: const EdgeInsets.only(bottom: 8),
 child: ExpansionTile(
@@ -553,10 +614,11 @@ style: const TextStyle(
 fontWeight: FontWeight.bold, fontSize: 14),
 ),
 subtitle: Text(
-'Total: ${(cli['piezas'] as double).toStringAsFixed(0)} pzas | Último mov: ${txt(cli, 'ultima_fecha')}',
+'Total: ${(cli['piezas'] as double).toStringAsFixed(0)} pzas | Docs: ${docsList.length} | Último: ${txt(cli, 'ultima_fecha')}',
 style: const TextStyle(fontSize: 12),
 ),
-children: modsList.map((m) {
+children: [
+...modsList.map((m) {
 return ListTile(
 dense: true,
 leading: const Icon(Icons.pallet,
@@ -569,7 +631,55 @@ style: const TextStyle(
 fontWeight: FontWeight.bold, fontSize: 13),
 ),
 );
-}).toList(),
+}),
+if (docsList.isNotEmpty) ...[
+const Divider(height: 8),
+const Padding(
+padding:
+EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+child: Align(
+alignment: Alignment.centerLeft,
+child: Text(
+'Documentos Emitidos en el Periodo:',
+style: TextStyle(
+fontSize: 11.5,
+fontWeight: FontWeight.bold,
+color: Colors.grey),
+),
+),
+),
+...docsList.map((doc) {
+final esVenta = doc['tipo_doc'] == 'VENTA';
+return ListTile(
+dense: true,
+leading: Icon(
+esVenta
+? Icons.point_of_sale
+: Icons.local_shipping,
+color:
+esVenta ? Colors.blue.shade800 : Colors.black87,
+size: 18,
+),
+title: Text(
+'${esVenta ? 'Nota Venta' : 'Nota Embalaje'} #${doc['folio']}',
+style: const TextStyle(
+fontWeight: FontWeight.w600, fontSize: 12.5),
+),
+subtitle: Text(
+'Fecha: ${doc['fecha']}${esVenta ? ' | Total: ${(doc['total'] as double).toStringAsFixed(2)} MXN' : ''}',
+style: const TextStyle(fontSize: 11),
+),
+trailing: OutlinedButton.icon(
+onPressed: () => _abrirPdfDocumento(doc),
+icon: const Icon(Icons.picture_as_pdf,
+size: 15, color: Colors.red),
+label:
+const Text('PDF', style: TextStyle(fontSize: 11)),
+),
+);
+}),
+],
+],
 ),
 );
 }),
@@ -594,7 +704,6 @@ return {
 }).toList()
 ..sort(
 (a, b) => (b['max_piezas'] as int).compareTo(a['max_piezas'] as int));
-// Cálculo en vivo del pedido combinado seleccionado
 final Map<int, Map<String, dynamic>> consumoCombinado = {};
 _pedidoSimulado.forEach((modId, cantPedida) {
 if (cantPedida <= 0) return;
@@ -837,12 +946,8 @@ labelColor: Colors.white,
 unselectedLabelColor: Colors.white70,
 indicatorColor: Colors.amberAccent,
 tabs: const [
-Tab(
-icon: Icon(Icons.bar_chart),
-text: 'Clientes y Modelos'),
-Tab(
-icon: Icon(Icons.inventory),
-text: '¿Qué puedo fabricar?'),
+Tab(icon: Icon(Icons.bar_chart), text: 'Clientes y Modelos'),
+Tab(icon: Icon(Icons.inventory), text: '¿Qué puedo fabricar?'),
 ],
 ),
 ),
