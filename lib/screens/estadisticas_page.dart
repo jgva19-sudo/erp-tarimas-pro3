@@ -1,408 +1,860 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../db/db_helper.dart';
+import '../theme/app_theme.dart';
+import '../utils/calculos_madera.dart';
 
 class EstadisticasPage extends StatefulWidget {
-  const EstadisticasPage({super.key});
+  final int tabInicial;
+  const EstadisticasPage({super.key, this.tabInicial = 0});
 
   @override
   State<EstadisticasPage> createState() => _EstadisticasPageState();
 }
 
-class _EstadisticasPageState extends State<EstadisticasPage> {
-  String _periodo = 'MES'; // HOY, SEMANA, MES, TODO
+class _EstadisticasPageState extends State<EstadisticasPage>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabCtrl;
   bool _cargando = true;
 
-  double _ventasTotal = 0;
-  double _ventasSubtotal = 0;
-  double _ventasIva = 0;
-  double _ventasCobradas = 0;
-  double _ventasPorCobrar = 0;
-  int _numVentas = 0;
+  // Datos crudos
+  List<Map<String, dynamic>> _ventas = [];
+  List<Map<String, dynamic>> _ventaItems = [];
+  List<Map<String, dynamic>> _notasEmbalaje = [];
+  List<Map<String, dynamic>> _modelos = [];
+  List<Map<String, dynamic>> _modeloItems = [];
+  List<Map<String, dynamic>> _materias = [];
+  List<Map<String, dynamic>> _clientes = [];
 
-  double _comprasTotal = 0;
-  double _comprasSubtotal = 0;
-  double _comprasIva = 0;
-  int _numCompras = 0;
+  // Filtros Pestaña 1 (Clientes y Modelos)
+  String _periodoSel = 'MES'; // SEMANA, MES, TRIMESTRE, TODO
+  String _clienteSel = 'TODOS';
 
-  double _gastosTotal = 0;
-  double _gastosSubtotal = 0;
-  double _gastosIva = 0;
-  int _numGastos = 0;
-
-  double _valorInventarioMp = 0;
-  double _valorProductoTerminado = 0;
-  List<Map<String, dynamic>> _topProductos = [];
+  // Selección Pestaña 2 (Simulador Combinado de Producción)
+  final Map<int, double> _pedidoSimulado = {};
 
   @override
   void initState() {
     super.initState();
-    _calcularEstadisticas();
-  }
-  bool _entraEnPeriodo(String fechaStr) {
-    if (_periodo == 'TODO') return true;
-    final hoy = DateTime.now();
-    final hoySoloFecha = DateTime(hoy.year, hoy.month, hoy.day);
-    final f = DateTime.tryParse(fechaStr);
-    if (f == null) return false;
-    final fSoloFecha = DateTime(f.year, f.month, f.day);
-
-    if (_periodo == 'HOY') {
-      return fSoloFecha == hoySoloFecha;
-    } else if (_periodo == 'SEMANA') {
-      final hace7Dias = hoySoloFecha.subtract(const Duration(days: 7));
-      return !fSoloFecha.isBefore(hace7Dias);
-    } else if (_periodo == 'MES') {
-      return f.year == hoy.year && f.month == hoy.month;
-    }
-    return true;
+    _tabCtrl = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.tabInicial,
+    );
+    _cargarDatos();
   }
 
-  Future<void> _calcularEstadisticas() async {
+  @override
+  void dispose() {
+    _tabCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cargarDatos() async {
     setState(() => _cargando = true);
     final db = await DBHelper.database;
 
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS gastos_indirectos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        folio TEXT, categoria TEXT, concepto TEXT, proveedor TEXT,
-        fecha TEXT, subtotal REAL, iva REAL, total REAL, tiene_factura INTEGER DEFAULT 1
-      )
-    ''');
-
-    final ventas = await db.query('ventas');
-    final compras = await db.query('compras');
-    final gastos = await db.query('gastos_indirectos');
-    final materias = await db.query('materia_prima');
-    final modelos = await db.query('modelos');
-    final ventaItems = await db.rawQuery('''
-      SELECT vi.descripcion, vi.cantidad, vi.subtotal, v.fecha
-      FROM venta_items vi
-      INNER JOIN ventas v ON vi.venta_id = v.id
-    ''');
-
-    double vTot = 0, vSub = 0, vIva = 0, vCob = 0, vPend = 0;
-    int vCount = 0;
-    for (final v in ventas) {
-      if (!_entraEnPeriodo(txt(v, 'fecha'))) continue;
-      vCount++;
-      final tot = numVal(v, 'total');
-      vTot += tot;
-      vSub += numVal(v, 'subtotal');
-      vIva += numVal(v, 'iva');
-      if (txt(v, 'estatus') == 'PAGADA') {
-        vCob += tot;
-      } else {
-        vPend += tot;
+    Future<List<Map<String, dynamic>>> safeQuery(String table,
+        {String? orderBy}) async {
+      try {
+        return await db.query(table, orderBy: orderBy);
+      } catch (_) {
+        return [];
       }
     }
 
-    double cTot = 0, cSub = 0, cIva = 0;
-    int cCount = 0;
-    for (final c in compras) {
-      if (!_entraEnPeriodo(txt(c, 'fecha'))) continue;
-      cCount++;
-      cTot += numVal(c, 'total');
-      cSub += numVal(c, 'subtotal');
-      cIva += numVal(c, 'iva');
-    }
-
-    double gTot = 0, gSub = 0, gIva = 0;
-    int gCount = 0;
-    for (final g in gastos) {
-      if (!_entraEnPeriodo(txt(g, 'fecha'))) continue;
-      gCount++;
-      gTot += numVal(g, 'total');
-      gSub += numVal(g, 'subtotal');
-      gIva += numVal(g, 'iva');
-    }
-
-    double valMp = 0;
-    for (final m in materias) {
-      valMp += numVal(m, 'stock') * numVal(m, 'costo_unitario');
-    }
-
-    double valPt = 0;
-    for (final mod in modelos) {
-      valPt += numVal(mod, 'stock_terminado') * numVal(mod, 'precio_sugerido');
-    }
-
-    final Map<String, Map<String, dynamic>> mapaTop = {};
-    for (final it in ventaItems) {
-      if (!_entraEnPeriodo(txt(it, 'fecha'))) continue;
-      final desc = txt(it, 'descripcion');
-      final cant = numVal(it, 'cantidad');
-      final sub = numVal(it, 'subtotal');
-      if (!mapaTop.containsKey(desc)) {
-        mapaTop[desc] = {'descripcion': desc, 'cantidad': cant, 'importe': sub};
-      } else {
-        mapaTop[desc]!['cantidad'] = (mapaTop[desc]!['cantidad'] as double) + cant;
-        mapaTop[desc]!['importe'] = (mapaTop[desc]!['importe'] as double) + sub;
-      }
-    }
-    final listaTop = mapaTop.values.toList()
-      ..sort((a, b) => numVal(b, 'importe').compareTo(numVal(a, 'importe')));
+    final v = await safeQuery('ventas', orderBy: 'fecha DESC');
+    final vi = await safeQuery('venta_items');
+    final ne = await safeQuery('notas_embalaje', orderBy: 'fecha DESC');
+    final mods = await safeQuery('modelos', orderBy: 'codigo ASC');
+    final modItems = await safeQuery('modelo_items');
+    final mps = await safeQuery('materia_prima', orderBy: 'codigo ASC');
+    final clis = await safeQuery('clientes', orderBy: 'nombre ASC');
 
     if (mounted) {
       setState(() {
-        _ventasTotal = vTot;
-        _ventasSubtotal = vSub;
-        _ventasIva = vIva;
-        _ventasCobradas = vCob;
-        _ventasPorCobrar = vPend;
-        _numVentas = vCount;
-
-        _comprasTotal = cTot;
-        _comprasSubtotal = cSub;
-        _comprasIva = cIva;
-        _numCompras = cCount;
-
-        _gastosTotal = gTot;
-        _gastosSubtotal = gSub;
-        _gastosIva = gIva;
-        _numGastos = gCount;
-
-        _valorInventarioMp = valMp;
-        _valorProductoTerminado = valPt;
-        _topProductos = listaTop.take(5).toList();
+        _ventas = v;
+        _ventaItems = vi;
+        _notasEmbalaje = ne;
+        _modelos = mods;
+        _modeloItems = modItems;
+        _materias = mps;
+        _clientes = clis;
         _cargando = false;
       });
     }
   }
-  String _moneda(double valor) {
-    return NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(valor);
+
+  bool _entraEnPeriodo(String fechaStr) {
+    if (_periodoSel == 'TODO' || fechaStr.isEmpty) return true;
+    final fecha = DateTime.tryParse(fechaStr);
+    if (fecha == null) return true;
+    final ahora = DateTime.now();
+    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+
+    if (_periodoSel == 'SEMANA') {
+      final inicioSemana = hoy.subtract(Duration(days: hoy.weekday - 1));
+      return !fecha.isBefore(inicioSemana);
+    }
+    if (_periodoSel == 'MES') {
+      final inicioMes = DateTime(hoy.year, hoy.month, 1);
+      return !fecha.isBefore(inicioMes);
+    }
+    if (_periodoSel == 'TRIMESTRE') {
+      final hace90 = hoy.subtract(const Duration(days: 90));
+      return !fecha.isBefore(hace90);
+    }
+    return true;
   }
 
-  Widget _tarjetaKpi({
-    required String titulo,
-    required String valorPrincipal,
-    required String subtitulo,
-    required Color color,
-    required IconData icono,
-  }) {
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: color.withOpacity(0.15),
-              child: Icon(icono, color: color),
+  String _extraerCodigoModelo(String texto) {
+    final match = RegExp(r'\b([A-Z]{2,4}-\d{4,8})\b')
+        .firstMatch(texto.toUpperCase());
+    if (match != null) return match.group(1)!;
+    for (final m in _modelos) {
+      final cod = txt(m, 'codigo').toUpperCase();
+      if (cod.isNotEmpty && texto.toUpperCase().contains(cod)) {
+        return cod;
+      }
+    }
+    return '';
+  }
+
+  double _extraerLargoCorteIn(String detalleCorte) {
+    final match = RegExp(r'(?:Corte|x)\s*([0-9\s/\.]+)').firstMatch(detalleCorte);
+    if (match == null) return 0.0;
+    return CalculosMadera.parsearFraccion(match.group(1) ?? '');
+  }
+
+  /// Calcula el consumo unitario real (en piezas/tablas de almacén) por cada unidad de modelo
+  List<Map<String, dynamic>> _consumoUnitarioModelo(int modeloId) {
+    final items =
+        _modeloItems.where((it) => it['modelo_id'] == modeloId).toList();
+    final Map<int, Map<String, dynamic>> agrupado = {};
+
+    for (final it in items) {
+      final mpId = (it['materia_prima_id'] as int?) ?? 0;
+      if (mpId == 0) continue;
+      final mpList = _materias.where((m) => m['id'] == mpId).toList();
+      if (mpList.isEmpty) continue;
+      final mp = mpList.first;
+
+      final pzasPorTarima = numVal(it, 'cantidad');
+      if (pzasPorTarima <= 0) continue;
+
+      final cat = txt(mp, 'categoria').toLowerCase();
+      final codMp = txt(mp, 'codigo').toUpperCase();
+      final esMadera = cat == 'madera' ||
+          codMp.startsWith('TA') ||
+          codMp.startsWith('PO') ||
+          codMp.startsWith('BA');
+      final largoTabla = numVal(mp, 'largo_in');
+      final largoCorte = _extraerLargoCorteIn(txt(it, 'detalle_corte'));
+
+      int cortesPorTabla = 1;
+      if (esMadera &&
+          largoTabla > 0 &&
+          largoCorte > 0 &&
+          largoCorte <= largoTabla) {
+        cortesPorTabla = (largoTabla / largoCorte).floor();
+        if (cortesPorTabla < 1) cortesPorTabla = 1;
+      }
+
+      final consumoUnidadAlmacen = pzasPorTarima / cortesPorTabla;
+
+      if (!agrupado.containsKey(mpId)) {
+        agrupado[mpId] = {
+          'materia_prima_id': mpId,
+          'codigo': txt(mp, 'codigo'),
+          'nombre': txt(mp, 'nombre'),
+          'stock': numVal(mp, 'stock'),
+          'unidad': txt(mp, 'unidad', def: 'pza'),
+          'consumo_por_modelo': consumoUnidadAlmacen,
+        };
+      } else {
+        agrupado[mpId]!['consumo_por_modelo'] =
+            (agrupado[mpId]!['consumo_por_modelo'] as double) +
+                consumoUnidadAlmacen;
+      }
+    }
+
+    return agrupado.values.toList();
+  }
+
+  /// Calcula cuántas piezas completas de un modelo se pueden fabricar con el stock actual
+  Map<String, dynamic> _calcularCapacidadModelo(Map<String, dynamic> mod) {
+    final mId = mod['id'] as int;
+    final consumos = _consumoUnitarioModelo(mId);
+    if (consumos.isEmpty) {
+      return {
+        'max_piezas': 0,
+        'limitante': 'Sin despiece de materiales',
+        'consumos': consumos,
+      };
+    }
+
+    int maxPiezas = 999999;
+    String limitante = 'Stock completo';
+
+    for (final c in consumos) {
+      final stock = numVal(c, 'stock');
+      final req = numVal(c, 'consumo_por_modelo');
+      if (req <= 0) continue;
+      final posibles = (stock / req).floor();
+      if (posibles < maxPiezas) {
+        maxPiezas = posibles;
+        limitante =
+            '${txt(c, 'codigo')} (${txt(c, 'nombre')}) — Disp: ${stock.toStringAsFixed(1)}';
+      }
+    }
+
+    if (maxPiezas == 999999) maxPiezas = 0;
+
+    return {
+      'max_piezas': maxPiezas,
+      'limitante': limitante,
+      'consumos': consumos,
+    };
+  }
+  Widget _construirTabClientesModelos() {
+    final Set<String> nombresClientes = {'TODOS'};
+    for (final c in _clientes) {
+      final nom = txt(c, 'nombre');
+      if (nom.isNotEmpty) nombresClientes.add(nom);
+    }
+    for (final v in _ventas) {
+      final nom = txt(v, 'cliente_nombre');
+      if (nom.isNotEmpty) nombresClientes.add(nom);
+    }
+    for (final n in _notasEmbalaje) {
+      final nom = txt(n, 'receptor_nombre');
+      if (nom.isNotEmpty) nombresClientes.add(nom);
+    }
+
+    if (!nombresClientes.contains(_clienteSel)) {
+      _clienteSel = 'TODOS';
+    }
+
+    // Consolidar Ventas + Entregas por Cliente y Modelo
+    final Map<String, Map<String, dynamic>> porCliente = {};
+    final Map<String, Map<String, dynamic>> porModeloGlobal = {};
+    double totalPiezasPeriodo = 0;
+    double totalMontoVentas = 0;
+
+    void registrarMovimiento({
+      required String cliente,
+      required String fecha,
+      required String codigoMod,
+      required String descMod,
+      required double piezas,
+      required double monto,
+      required String fuente,
+    }) {
+      if (!_entraEnPeriodo(fecha)) return;
+      final cliClean = cliente.isEmpty ? 'CLIENTE GENERAL' : cliente.trim();
+      if (_clienteSel != 'TODOS' &&
+          cliClean.toUpperCase() != _clienteSel.toUpperCase()) {
+        return;
+      }
+
+      totalPiezasPeriodo += piezas;
+      totalMontoVentas += monto;
+
+      final claveMod = codigoMod.isNotEmpty ? codigoMod : descMod;
+
+      porCliente.putIfAbsent(cliClean, () => {
+            'cliente': cliClean,
+            'piezas': 0.0,
+            'monto': 0.0,
+            'ultima_fecha': fecha,
+            'modelos': <String, Map<String, dynamic>>{},
+          });
+
+      final cMap = porCliente[cliClean]!;
+      cMap['piezas'] = (cMap['piezas'] as double) + piezas;
+      cMap['monto'] = (cMap['monto'] as double) + monto;
+      if (fecha.compareTo(cMap['ultima_fecha'] as String) > 0) {
+        cMap['ultima_fecha'] = fecha;
+      }
+
+      final modsCli = cMap['modelos'] as Map<String, Map<String, dynamic>>;
+      modsCli.putIfAbsent(claveMod, () => {
+            'codigo': codigoMod,
+            'descripcion': descMod,
+            'piezas': 0.0,
+            'monto': 0.0,
+          });
+      modsCli[claveMod]!['piezas'] =
+          (modsCli[claveMod]!['piezas'] as double) + piezas;
+      modsCli[claveMod]!['monto'] =
+          (modsCli[claveMod]!['monto'] as double) + monto;
+
+      porModeloGlobal.putIfAbsent(claveMod, () => {
+            'codigo': codigoMod,
+            'descripcion': descMod,
+            'piezas': 0.0,
+            'monto': 0.0,
+          });
+      porModeloGlobal[claveMod]!['piezas'] =
+          (porModeloGlobal[claveMod]!['piezas'] as double) + piezas;
+      porModeloGlobal[claveMod]!['monto'] =
+          (porModeloGlobal[claveMod]!['monto'] as double) + monto;
+    }
+
+    // 1. Procesar Ventas registradas
+    final Map<int, Map<String, dynamic>> mapaVentas = {
+      for (final v in _ventas)
+        if (v['id'] != null) (v['id'] as int): v
+    };
+
+    for (final vi in _ventaItems) {
+      final vId = (vi['venta_id'] as int?) ?? 0;
+      final v = mapaVentas[vId];
+      if (v == null) continue;
+      final desc = txt(vi, 'descripcion');
+      final cod = _extraerCodigoModelo(desc);
+      registrarMovimiento(
+        cliente: txt(v, 'cliente_nombre'),
+        fecha: txt(v, 'fecha'),
+        codigoMod: cod,
+        descMod: desc,
+        piezas: numVal(vi, 'cantidad'),
+        monto: numVal(vi, 'subtotal'),
+        fuente: 'VENTA',
+      );
+    }
+
+    // 2. Procesar Notas de Entrega de Embalaje que no vengan duplicadas
+    for (final ne in _notasEmbalaje) {
+      final raw = txt(ne, 'items_json');
+      if (!raw.startsWith('[')) continue;
+      try {
+        final lista = jsonDecode(raw) as List;
+        for (final item in lista) {
+          final m = Map<String, dynamic>.from(item as Map);
+          final cod = txt(m, 'codigo');
+          final desc = txt(m, 'descripcion');
+          registrarMovimiento(
+            cliente: txt(ne, 'receptor_nombre'),
+            fecha: txt(ne, 'fecha'),
+            codigoMod: cod,
+            descMod: '$cod - $desc',
+            piezas: numVal(m, 'cantidad'),
+            monto: 0.0,
+            fuente: 'ENTREGA',
+          );
+        }
+      } catch (_) {}
+    }
+
+    final listaClientesOrdenada = porCliente.values.toList()
+      ..sort((a, b) =>
+          (b['piezas'] as double).compareTo(a['piezas'] as double));
+
+    final listaModelosRanking = porModeloGlobal.values.toList()
+      ..sort((a, b) =>
+          (b['piezas'] as double).compareTo(a['piezas'] as double));
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Selector de periodo Semanal / Mensual / Trimestral / Todo
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                    value: 'SEMANA',
+                    label: Text('Semana', style: TextStyle(fontSize: 11.5))),
+                ButtonSegment(
+                    value: 'MES',
+                    label: Text('Mes', style: TextStyle(fontSize: 11.5))),
+                ButtonSegment(
+                    value: 'TRIMESTRE',
+                    label: Text('3 Meses', style: TextStyle(fontSize: 11.5))),
+                ButtonSegment(
+                    value: 'TODO',
+                    label: Text('Todo', style: TextStyle(fontSize: 11.5))),
+              ],
+              selected: {_periodoSel},
+              onSelectionChanged: (s) =>
+                  setState(() => _periodoSel = s.first),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(titulo,
-                      style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black54)),
-                  Text(valorPrincipal,
-                      style: TextStyle(
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _clienteSel,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Filtrar por Cliente Específico',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: nombresClientes.map((nom) {
+              return DropdownMenuItem<String>(
+                value: nom,
+                child: Text(
+                  nom == 'TODOS' ? 'Todos los Clientes (Resumen General)' : nom,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              );
+            }).toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _clienteSel = v);
+            },
+          ),
+          const SizedBox(height: 12),
+          // Tarjetas KPI del periodo
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.verdeMentaSuave,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.green.shade300),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Piezas Movidas',
+                          style: TextStyle(fontSize: 11.5)),
+                      Text(
+                        '${totalPiezasPeriodo.toStringAsFixed(0)} pzas',
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: color)),
-                  Text(subtitulo, style: const TextStyle(fontSize: 11.5)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  @override
-  Widget build(BuildContext context) {
-    final egresosTotalesSinIva = _comprasSubtotal + _gastosSubtotal;
-    final utilidadNetaSinIva = _ventasSubtotal - egresosTotalesSinIva;
-    final flujoNetoConIva = _ventasTotal - (_comprasTotal + _gastosTotal);
-    final margenNetoPorc = _ventasSubtotal > 0
-        ? ((utilidadNetaSinIva / _ventasSubtotal) * 100.0)
-        : 0.0;
-    final balanceIva = _ventasIva - (_comprasIva + _gastosIva);
-
-    final egresosConIva = _comprasTotal + _gastosTotal;
-    final maxBarra = (_ventasTotal > egresosConIva ? _ventasTotal : egresosConIva);
-    final factorVentas = maxBarra > 0 ? (_ventasTotal / maxBarra) : 0.0;
-    final factorEgresos = maxBarra > 0 ? (egresosConIva / maxBarra) : 0.0;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Estadísticas Vivas y Utilidad Neta'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Actualizar datos en vivo',
-            onPressed: _calcularEstadisticas,
-          ),
-        ],
-      ),
-      body: _cargando
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _calcularEstadisticas,
-              child: ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'HOY', label: Text('Hoy')),
-                      ButtonSegment(value: 'SEMANA', label: Text('7 Días')),
-                      ButtonSegment(value: 'MES', label: Text('Este Mes')),
-                      ButtonSegment(value: 'TODO', label: Text('Todo')),
-                    ],
-                    selected: {_periodo},
-                    onSelectionChanged: (sel) {
-                      setState(() => _periodo = sel.first);
-                      _calcularEstadisticas();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _tarjetaKpi(
-                    titulo: 'UTILIDAD NETA REAL (VENTAS - COMPRAS - GASTOS)',
-                    valorPrincipal: _moneda(utilidadNetaSinIva),
-                    subtitulo:
-                        'Margen neto: ${margenNetoPorc.toStringAsFixed(1)}% | Flujo c/IVA: ${_moneda(flujoNetoConIva)}',
-                    color: utilidadNetaSinIva >= 0
-                        ? const Color(0xFF1B5E20)
-                        : Colors.red,
-                    icono: utilidadNetaSinIva >= 0
-                        ? Icons.trending_up
-                        : Icons.trending_down,
-                  ),
-                  _tarjetaKpi(
-                    titulo: 'VENTAS TOTALES ($_numVentas notas)',
-                    valorPrincipal: _moneda(_ventasTotal),
-                    subtitulo:
-                        'Cobrado: ${_moneda(_ventasCobradas)} | Por cobrar: ${_moneda(_ventasPorCobrar)}',
-                    color: Colors.blue.shade800,
-                    icono: Icons.point_of_sale,
-                  ),
-                  _tarjetaKpi(
-                    titulo: 'COMPRAS MATERIA PRIMA ($_numCompras órdenes)',
-                    valorPrincipal: _moneda(_comprasTotal),
-                    subtitulo:
-                        'Subtotal s/IVA: ${_moneda(_comprasSubtotal)} | IVA Acreditable: ${_moneda(_comprasIva)}',
-                    color: Colors.orange.shade800,
-                    icono: Icons.shopping_cart,
-                  ),
-                  _tarjetaKpi(
-                    titulo: 'GASTOS INDIRECTOS ($_numGastos recibos: Luz, Renta, Gasolina)',
-                    valorPrincipal: _moneda(_gastosTotal),
-                    subtitulo:
-                        'Subtotal s/IVA: ${_moneda(_gastosSubtotal)} | IVA Acreditable: ${_moneda(_gastosIva)}',
-                    color: Colors.deepOrange.shade700,
-                    icono: Icons.receipt_long,
-                  ),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('COMPARATIVA INGRESOS VS. EGRESOS TOTALES',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13)),
-                          const SizedBox(height: 12),
-                          Text('Ventas (c/IVA): ${_moneda(_ventasTotal)}',
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 4),
-                          LinearProgressIndicator(
-                            value: factorVentas,
-                            minHeight: 16,
-                            backgroundColor: Colors.grey.shade200,
-                            color: const Color(0xFF1B5E20),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                              'Compras + Gastos Indirectos (c/IVA): ${_moneda(egresosConIva)}',
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 4),
-                          LinearProgressIndicator(
-                            value: factorEgresos,
-                            minHeight: 16,
-                            backgroundColor: Colors.grey.shade200,
-                            color: Colors.orange.shade700,
-                          ),
-                          const Divider(height: 20),
-                          Text(
-                            'Estimación Balance IVA SAT: ${_moneda(balanceIva)} '
-                            '(${balanceIva >= 0 ? 'IVA por pagar' : 'IVA a favor'})',
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('VALOR DE INVENTARIO ACTUAL EN PLANTA',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 13)),
-                          const SizedBox(height: 8),
-                          Text(
-                              '• Materia Prima en Almacén: ${_moneda(_valorInventarioMp)}'),
-                          Text(
-                              '• Producto Terminado Listo: ${_moneda(_valorProductoTerminado)}'),
-                          const Divider(),
-                          Text(
-                            'Capital Total en Inventario: ${_moneda(_valorInventarioMp + _valorProductoTerminado)}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1B5E20)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_topProductos.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('TOP PRODUCTOS / SERVICIOS VENDIDOS',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 13)),
-                            const Divider(),
-                            ..._topProductos.map((tp) => ListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(txt(tp, 'descripcion'),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12.5)),
-                                  subtitle: Text(
-                                      'Cantidad vendida: ${numVal(tp, 'cantidad').toStringAsFixed(0)}'),
-                                  trailing: Text(
-                                    _moneda(numVal(tp, 'importe')),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1B5E20)),
-                                  ),
-                                )),
-                          ],
+                          color: AppTheme.verdeBosque,
                         ),
                       ),
-                    ),
-                  ],
-                ],
+                    ],
+                  ),
+                ),
               ),
-            ),
-    );
-  }
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.blue.shade200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Facturación s/IVA',
+                          style: TextStyle(fontSize: 11.5)),
+                      Text(
+                        '\$${NumberFormat('#,##0.00').format(totalMontoVentas)}',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue.shade900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Ranking de Modelos más Solicitados',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          ),
+          const SizedBox(height: 6),
+          if (listaModelosRanking.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Text(
+                    'Sin movimientos registrados en este periodo para el filtro seleccionado.'),
+              ),
+            )
+          else
+            ...listaModelosRanking.take(8).map((mod) {
+              final pzas = mod['piezas'] as double;
+              final monto = mod['monto'] as double;
+              final pct = totalPiezasPeriodo > 0
+                  ? (pzas / totalPiezasPeriodo)
+                  : 0.0;
+              return Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+children: [
+Expanded(
+child: Text(
+txt(mod, 'descripcion'),
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 13),
+),
+),
+Text(
+'${pzas.toStringAsFixed(0)} pzas (${(pct * 100).toStringAsFixed(1)}%)',
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+color: AppTheme.verdeBosque,
+fontSize: 12.5,
+),
+),
+],
+),
+const SizedBox(height: 4),
+LinearProgressIndicator(
+value: pct.clamp(0.0, 1.0),
+backgroundColor: Colors.grey.shade200,
+color: AppTheme.verdeBosque,
+minHeight: 6,
+),
+if (monto > 0)
+Padding(
+padding: const EdgeInsets.only(top: 4),
+child: Text(
+'Ingreso acumulado s/IVA: $${NumberFormat('#,##0.00').format(monto)}',
+style: const TextStyle(
+fontSize: 11.5, color: Colors.grey),
+),
+),
+],
+),
+),
+);
+}),
+const SizedBox(height: 14),
+const Text(
+'Detalle Puntual por Cliente y Modelo',
+style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+),
+const SizedBox(height: 6),
+...listaClientesOrdenada.map((cli) {
+final modsMap =
+cli['modelos'] as Map<String, Map<String, dynamic>>;
+final modsList = modsMap.values.toList()
+..sort((a, b) =>
+(b['piezas'] as double).compareTo(a['piezas'] as double));
+return Card(
+margin: const EdgeInsets.only(bottom: 8),
+child: ExpansionTile(
+initiallyExpanded: _clienteSel != 'TODOS',
+title: Text(
+txt(cli, 'cliente'),
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 14),
+),
+subtitle: Text(
+'Total: ${(cli['piezas'] as double).toStringAsFixed(0)} pzas | Último mov: ${txt(cli, 'ultima_fecha')}',
+style: const TextStyle(fontSize: 12),
+),
+children: modsList.map((m) {
+return ListTile(
+dense: true,
+leading: const Icon(Icons.pallet,
+color: AppTheme.verdeBosque, size: 18),
+title: Text(txt(m, 'descripcion'),
+style: const TextStyle(fontSize: 12.5)),
+trailing: Text(
+'${(m['piezas'] as double).toStringAsFixed(0)} pzas',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 13),
+),
+);
+}).toList(),
+),
+);
+}),
+],
+),
+);
+}
+Widget _construirTabCapacidadStock() {
+if (_modelos.isEmpty) {
+return const Center(
+child: Text(
+'Aún no hay modelos en el catálogo para calcular capacidad de fabricación.'),
+);
+}
+final capacidades = _modelos.map((m) {
+final cap = _calcularCapacidadModelo(m);
+return {
+'modelo': m,
+'max_piezas': cap['max_piezas'] as int,
+'limitante': cap['limitante'] as String,
+};
+}).toList()
+..sort(
+(a, b) => (b['max_piezas'] as int).compareTo(a['max_piezas'] as int));
+// Cálculo en vivo del pedido combinado seleccionado
+final Map<int, Map<String, dynamic>> consumoCombinado = {};
+_pedidoSimulado.forEach((modId, cantPedida) {
+if (cantPedida <= 0) return;
+final consumos = _consumoUnitarioModelo(modId);
+for (final c in consumos) {
+final mpId = c['materia_prima_id'] as int;
+final req = numVal(c, 'consumo_por_modelo') * cantPedida;
+if (!consumoCombinado.containsKey(mpId)) {
+consumoCombinado[mpId] = {
+'codigo': txt(c, 'codigo'),
+'nombre': txt(c, 'nombre'),
+'stock': numVal(c, 'stock'),
+'unidad': txt(c, 'unidad'),
+'requerido': req,
+};
+} else {
+consumoCombinado[mpId]!['requerido'] =
+(consumoCombinado[mpId]!['requerido'] as double) + req;
+}
+}
+});
+bool combinacionViable = true;
+for (final item in consumoCombinado.values) {
+if (numVal(item, 'stock') < numVal(item, 'requerido')) {
+combinacionViable = false;
+}
+}
+return SingleChildScrollView(
+padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Container(
+padding: const EdgeInsets.all(12),
+decoration: BoxDecoration(
+color: Colors.amber.shade50,
+borderRadius: BorderRadius.circular(12),
+border: Border.all(color: Colors.amber.shade300),
+),
+child: const Row(
+children: [
+Icon(Icons.lightbulb, color: Colors.amber),
+SizedBox(width: 10),
+Expanded(
+child: Text(
+'Capacidad calculada automáticamente cruzando tu inventario actual en Almacén contra el despiece y cortes de cada modelo.',
+style: TextStyle(fontSize: 12),
+),
+),
+],
+),
+),
+const SizedBox(height: 12),
+if (consumoCombinado.isNotEmpty) ...[
+Container(
+padding: const EdgeInsets.all(12),
+decoration: BoxDecoration(
+color: combinacionViable
+? Colors.green.shade50
+: Colors.red.shade50,
+borderRadius: BorderRadius.circular(12),
+border: Border.all(
+color: combinacionViable
+? Colors.green.shade400
+: Colors.red.shade400,
+),
+),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Text(
+combinacionViable
+? '✔ COMBINACIÓN VIABLE CON STOCK ACTUAL'
+: '✖ STOCK INSUFICIENTE PARA COMBINACIÓN',
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 12.5,
+color: combinacionViable
+? Colors.green.shade900
+: Colors.red.shade900,
+),
+),
+TextButton(
+onPressed: () =>
+setState(() => _pedidoSimulado.clear()),
+child: const Text('Limpiar'),
+),
+],
+),
+const Divider(),
+...consumoCombinado.values.map((mp) {
+final stk = numVal(mp, 'stock');
+final req = numVal(mp, 'requerido');
+final ok = stk >= req;
+return Padding(
+padding: const EdgeInsets.symmetric(vertical: 2),
+child: Text(
+'${ok ? '✔' : '✖'} ${txt(mp, 'codigo')} ${txt(mp, 'nombre')}: Req ${req.toStringAsFixed(1)} / Disp ${stk.toStringAsFixed(1)} ${txt(mp, 'unidad')}',
+style: TextStyle(
+fontSize: 12,
+fontWeight: ok ? FontWeight.normal : FontWeight.bold,
+color: ok ? Colors.black87 : Colors.red.shade900,
+),
+),
+);
+}),
+],
+),
+),
+const SizedBox(height: 12),
+],
+const Text(
+'¿Cuántas piezas puedes fabricar hoy por modelo?',
+style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+),
+const Text(
+'Usa los botones + / - para simular un lote combinado de varios modelos:',
+style: TextStyle(fontSize: 12, color: Colors.grey),
+),
+const SizedBox(height: 8),
+...capacidades.map((item) {
+final m = item['modelo'] as Map<String, dynamic>;
+final mId = m['id'] as int;
+final maxPzas = item['max_piezas'] as int;
+final limitante = item['limitante'] as String;
+final cantSim = _pedidoSimulado[mId] ?? 0.0;
+return Card(
+margin: const EdgeInsets.only(bottom: 8),
+child: Padding(
+padding: const EdgeInsets.all(10),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Row(
+children: [
+Expanded(
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Text(
+'${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 14),
+),
+Text(
+'${txt(m, 'tipo')} (${numVal(m, 'largo_in')}" × ${numVal(m, 'ancho_in')}")',
+style: const TextStyle(
+fontSize: 12, color: Colors.grey),
+),
+],
+),
+),
+Container(
+padding: const EdgeInsets.symmetric(
+horizontal: 10, vertical: 5),
+decoration: BoxDecoration(
+color: maxPzas > 0
+? AppTheme.verdeMentaSuave
+: Colors.red.shade50,
+borderRadius: BorderRadius.circular(8),
+),
+child: Text(
+'Hasta $maxPzas pzas',
+style: TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 13,
+color: maxPzas > 0
+? AppTheme.verdeBosque
+: Colors.red.shade800,
+),
+),
+),
+],
+),
+const SizedBox(height: 4),
+Text(
+'Cuello de botella: $limitante',
+style:
+const TextStyle(fontSize: 11.5, color: Colors.black87),
+),
+const Divider(height: 12),
+Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+const Text('Simular en lote combinado:',
+style: TextStyle(fontSize: 12)),
+Row(
+children: [
+IconButton(
+icon: const Icon(Icons.remove_circle_outline,
+color: Colors.red),
+onPressed: cantSim <= 0
+? null
+: () => setState(() {
+final nueva =
+(cantSim - 10).clamp(0.0, 99999.0);
+if (nueva == 0) {
+_pedidoSimulado.remove(mId);
+} else {
+_pedidoSimulado[mId] = nueva;
+}
+}),
+),
+Text(
+'${cantSim.toStringAsFixed(0)} pzas',
+style: const TextStyle(
+fontWeight: FontWeight.bold, fontSize: 13),
+),
+IconButton(
+icon: const Icon(Icons.add_circle_outline,
+color: AppTheme.verdeBosque),
+onPressed: () => setState(() {
+_pedidoSimulado[mId] = cantSim + 10;
+}),
+),
+],
+),
+],
+),
+],
+),
+),
+);
+}),
+],
+),
+);
+}
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+appBar: AppBar(
+title: const Text('Estadísticas y Capacidad'),
+bottom: TabBar(
+controller: _tabCtrl,
+labelColor: Colors.white,
+unselectedLabelColor: Colors.white70,
+indicatorColor: Colors.amberAccent,
+tabs: const [
+Tab(
+icon: Icon(Icons.bar_chart),
+text: 'Clientes y Modelos'),
+Tab(
+icon: Icon(Icons.inventory),
+text: '¿Qué puedo fabricar?'),
+],
+),
+),
+body: _cargando
+? const Center(child: CircularProgressIndicator())
+: TabBarView(
+controller: _tabCtrl,
+children: [
+_construirTabClientesModelos(),
+_construirTabCapacidadStock(),
+],
+),
+);
+}
 }
