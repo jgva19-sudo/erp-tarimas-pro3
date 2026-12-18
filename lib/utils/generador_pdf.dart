@@ -18,80 +18,82 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-          static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+           static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    // Un poco más grande (88.0) para abarcar toda la altura desde CREATIVIDAD hasta encima de la S
     final sizeIso = compacto ? 66.0 : 88.0;
 
     return pw.Stack(
       alignment: pw.Alignment.bottomLeft,
       children: [
-        pw.SizedBox(
-          width: sizeIso,
-          height: sizeIso,
-          child: pw.CustomPaint(
-            size: PdfPoint(sizeIso, sizeIso),
-            painter: (canvas, size) {
-              final cx = size.x * 0.45;
-              final cy = size.y * 0.30;
-              final maxR = size.y * 0.50;
-              const int camaras = 10;
+        pw.Padding(
+          padding: pw.EdgeInsets.only(top: compacto ? 10.0 : 14.0),
+          child: pw.SizedBox(
+            width: sizeIso,
+            height: sizeIso,
+            child: pw.CustomPaint(
+              size: PdfPoint(sizeIso, sizeIso),
+              painter: (canvas, size) {
+                final cx = size.x * 0.50;
+                final cy = size.y * 0.38;
+                final maxR = size.y * 0.50;
+                const int camaras = 10;
 
-              for (int i = 0; i < camaras; i++) {
-                final t0 = i / camaras;
-                final t1 = (i + 1) / camaras;
+                for (int i = 0; i < camaras; i++) {
+                  final t0 = i / camaras;
+                  final t1 = (i + 1) / camaras;
 
-                final ang0 = (2 * math.pi) - 0.88 - (t0 * 4.30);
-                final ang1 = (2 * math.pi) - 0.88 - (t1 * 4.30) - 0.14;
+                  final ang0 = (2 * math.pi) - 0.88 - (t0 * 4.30);
+                  final ang1 = (2 * math.pi) - 0.88 - (t1 * 4.30) - 0.14;
 
-                final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
-                final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
-                final rInt0 = rExt0 * 0.36;
-                final rInt1 = rExt1 * 0.36;
+                  final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
+                  final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
+                  final rInt0 = rExt0 * 0.36;
+                  final rInt1 = rExt1 * 0.36;
 
-                final xInt0 = cx + math.cos(ang0) * rInt0;
-                final yInt0 = cy + math.sin(ang0) * rInt0;
+                  final xInt0 = cx + math.cos(ang0) * rInt0;
+                  final yInt0 = cy + math.sin(ang0) * rInt0;
 
-                final xExt0 = cx + math.cos(ang0 - 0.22) * rExt0;
-                final yExt0 = cy + math.sin(ang0 - 0.22) * rExt0;
+                  final xExt0 = cx + math.cos(ang0 - 0.22) * rExt0;
+                  final yExt0 = cy + math.sin(ang0 - 0.22) * rExt0;
 
-                final xExt1 = cx + math.cos(ang1 - 0.28) * rExt1;
-                final yExt1 = cy + math.sin(ang1 - 0.28) * rExt1;
+                  final xExt1 = cx + math.cos(ang1 - 0.28) * rExt1;
+                  final yExt1 = cy + math.sin(ang1 - 0.28) * rExt1;
 
-                final xInt1 = cx + math.cos(ang1) * rInt1;
-                final yInt1 = cy + math.sin(ang1) * rInt1;
+                  final xInt1 = cx + math.cos(ang1) * rInt1;
+                  final yInt1 = cy + math.sin(ang1) * rInt1;
 
-                final rMed0 = (rInt0 + rExt0) * 0.56;
-                final xCost0 = cx + math.cos(ang0 + 0.18) * rMed0;
-                final yCost0 = cy + math.sin(ang0 + 0.18) * rMed0;
+                  final rMed0 = (rInt0 + rExt0) * 0.56;
+                  final xCost0 = cx + math.cos(ang0 + 0.18) * rMed0;
+                  final yCost0 = cy + math.sin(ang0 + 0.18) * rMed0;
 
-                final rLomo = ((rExt0 + rExt1) * 0.5) * 1.14;
-                final angLomo = ((ang0 + ang1) * 0.5) - 0.26;
-                final xLomo = cx + math.cos(angLomo) * rLomo;
-                final yLomo = cy + math.sin(angLomo) * rLomo;
+                  final rLomo = ((rExt0 + rExt1) * 0.5) * 1.14;
+                  final angLomo = ((ang0 + ang1) * 0.5) - 0.26;
+                  final xLomo = cx + math.cos(angLomo) * rLomo;
+                  final yLomo = cy + math.sin(angLomo) * rLomo;
 
-                final rMed1 = (rInt1 + rExt1) * 0.56;
-                final xCost1 = cx + math.cos(ang1 + 0.18) * rMed1;
-                final yCost1 = cy + math.sin(ang1 + 0.18) * rMed1;
+                  final rMed1 = (rInt1 + rExt1) * 0.56;
+                  final xCost1 = cx + math.cos(ang1 + 0.18) * rMed1;
+                  final yCost1 = cy + math.sin(ang1 + 0.18) * rMed1;
 
-                canvas
-                  ..setFillColor(i.isEven ? azulRey : azulBrillante)
-                  ..setStrokeColor(PdfColors.white)
-                  ..setLineWidth(compacto ? 1.2 : 1.6)
-                  ..moveTo(xInt0, yInt0)
-                  ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
-                  ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
-                  ..curveTo(xCost1, yCost1, xCost1, yCost1, xInt1, yInt1)
-                  ..closePath()
-                  ..fillAndStrokePath();
-              }
-            },
+                  canvas
+                    ..setFillColor(i.isEven ? azulRey : azulBrillante)
+                    ..setStrokeColor(PdfColors.white)
+                    ..setLineWidth(compacto ? 1.2 : 1.6)
+                    ..moveTo(xInt0, yInt0)
+                    ..curveTo(xCost0, yCost0, xCost0, yCost0, xExt0, yExt0)
+                    ..curveTo(xLomo, yLomo, xLomo, yLomo, xExt1, yExt1)
+                    ..curveTo(xCost1, yCost1, xCost1, yCost1, xInt1, yInt1)
+                    ..closePath()
+                    ..fillAndStrokePath();
+                }
+              },
+            ),
           ),
         ),
         pw.Padding(
-           padding: pw.EdgeInsets.only(top: compacto ? 10.0 : 14.0),
+          padding: pw.EdgeInsets.only(
             left: compacto ? 40.0 : 54.0,
             bottom: compacto ? 2.0 : 4.0,
           ),
