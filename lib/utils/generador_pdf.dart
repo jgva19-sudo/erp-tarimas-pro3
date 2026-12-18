@@ -18,11 +18,11 @@ class GeneradorPdf {
   static String _mxn(num v) =>
       NumberFormat.currency(locale: 'es_MX', symbol: '\$').format(v);
 
-       static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
+        static pw.Widget _logoSolucionesVectorial({bool compacto = false}) {
     final azulRey = PdfColor.fromHex('#053399');
     final azulBrillante = PdfColor.fromHex('#2563EB');
     final grisAcero = PdfColor.fromHex('#64748B');
-    final sizeIso = compacto ? 54.0 : 72.0;
+    final sizeIso = compacto ? 60.0 : 80.0;
 
     return pw.Stack(
       alignment: pw.Alignment.bottomLeft,
@@ -33,17 +33,19 @@ class GeneradorPdf {
           child: pw.CustomPaint(
             size: PdfPoint(sizeIso, sizeIso),
             painter: (canvas, size) {
-              final cx = size.x * 0.48;
-              final cy = size.y * 0.52;
-              final maxR = size.y * 0.50;
+              // Núcleo centrado verticalmente para que la cola baje a CREATIVIDAD y la cabeza suba sobre la S
+              final cx = size.x * 0.50;
+              final cy = size.y * 0.44;
+              final maxR = size.y * 0.48;
               const int camaras = 10;
 
               for (int i = 0; i < camaras; i++) {
                 final t0 = i / camaras;
                 final t1 = (i + 1) / camaras;
 
-                final ang0 = (2 * math.pi) - 0.35 - (t0 * 4.25);
-                final ang1 = (2 * math.pi) - 0.35 - (t1 * 4.25) - 0.14;
+                // Giro horario (-0.85 rad) para que el gajo superior envuelva justo encima de la S
+                final ang0 = (2 * math.pi) - 0.85 - (t0 * 4.30);
+                final ang1 = (2 * math.pi) - 0.85 - (t1 * 4.30) - 0.14;
 
                 final rExt0 = maxR * (0.14 + 0.86 * math.pow(t0, 1.48));
                 final rExt1 = maxR * (0.14 + 0.86 * math.pow(t1, 1.48));
@@ -91,8 +93,8 @@ class GeneradorPdf {
         ),
         pw.Padding(
           padding: pw.EdgeInsets.only(
-            left: compacto ? 40.0 : 54.0,
-            bottom: compacto ? 3.0 : 5.0,
+            left: compacto ? 42.0 : 56.0,
+            bottom: compacto ? 5.0 : 8.0,
           ),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
