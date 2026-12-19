@@ -988,6 +988,9 @@ onSelectionChanged: (s) => onChanged(s.first),
     int? mpMarcoAccId = cfg['mpMarcoAccId'] != null
         ? intVal(cfg, 'mpMarcoAccId')
         : _buscarIdPorPrefijo(materiasPrimas, ['BA', 'TA']);
+    int? mpMarcoAnchoAccId = cfg['mpMarcoAnchoAccId'] != null
+        ? intVal(cfg, 'mpMarcoAnchoAccId')
+        : mpMarcoAccId;
     int? mpHTapaId = cfg['mpHTapaId'] != null
         ? intVal(cfg, 'mpHTapaId')
         : _buscarIdPorPrefijo(materiasPrimas, ['TA', 'TR']);
@@ -1150,10 +1153,10 @@ onSelectionChanged: (s) => onChanged(s.first),
     );
     final cantMatCtrl = TextEditingController(text: '1');
 
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+await showModalBottomSheet(
+context: context,
+isScrollControlled: true,
+backgroundColor: Colors.transparent,
 builder: (sheetCtx) {
 return StatefulBuilder(
 builder: (ctx, setStateSheet) {
@@ -1322,6 +1325,7 @@ final mpAmInf = buscarMpPorId(mpAmarreInfId)!;
 final mpInf = buscarMpPorId(mpInfId)!;
 final mpPosteAcc = buscarMpPorId(mpPosteAccId)!;
 final mpMarcoAcc = buscarMpPorId(mpMarcoAccId)!;
+final mpMarcoAnchoAcc = buscarMpPorId(mpMarcoAnchoAccId)!;
 final mpPared = buscarMpPorId(mpHParedId)!;
 final mpPoste = buscarMpPorId(mpHPosteId)!;
 final mpCabPared = buscarMpPorId(mpHCabParedId)!;
@@ -1418,7 +1422,7 @@ cantSupBase - 2);
 addAuto(
 'BASE_PALET', mpSup, 'Tabla cama superior', lSup, cantSupBase);
 }
-// 2. AMARRE SUPERIOR + TACONES (PARADOS SOBRE SU LADO ALTO, CORTE HORIZONTAL) + AMARRE INFERIOR
+// 2. AMARRE SUPERIOR + TACONES + AMARRE INFERIOR
 if (baseEsTacon) {
 final lAmSup = enlaceAlLargo ? lBase : aBase;
 if (tablasEnlaceSup > 0) {
@@ -1541,7 +1545,7 @@ accCantLargueros.toDouble(),
 if (accCantTravesanos > 0) {
 addAuto(
 'ACCESORIOS',
-mpMarcoAcc,
+mpMarcoAnchoAcc,
 'Travesaño marco techo (Al Ancho)',
 aBase,
 accCantTravesanos.toDouble(),
@@ -1878,7 +1882,6 @@ child: Column(
 crossAxisAlignment:
 CrossAxisAlignment.start,
 children: [
-// 1. CAMA SUPERIOR / PISO
 dropdownMpCapa(
 label: '1. Madera Cama Superior / Piso',
 value: mpSupId,
@@ -1905,7 +1908,6 @@ onChanged: (v) => setStateSheet(
 ],
 ),
 const Divider(height: 14),
-// 2. AMARRE SUPERIOR DE TACONES
 if (tipoUp.contains('TACON') ||
 (esHuacalOCaja &&
 hTipoBase
@@ -1940,7 +1942,6 @@ onChanged: (v) => setStateSheet(
 ),
 const Divider(height: 14),
 ],
-// 3. TACONES / POLINES / BARROTES
 dropdownMpCapa(
 label: (tipoUp.contains('TACON') ||
 (esHuacalOCaja &&
@@ -2036,7 +2037,6 @@ v),
 ),
 ],
 const Divider(height: 14),
-// 4. AMARRE INFERIOR DE TACONES
 dropdownMpCapa(
 label:
 '4. Madera Amarre Inferior Tacón',
@@ -2093,7 +2093,6 @@ onChanged: (v) => setStateSheet(
 ),
 ],
 const Divider(height: 14),
-// 5. CAMA / PATÍN INFERIOR
 dropdownMpCapa(
 label: 'Madera Cama / Patín Inferior',
 value: mpInfId,
@@ -2119,7 +2118,6 @@ onChanged: (v) => setStateSheet(
 ),
 ],
 ),
-// 6. REFUERZOS CAJA / HUACAL
 if (esHuacalOCaja) ...[
 const Divider(),
 SwitchListTile(
@@ -2200,29 +2198,34 @@ v ?? false),
 if (accLarguerosSup) ...[
 dropdownMpCapa(
 label:
-'Madera Marco Techo (Largo y Ancho)',
+'Madera Marco Techo (Al Largo)',
 value: mpMarcoAccId,
 onChanged: (id) => setStateSheet(
 () => mpMarcoAccId = id),
 ),
 const SizedBox(height: 6),
-Wrap(
-spacing: 8,
-runSpacing: 6,
-children: [
 _contadorMini(
-'Al Largo',
+'Piezas Al Largo',
 accCantLargueros,
 (n) => setStateSheet(() =>
 accCantLargueros =
-n.clamp(0, 6))),
+n.clamp(0, 10)),
+),
+const SizedBox(height: 8),
+dropdownMpCapa(
+label:
+'Madera Marco Techo (Al Ancho)',
+value: mpMarcoAnchoAccId,
+onChanged: (id) => setStateSheet(
+() => mpMarcoAnchoAccId = id),
+),
+const SizedBox(height: 6),
 _contadorMini(
-'Al Ancho',
+'Piezas Al Ancho',
 accCantTravesanos,
 (n) => setStateSheet(() =>
 accCantTravesanos =
-n.clamp(0, 6))),
-],
+n.clamp(0, 10)),
 ),
 ],
 ],
@@ -2275,7 +2278,7 @@ label: const Text(
 ),
 ),
 const SizedBox(height: 14),
-_seccionCard(
+seccionCard(
 titulo:
 '3. Lista de Materia Prima (${itemsMateriales.length})',
 icono: Icons.list_alt,
@@ -2350,7 +2353,7 @@ child: TextField(
 controller: cantMatCtrl,
 decoration: const InputDecoration(
 labelText: 'Cant.', isDense: true),
-onChanged: () => setStateSheet(() {}),
+onChanged: (_) => setStateSheet(() {}),
 ),
 ),
 ],
@@ -2370,12 +2373,14 @@ final idxReal = itemsMateriales.indexOf(it);
 return ListTile(
 dense: true,
 contentPadding: EdgeInsets.zero,
-title: Text('${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
+title: Text(
+'${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 12),
 ),
-subtitle: Text('${txt(it, 'detalle_corte')} | Cant: ${numVal(it, 'cantidad')} | PT: ${numVal(it, 'pie_tablar').toStringAsFixed(2)} | ${_pesos(numVal(it, 'subtotal'))}',
+subtitle: Text(
+'${txt(it, 'detalle_corte')} | Cant: ${numVal(it, 'cantidad')} | PT: ${numVal(it, 'pie_tablar').toStringAsFixed(2)} | ${_pesos(numVal(it, 'subtotal'))}',
 style: const TextStyle(fontSize: 11),
 ),
 trailing: IconButton(
@@ -2390,7 +2395,7 @@ itemsMateriales.removeAt(idxReal)),
 ),
 ),
 const SizedBox(height: 14),
-seccionCard(
+_seccionCard(
 titulo: '4. Transporte, Certificación y Margen',
 icono: Icons.monetization_on,
 child: Column(
@@ -2399,7 +2404,8 @@ Row(
 children: [
 Expanded(
 child: TextField(
-controller: fleteCtrl,
+controller: flete
+Ctrl,
 keyboardType: TextInputType.number,
 decoration: const InputDecoration(
 labelText: 'Transporte / pza ($)',
@@ -2462,29 +2468,29 @@ decoration: BoxDecoration(
 color: AppTheme.verdeMentaSuave,
 borderRadius: BorderRadius.circular(10),
 ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        'PT Totales: ${totalPieTablar.toStringAsFixed(2)} PT (Merma: ${totalPtMerma.toStringAsFixed(2)} PT)',
-                                      ),
-                                      Text(
-                                        'Costo Total / Pieza: ${_pesos(costoTotal)}',
-                                      ),
-                                      Text(
-                                        'Precio Venta Unitario s/IVA: ${_pesos(precioUnitario)}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: AppTheme.verdeBosque),
-                                      ),
-                                      Text(
-                                        'Total Lote (${cantLote.toStringAsFixed(0)} pzas c/IVA): ${_pesos(totalLoteConIva)}',
-                                      ),
-                                    ],
-                                  ),
- ),
+child: Column(
+crossAxisAlignment:
+CrossAxisAlignment.stretch,
+children: [
+Text(
+'PT Totales: totalPieTablar.toStringAsFixed(2) PT (Merma: {totalPtMerma.toStringAsFixed(2)} PT)',
+),
+Text(
+'Costo Total / Pieza: ${_pesos(costoTotal)}',
+),
+Text(
+'Precio Venta Unitario s/IVA: ${_pesos(precioUnitario)}',
+style: const TextStyle(
+fontWeight: FontWeight.bold,
+fontSize: 14,
+color: AppTheme.verdeBosque),
+),
+Text(
+'Total Lote (cantLote.toStringAsFixed(0) pzas c/IVA): {_pesos(totalLoteConIva)}',
+),
+],
+),
+),
 ],
 ),
 ),
@@ -2520,6 +2526,7 @@ final configJson = jsonEncode({
 'mpInfId': mpInfId,
 'mpPosteAccId': mpPosteAccId,
 'mpMarcoAccId': mpMarcoAccId,
+'mpMarcoAnchoAccId': mpMarcoAnchoAccId,
 'mpFijacionId': mpFijacionId,
 'cantClavos':
 double.tryParse(cantClavosCtrl.text) ?? 48.0,
@@ -2697,7 +2704,7 @@ Text('proyecto (tipo)',
 style: const TextStyle(
 fontWeight: FontWeight.w600)),
 Text(
-'Medidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"  |  Unitario: ${_pesos(precio)}  |  Total c/IVA: ${_pesos(totalIva)}',
+'Medidas: ${numVal(c, 'largo_in')}" × \({numVal(c, 'ancho_in')}" × \){numVal(c, 'alto_in')}"  |  Unitario: \({_pesos(precio)}  \vert{}  Total c/IVA:\){_pesos(totalIva)}',
 style: const TextStyle(fontSize: 12.5),
 ),
 const Divider(height: 16),
