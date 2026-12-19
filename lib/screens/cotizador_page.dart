@@ -2462,28 +2462,29 @@ decoration: BoxDecoration(
 color: AppTheme.verdeMentaSuave,
 borderRadius: BorderRadius.circular(10),
 ),
-child: Column(
-crossAxisAlignment:
-CrossAxisAlignment.stretch,
-children: [
-Text(
-Text(
-  'PT Totales: ${totalPieTablar.toStringAsFixed(2)} PT (Merma: ${totalPtMerma.toStringAsFixed(2)} PT)',
-),
-Text(
-'Costo Total / Pieza: ${_pesos(costoTotal)}'),
-Text(
-'Precio Venta Unitario s/IVA: ${_pesos(precioUnitario)}',
-style: const TextStyle(
-fontWeight: FontWeight.bold,
-fontSize: 14,
-color: AppTheme.verdeBosque),
-),
-Text(
-'Total Lote (cantLote.toStringAsFixed(0) pzas c/IVA): {_pesos(totalLoteConIva)}'),
-],
-),
-),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        'PT Totales: ${totalPieTablar.toStringAsFixed(2)} PT (Merma: ${totalPtMerma.toStringAsFixed(2)} PT)',
+                                      ),
+                                      Text(
+                                        'Costo Total / Pieza: ${_pesos(costoTotal)}',
+                                      ),
+                                      Text(
+                                        'Precio Venta Unitario s/IVA: ${_pesos(precioUnitario)}',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                            color: AppTheme.verdeBosque),
+                                      ),
+                                      Text(
+                                        'Total Lote (${cantLote.toStringAsFixed(0)} pzas c/IVA): ${_pesos(totalLoteConIva)}',
+                                      ),
+                                    ],
+                                  ),
+
 ],
 ),
 ),
