@@ -174,15 +174,17 @@ class Modelador3DTarima extends StatefulWidget {
         gAmInf = g;
         aAmInf = a;
         if (cant > 0) cantAmInf = cant;
-      } else if (det.contains('tacón esquinero') ||
+           } else if (det.contains('tacón largo') ||
+          det.contains('tacon largo') ||
+          det.contains('tacón esquinero') ||
           det.contains('tacon esquinero')) {
-        gTac2 = g;
-        aTac2 = a;
-        if (l > 0) hTac2 = l;
+        hTac2 = math.max(g, a);
+        aTac2 = math.min(g, a);
+        if (l > 0) gTac2 = l;
       } else if (det.contains('tacón') || det.contains('tacon')) {
-        gTac = g;
-        aTac = a;
-        if (l > 0) hTac = l;
+        hTac = math.max(g, a);
+        aTac = math.min(g, a);
+        if (l > 0) gTac = l;
       } else if (det.contains('barrote') || det.contains('larguero corrido')) {
         gBar = g;
         aBar = a;
