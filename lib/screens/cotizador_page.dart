@@ -56,6 +56,24 @@ class _CotizadorPageState extends State<CotizadorPage> {
     return pulg.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
   }
 
+  double _caraAltaPolin(Map<String, dynamic>? mp) {
+    if (mp == null) return 4.0;
+    final g = numVal(mp, 'grueso_in');
+    final a = numVal(mp, 'ancho_in');
+    final maxLado = a > g ? a : g;
+    return maxLado > 0 ? maxLado : 4.0;
+  }
+
+  double _caraAngostaPolin(Map<String, dynamic>? mp) {
+    if (mp == null) return 3.5;
+    final g = numVal(mp, 'grueso_in');
+    final a = numVal(mp, 'ancho_in');
+    if (g <= 0 && a <= 0) return 3.5;
+    if (g <= 0) return a;
+    if (a <= 0) return g;
+    return a < g ? a : g;
+  }
+
   Map<String, dynamic> _leerConfigDiseno(Map<String, dynamic>? cot) {
     if (cot == null) return {};
     final raw = cot['config_diseno']?.toString() ?? '';
@@ -274,9 +292,9 @@ class _CotizadorPageState extends State<CotizadorPage> {
         if (actual > maxNum) maxNum = actual;
       }
     }
-    return '$prefijo-${maxNum + 1}';
-  }
-  Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
+return '$prefijo-${maxNum + 1}';
+}
+    Future<void> _darDeAltaModeloDesdeCotizacion(Map<String, dynamic> c) async {
     final tipo = txt(c, 'tipo_producto', def: 'TARIMA');
     final clienteNombre = txt(c, 'cliente_nombre', def: txt(c, 'cliente'));
     final codigoSugerido = await _generarCodigoModeloNomenclatura(tipo);
@@ -571,6 +589,10 @@ final hTapaTab = intVal(cfg, 'hTapaTablas', def: 5);
 final hTapaBar = intVal(cfg, 'hTapaBarrotes', def: 2);
 final hTapaBarLargo = cfg['hTapaBarAlLargo'] == true;
 final hConTap = cfg['hConTapa'] != false;
+final corteTac1 = numVal(cfg, 'hTacIn', def: 4.0);
+final corteTac2 = numVal(cfg, 'hTac2In', def: 8.0);
+final altoPol1 = numVal(cfg, 'altoPolin1In', def: 4.0);
+final altoPol2 = numVal(cfg, 'altoPolin2In', def: altoPol1);
 final planoPrincipalBytes = await _renderizarWidgetPlano(
 Modelador3DTarima(
 largoIn: largo,
@@ -590,16 +612,18 @@ aInfIn: numVal(cfg, 'aInfIn', def: 3.5),
 taconesLargo: intVal(cfg, 'taconesLargo', def: 3),
 taconesAncho: intVal(cfg, 'taconesAncho', def: 3),
 barroteAlLargo: cfg['barroteAlLargo'] != false,
-gTacIn: numVal(cfg, 'gTacIn', def: 3.5),
+gTacIn: corteTac1,
 aTacIn: numVal(cfg, 'aTacIn', def: 3.5),
-hTacIn: numVal(cfg, 'hTacIn', def: 4.0),
+hTacIn: altoPol1,
 dosTiposTacon: cfg['dosTiposTacon'] == true,
-gTac2In: numVal(cfg, 'gTac2In', def: 4.0),
-aTac2In: numVal(cfg, 'aTac2In', def: 5.5),
-hTac2In: numVal(cfg, 'hTac2In', def: 4.0),
+taconesLargosEnLaterales: cfg['taconesLargosEnLaterales'] != false,
+gTac2In: corteTac2,
+aTac2In: numVal(cfg, 'aTac2In', def: 3.5),
+hTac2In: altoPol2,
 tablasEnlaceSup: intVal(cfg, 'tablasEnlaceSup', def: 3),
 tablasEnlaceInf: intVal(cfg, 'tablasEnlaceInf', def: 0),
 enlaceAlLargo: cfg['enlaceAlLargo'] != false,
+enlaceInfAlLargo: cfg['enlaceInfAlLargo'] != false,
 gAmarreIn: numVal(cfg, 'gAmarreIn', def: 0.75),
 aAmarreIn: numVal(cfg, 'aAmarreIn', def: 3.5),
 conSaques: tipo.toUpperCase().contains('SAQUE'),
@@ -629,7 +653,7 @@ height: 330,
 );
 final Map<String, Uint8List> planosSubensambles = {};
 final tipoUp = tipo.toUpperCase();
-final List subsACapturar = [];
+final subsACapturar = [];
 if (tipoUp == 'HUACAL' || tipoUp == 'CAJA' || tipoUp == 'ESPECIAL') {
 subsACapturar.addAll(['BASE_PALET', 'LATERALES', 'CABECERAS']);
 if (hConTap) subsACapturar.add('TAPA');
@@ -1000,7 +1024,7 @@ onSelectionChanged: (s) => onChanged(s.first),
         ? intVal(cfg, 'mpTac2Id')
         : _buscarIdPorPrefijo(materiasPrimas, ['PO', 'BA']);
     final hTac2Ctrl = TextEditingController(
-        text: _formatearUnidad(numVal(cfg, 'hTac2In', def: 4.0), usarCm));
+        text: _formatearUnidad(numVal(cfg, 'hTac2In', def: 8.0), usarCm));
 
     int tablasEnlaceSup = intVal(cfg, 'tablasEnlaceSup', def: 3);
     bool enlaceAlLargo = cfg['enlaceAlLargo'] != false;
@@ -1172,6 +1196,12 @@ final gSupIn = (mpSupObj != null && numVal(mpSupObj, 'grueso_in') > 0)
 final aSupIn = (mpSupObj != null && numVal(mpSupObj, 'ancho_in') > 0)
 ? numVal(mpSupObj, 'ancho_in')
 : 3.5;
+final mpTacObj = buscarMpPorId(mpTacId);
+final altoPolin1In = _caraAltaPolin(mpTacObj);
+final anchoPolin1In = _caraAngostaPolin(mpTacObj);
+final mpTac2Obj = buscarMpPorId(mpTac2Id);
+final altoPolin2In = _caraAltaPolin(mpTac2Obj);
+final anchoPolin2In = _caraAngostaPolin(mpTac2Obj);
 final mpParedObj = buscarMpPorId(mpHParedId);
 final gParedIn =
 (mpParedObj != null && numVal(mpParedObj, 'grueso_in') > 0)
@@ -1388,7 +1418,7 @@ cantSupBase - 2);
 addAuto(
 'BASE_PALET', mpSup, 'Tabla cama superior', lSup, cantSupBase);
 }
-// 2. AMARRE SUPERIOR + TACONES (O BARROTES) + AMARRE INFERIOR
+// 2. AMARRE SUPERIOR + TACONES (PARADOS SOBRE SU LADO ALTO, CORTE HORIZONTAL) + AMARRE INFERIOR
 if (baseEsTacon) {
 final lAmSup = enlaceAlLargo ? lBase : aBase;
 if (tablasEnlaceSup > 0) {
@@ -1401,8 +1431,9 @@ tablasEnlaceSup.toDouble(),
 );
 }
 final totalTac = taconesLargo * taconesAncho;
-final corteTac = hTacIn > 0 ? hTacIn : 4.0;
-final corteTac2 = hTac2In > 0 ? hTac2In : corteTac;
+final largoCorteTac1 = hTacIn > 0 ? hTacIn : 4.0;
+final largoCorteTac2 =
+hTac2In > 0 ? hTac2In : largoCorteTac1;
 if (dosTiposTacon) {
 final cantTacLargos =
 (taconesLargosEnLaterales ? taconesLargo : taconesAncho) *
@@ -1417,7 +1448,7 @@ addAuto(
 'BASE_PALET',
 mpTac2,
 'Tacón largo en $ubiTxt',
-corteTac2,
+largoCorteTac2,
 cantTacLargos.toDouble(),
 );
 }
@@ -1426,12 +1457,12 @@ addAuto(
 'BASE_PALET',
 mpTac,
 'Tacón central / interior',
-corteTac,
+largoCorteTac1,
 cantTacRestantes.toDouble(),
 );
 }
 } else {
-addAuto('BASE_PALET', mpTac, 'Tacón bloque', corteTac,
+addAuto('BASE_PALET', mpTac, 'Tacón bloque', largoCorteTac1,
 totalTac.toDouble());
 }
 final lAmInf = enlaceInfAlLargo ? lBase : aBase;
@@ -1471,7 +1502,7 @@ tablasInf.toDouble(),
 }
 // 4. PAREDES HUACAL / CAJA O REFUERZOS DE CAJA
 if (esHuacalOCaja) {
-final altBaseReal = baseEsTacon ? (hTacIn + 2.25) : 5.0;
+final altBaseReal = baseEsTacon ? (altoPolin1In + 2.25) : 5.0;
 final hPosteLibre = (hExt - altBaseReal).clamp(10.0, 140.0);
 addAuto('LATERALES', mpPoste, 'Poste vertical costado (×2)',
 hPosteLibre, (hLatPostes * 2).toDouble());
@@ -1807,12 +1838,19 @@ infAlLargo: infAlLargo,
 taconesLargo: taconesLargo,
 taconesAncho: taconesAncho,
 barroteAlLargo: barroteAlLargo,
-hTacIn: hTacIn,
+gTacIn: hTacIn > 0 ? hTacIn : 4.0,
+aTacIn: anchoPolin1In,
+hTacIn: altoPolin1In,
 dosTiposTacon: dosTiposTacon,
-hTac2In: hTac2In,
+taconesLargosEnLaterales:
+taconesLargosEnLaterales,
+gTac2In: hTac2In > 0 ? hTac2In : 8.0,
+aTac2In: anchoPolin2In,
+hTac2In: altoPolin2In,
 tablasEnlaceSup: tablasEnlaceSup,
 tablasEnlaceInf: tablasEnlaceInf,
 enlaceAlLargo: enlaceAlLargo,
+enlaceInfAlLargo: enlaceInfAlLargo,
 conSaques: tipoUp.contains('SAQUE'),
 voladoAlaIn: voladoAlaIn,
 accPostesEsquina: accPostesEsquina,
@@ -1867,7 +1905,7 @@ onChanged: (v) => setStateSheet(
 ],
 ),
 const Divider(height: 14),
-// 2. AMARRE SUPERIOR DE TACONES (SI ES TARIMA TACÓN)
+// 2. AMARRE SUPERIOR DE TACONES
 if (tipoUp.contains('TACON') ||
 (esHuacalOCaja &&
 hTipoBase
@@ -1909,7 +1947,7 @@ label: (tipoUp.contains('TACON') ||
 hTipoBase
 .toUpperCase()
 .contains('TACON')))
-? '3. Madera Tacón / Bloque'
+? '3. Madera Tacón (Alto polín: ${_formatearUnidad(altoPolin1In, usarCm)} $sufijoU)'
 : '2. Madera Polín / Barrote',
 value: mpTacId,
 onChanged: (id) =>
@@ -1946,7 +1984,7 @@ TextField(
 controller: hTacCtrl,
 decoration: InputDecoration(
 labelText:
-'Medida Corte / Alto Tacón ($sufijoU)',
+'Largo Corte Tacón (sujeta tablas) ($sufijoU)',
 isDense: true,
 ),
 onChanged: () =>
@@ -1956,7 +1994,7 @@ SwitchListTile(
 dense: true,
 contentPadding: EdgeInsets.zero,
 title: const Text(
-'Tacones de orilla / laterales más largos',
+'Tacones laterales / orillas más largos',
 style: TextStyle(fontSize: 12),
 ),
 value: dosTiposTacon,
@@ -1965,7 +2003,7 @@ onChanged: (v) => setStateSheet(
 ),
 if (dosTiposTacon) ...[
 dropdownMpCapa(
-label: 'Madera Tacón Orilla / Largo',
+label: 'Madera Tacón Lateral / Orilla',
 value: mpTac2Id,
 onChanged: (id) => setStateSheet(
 () => mpTac2Id = id),
@@ -1978,7 +2016,7 @@ child: TextField(
 controller: hTac2Ctrl,
 decoration: InputDecoration(
 labelText:
-'Corte Tacón 2 ($sufijoU)',
+'Largo Corte Tacón 2 ($sufijoU)',
 isDense: true,
 ),
 onChanged: () =>
@@ -2332,12 +2370,14 @@ final idxReal = itemsMateriales.indexOf(it);
 return ListTile(
 dense: true,
 contentPadding: EdgeInsets.zero,
-title: Text('${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
+title: Text(
+'\({txt(it, 'mp_codigo')} -\){txt(it, 'mp_nombre')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 12),
 ),
-subtitle: Text('${txt(it, 'detalle_corte')} | Cant: ${numVal(it, 'cantidad')} | PT: ${numVal(it, 'pie_tablar').toStringAsFixed(2)} | ${_pesos(numVal(it, 'subtotal'))}',
+subtitle: Text(
+'\({txt(it, 'detalle_corte')} \vert{} Cant:\){numVal(it, 'cantidad')} | PT: \({numVal(it, 'pie_tablar').toStringAsFixed(2)} \vert{}\){pesos(numVal(it, 'subtotal'))}',
 style: const TextStyle(fontSize: 11),
 ),
 trailing: IconButton(
@@ -2428,7 +2468,8 @@ child: Column(
 crossAxisAlignment:
 CrossAxisAlignment.stretch,
 children: [
-Text('PT Totales: ${totalPieTablar.toStringAsFixed(2)} PT (Merma: ${totalPtMerma.toStringAsFixed(2)} PT)'),
+Text(
+'PT Totales: totalPieTablar.toStringAsFixed(2) PT (Merma: {totalPtMerma.toStringAsFixed(2)} PT)'),
 Text(
 'Costo Total / Pieza: ${_pesos(costoTotal)}'),
 Text(
@@ -2489,10 +2530,12 @@ double.tryParse(cantClavosCtrl.text) ?? 48.0,
 'taconesAncho': taconesAncho,
 'barroteAlLargo': barroteAlLargo,
 'hTacIn': hTacIn,
+'altoPolin1In': altoPolin1In,
 'dosTiposTacon': dosTiposTacon,
 'taconesLargosEnLaterales':
 taconesLargosEnLaterales,
 'hTac2In': hTac2In,
+'altoPolin2In': altoPolin2In,
 'tablasEnlaceSup': tablasEnlaceSup,
 'enlaceAlLargo': enlaceAlLargo,
 'tablasEnlaceInf': tablasEnlaceInf,
@@ -2653,7 +2696,7 @@ Text('proyecto (tipo)',
 style: const TextStyle(
 fontWeight: FontWeight.w600)),
 Text(
-'Medidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"  |  Unitario: ${_pesos(precio)}  |  Total c/IVA: ${_pesos(totalIva)}',
+'Medidas: ${numVal(c, 'largo_in')}" × \({numVal(c, 'ancho_in')}" × \){numVal(c, 'alto_in')}"  |  Unitario: \({_pesos(precio)}  \vert{}  Total c/IVA:\){_pesos(totalIva)}',
 style: const TextStyle(fontSize: 12.5),
 ),
 const Divider(height: 16),
