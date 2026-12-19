@@ -2404,8 +2404,7 @@ Row(
 children: [
 Expanded(
 child: TextField(
-controller: flete
-Ctrl,
+controller: fleteCtrl,
 keyboardType: TextInputType.number,
 decoration: const InputDecoration(
 labelText: 'Transporte / pza ($)',
@@ -2473,7 +2472,7 @@ crossAxisAlignment:
 CrossAxisAlignment.stretch,
 children: [
 Text(
-'PT Totales: totalPieTablar.toStringAsFixed(2) PT (Merma: {totalPtMerma.toStringAsFixed(2)} PT)',
+  'PT Totales: ${totalPieTablar.toStringAsFixed(2)} PT (Merma: ${totalPtMerma.toStringAsFixed(2)} PT)',
 ),
 Text(
 'Costo Total / Pieza: ${_pesos(costoTotal)}',
@@ -2704,7 +2703,7 @@ Text('proyecto (tipo)',
 style: const TextStyle(
 fontWeight: FontWeight.w600)),
 Text(
-'Medidas: ${numVal(c, 'largo_in')}" × \({numVal(c, 'ancho_in')}" × \){numVal(c, 'alto_in')}"  |  Unitario: \({_pesos(precio)}  \vert{}  Total c/IVA:\){_pesos(totalIva)}',
+'Medidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"  |  Unitario: ${_pesos(precio)}  |  Total c/IVA: ${_pesos(totalIva)}',
 style: const TextStyle(fontSize: 12.5),
 ),
 const Divider(height: 16),
