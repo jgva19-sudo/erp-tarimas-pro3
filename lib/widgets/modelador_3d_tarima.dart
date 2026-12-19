@@ -1357,8 +1357,8 @@ final escYPlanta = plantaRect.height / w;
 final aBasePx = (aSup * escYPlanta).clamp(2.5, plantaRect.height / nSup);
 final aPuntaPx = ((widget.conTablasPunta ? aSupPunta : aSup) * escYPlanta)
 .clamp(2.5, plantaRect.height / nSup);
-      final List<double> anchosPx = List.generate(
-          nSup, (i) => (i == 0 || i == nSup - 1) ? aPuntaPx : aBasePx);
+      final anchosPx = List.generate(nSup,
+          (i) => (i == 0 || i == nSup - 1) ? aPuntaPx.toDouble() : aBasePx.toDouble());
 final sumaPx = anchosPx.fold(0, (s, v) => s + v);
 final gapPx = nSup > 1
 ? ((plantaRect.height - sumaPx) / (nSup - 1))
@@ -1377,8 +1377,8 @@ final escXPlanta = plantaRect.width / l;
 final aBasePx = (aSup * escXPlanta).clamp(2.5, plantaRect.width / nSup);
 final aPuntaPx = ((widget.conTablasPunta ? aSupPunta : aSup) * escXPlanta)
 .clamp(2.5, plantaRect.width / nSup);
-      final List<double> anchosPx = List.generate(
-          nSup, (i) => (i == 0 || i == nSup - 1) ? aPuntaPx : aBasePx);
+      final anchosPx = List.generate(nSup,
+          (i) => (i == 0 || i == nSup - 1) ? aPuntaPx.toDouble() : aBasePx.toDouble());
 final sumaPx = anchosPx.fold(0, (s, v) => s + v);
 final gapPx = nSup > 1
 ? ((plantaRect.width - sumaPx) / (nSup - 1))
