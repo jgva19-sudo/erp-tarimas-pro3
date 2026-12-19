@@ -2370,14 +2370,12 @@ final idxReal = itemsMateriales.indexOf(it);
 return ListTile(
 dense: true,
 contentPadding: EdgeInsets.zero,
-title: Text(
-'\({txt(it, 'mp_codigo')} -\){txt(it, 'mp_nombre')}',
+title: Text('${txt(it, 'mp_codigo')} - ${txt(it, 'mp_nombre')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 12),
 ),
-subtitle: Text(
-'\({txt(it, 'detalle_corte')} \vert{} Cant:\){numVal(it, 'cantidad')} | PT: \({numVal(it, 'pie_tablar').toStringAsFixed(2)} \vert{}\){pesos(numVal(it, 'subtotal'))}',
+subtitle: Text('${txt(it, 'detalle_corte')} | Cant: ${numVal(it, 'cantidad')} | PT: ${numVal(it, 'pie_tablar').toStringAsFixed(2)} | ${_pesos(numVal(it, 'subtotal'))}',
 style: const TextStyle(fontSize: 11),
 ),
 trailing: IconButton(
@@ -2696,7 +2694,7 @@ Text('proyecto (tipo)',
 style: const TextStyle(
 fontWeight: FontWeight.w600)),
 Text(
-'Medidas: ${numVal(c, 'largo_in')}" × \({numVal(c, 'ancho_in')}" × \){numVal(c, 'alto_in')}"  |  Unitario: \({_pesos(precio)}  \vert{}  Total c/IVA:\){_pesos(totalIva)}',
+'Medidas: ${numVal(c, 'largo_in')}" × ${numVal(c, 'ancho_in')}" × ${numVal(c, 'alto_in')}"  |  Unitario: ${_pesos(precio)}  |  Total c/IVA: ${_pesos(totalIva)}',
 style: const TextStyle(fontSize: 12.5),
 ),
 const Divider(height: 16),
