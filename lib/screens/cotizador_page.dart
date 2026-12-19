@@ -2467,7 +2467,9 @@ crossAxisAlignment:
 CrossAxisAlignment.stretch,
 children: [
 Text(
-'PT Totales: totalPieTablar.toStringAsFixed(2) PT (Merma: {totalPtMerma.toStringAsFixed(2)} PT)'),
+Text(
+  'PT Totales: ${totalPieTablar.toStringAsFixed(2)} PT (Merma: ${totalPtMerma.toStringAsFixed(2)} PT)',
+),
 Text(
 'Costo Total / Pieza: ${_pesos(costoTotal)}'),
 Text(
