@@ -836,7 +836,7 @@ child: const Text('Aplicar'),
 }
 @override
 Widget build(BuildContext context) {
-final formatoMoneda = NumberFormat.currency(locale: 'es_MX', symbol: '$');
+final formatoMoneda = NumberFormat.currency(locale: 'es_MX', symbol: '\$');
 double totalPiezasTerminadas = 0;
 double valorTotalTerminado = 0;
 for (final m in _modelosTerminados) {
