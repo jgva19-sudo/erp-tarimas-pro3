@@ -410,36 +410,45 @@ return 'OF-$siguiente';
 // =========================================================================
 // NUEVO MÉTODO: CÁLCULO DE INVERSIÓN EN MATERIAL (MP + PRODUCTO TERMINADO)
 // =========================================================================
-static Future<Map<String, double>> obtenerInversionMaterialActual() async {
-final db = await database;
-final resMP = await db.rawQuery('''
-SELECT SUM(COALESCE(stock, 0) * COALESCE(costo_unitario, 0)) AS total_mp
-FROM materia_prima
-WHERE stock > 0
-''');
-final resPT = await db.rawQuery('''
-SELECT SUM(
-COALESCE(m.stock_terminado, 0) * COALESCE(
-(SELECT SUM(COALESCE(mi.subtotal, 0)) FROM modelo_items mi WHERE mi.modelo_id = m.id),
-m.costo_total,
-0
-)
-) AS total_pt
-FROM modelos m
-WHERE m.stock_terminado > 0
-''');
-final double totalMP = numVal(resMP.first, 'total_mp');
-final double totalPT = numVal(resPT.first, 'total_pt');
-return {
-'materia_prima': totalMP,
-'producto_terminado': totalPT,
-'inversion_total': totalMP + totalPT,
-};
-}
-static Future cerrarBD() async {
-if (_db != null) {
-await _db!.close();
-_db = null;
-}
-}
-}
+  static Future<Map<String, dynamic>> obtenerDesgloseInversionMaterial() async {
+    final db = await database;
+
+    final desgloseMP = await db.rawQuery('''
+      SELECT 
+        codigo,
+        nombre,
+        stock,
+        unidad,
+        costo_unitario,
+        (COALESCE(stock, 0) * COALESCE(costo_unitario, 0)) AS inversion
+      FROM materia_prima
+      WHERE stock > 0
+      ORDER BY inversion DESC
+    ''');
+
+    final desglosePT = await db.rawQuery('''
+      SELECT 
+        m.codigo,
+        m.nombre,
+        m.stock_terminado AS stock,
+        COALESCE(
+          (SELECT SUM(COALESCE(mi.subtotal, 0)) FROM modelo_items mi WHERE mi.modelo_id = m.id),
+          m.costo_total,
+          0
+        ) AS costo_material_unitario,
+        (COALESCE(m.stock_terminado, 0) * COALESCE(
+          (SELECT SUM(COALESCE(mi.subtotal, 0)) FROM modelo_items mi WHERE mi.modelo_id = m.id),
+          m.costo_total,
+          0
+        )) AS inversion
+      FROM modelos m
+      WHERE m.stock_terminado > 0
+      ORDER BY inversion DESC
+    ''');
+
+    return {
+      'materias_primas': desgloseMP,
+      'productos_terminados': desglosePT,
+    };
+  }
+
