@@ -20,8 +20,6 @@ class _InventariosPageState extends State<InventariosPage>
   List<Map<String, dynamic>> _modelosTerminados = [];
   List<Map<String, dynamic>> _movimientosMp = [];
   List<Map<String, dynamic>> _movimientosPt = [];
-  double _inversionMp = 0.0;
-  double _inversionPt = 0.0;
   String _filtroKardex = 'MP';
   String _busquedaMp = '';
   bool _cargando = true;
@@ -106,14 +104,10 @@ class _InventariosPageState extends State<InventariosPage>
     try {
       final mps = await db.query('materia_prima', orderBy: 'codigo ASC');
       final mods = await db.query('modelos', orderBy: 'codigo ASC');
-      final inversion = await DBHelper.obtenerInversionMaterialActual();
-
       if (mounted) {
         setState(() {
           _materias = mps;
           _modelosTerminados = mods;
-          _inversionMp = inversion['materia_prima'] ?? 0.0;
-          _inversionPt = inversion['producto_terminado'] ?? 0.0;
           _cargando = false;
         });
       }
@@ -301,14 +295,14 @@ class _InventariosPageState extends State<InventariosPage>
     );
     final costoPtCtrl = TextEditingController(
       text:
-esEdicion ? numVal(mpExistente, 'costo_pie_tablar').toString() : '0',
-);
-final pzasCajaCtrl = TextEditingController(
-text: esEdicion && numVal(mpExistente, 'pies_tablares_unidad') > 0
-? numVal(mpExistente, 'pies_tablares_unidad').toStringAsFixed(0)
-: '1',
-);
-final costoUnitCtrl = TextEditingController(
+          esEdicion ? numVal(mpExistente, 'costo_pie_tablar').toString() : '0',
+    );
+    final pzasCajaCtrl = TextEditingController(
+      text: esEdicion && numVal(mpExistente, 'pies_tablares_unidad') > 0
+          ? numVal(mpExistente, 'pies_tablares_unidad').toStringAsFixed(0)
+          : '1',
+    );
+    final costoUnitCtrl = TextEditingController(
 text: esEdicion ? numVal(mpExistente, 'costo_unitario').toString() : '0',
 );
 final stockCtrl = TextEditingController(
@@ -388,7 +382,7 @@ setStateSheet(() {
 tipoSel = val;
 if (!esEdicion) {
 codigoCtrl.text =
-generarCodigoConsecutivoPorTipo(val);
+_generarCodigoConsecutivoPorTipo(val);
 nombreCtrl.text = val;
 unidadCtrl.text = 'Pieza';
 }
@@ -428,7 +422,7 @@ children: [
 Expanded(
 child: TextField(
 controller: gruesoCtrl,
-onChanged: () => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
 labelText: 'Grueso (in)',
 border: OutlineInputBorder(),
@@ -439,7 +433,7 @@ const SizedBox(width: 8),
 Expanded(
 child: TextField(
 controller: anchoCtrl,
-onChanged: () => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
 labelText: 'Ancho (in)',
 border: OutlineInputBorder(),
@@ -450,7 +444,7 @@ const SizedBox(width: 8),
 Expanded(
 child: TextField(
 controller: largoCtrl,
-onChanged: () => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
 labelText: 'Largo (in)',
 border: OutlineInputBorder(),
@@ -480,7 +474,7 @@ children: [
 Expanded(
 child: TextField(
 controller: costoPtCtrl,
-onChanged: () => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
 labelText: 'Costo x PT ($)',
 border: OutlineInputBorder(),
@@ -506,7 +500,7 @@ children: [
 Expanded(
 child: TextField(
 controller: costoPtCtrl,
-onChanged: () => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
 labelText: 'Costo Total Caja ($)',
 border: OutlineInputBorder(),
@@ -517,7 +511,7 @@ const SizedBox(width: 8),
 Expanded(
 child: TextField(
 controller: pzasCajaCtrl,
-onChanged: (_) => setStateSheet(() {}),
+onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
 labelText: 'Unidades por Caja',
 border: OutlineInputBorder(),
@@ -901,10 +895,7 @@ body: _cargando
 ? const Center(child: CircularProgressIndicator())
 : Column(
 children: [
-TarjetaInversionMaterial(
-totalMpExterno: _inversionMp,
-totalPtExterno: _inversionPt,
-),
+const TarjetaInversionMaterial(),
 Expanded(
 child: TabBarView(
 controller: _tabCtrl,
@@ -1008,8 +999,7 @@ fontWeight: FontWeight.bold)),
 subtitle: Text(
 esMad
 ? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${uCaja.toStringAsFixed(3)} PT\nCosto: $${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}'
-: 'Caja: $${cCaja.toStringAsFixed(2)} (${uCaja.toStringAsFixed(0)} pzas) | Indiv: $${numVal(mp, 'costo_unitario').toStringAsFixed(4)}\nStock: $stk ${txt(mp, 'unidad')
-}',
+: 'Caja: $${cCaja.toStringAsFixed(2)} (${uCaja.toStringAsFixed(0)} pzas) | Indiv: $${numVal(mp, 'costo_unitario').toStringAsFixed(4)}\nStock: $stk ${txt(mp, 'unidad')}',
 ),
 isThreeLine: true,
 trailing: Row(
@@ -1125,11 +1115,11 @@ color: Colors.white,
 ),
 ),
 title: Text(
-'txt(m, 'codigo') - {txt(m, 'nombre')}',
+'${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold)),
 subtitle: Text(
-'Stock Terminado: \({st.toStringAsFixed(0)} pzas \vert{} Precio: \$\){numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
+'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: $${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
 trailing: IconButton(
 icon: const Icon(Icons.edit_note,
 color: Color(0xFF1B5E20)),
@@ -1188,9 +1178,9 @@ style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 13)),
 subtitle: Text(
-'\({txt(mov, 'fecha')} \vert{}\){txt(mov, 'referencia')}'),
+'${txt(mov, 'fecha')} | ${txt(mov, 'referencia')}'),
 trailing: Text(
-'esEntrada ? '+' : ''{numVal(mov, 'cantidad')}',
+'${esEntrada ? '+' : ''}${numVal(mov, 'cantidad')}',
 style: TextStyle(
 fontWeight: FontWeight.bold,
 color: esEntrada
