@@ -1,92 +1,121 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-// Asegúrate de importar aquí tu archivo donde está DBHelper
+import '../db/db_helper.dart';
 
 class TarjetaInversionMaterial extends StatelessWidget {
-  const TarjetaInversionMaterial({super.key});
+  final double? totalMpExterno;
+  final double? totalPtExterno;
+
+  const TarjetaInversionMaterial({
+    super.key,
+    this.totalMpExterno,
+    this.totalPtExterno,
+  });
 
   @override
   Widget build(BuildContext context) {
     final formatoMoneda = NumberFormat.currency(locale: 'es_MX', symbol: '\$');
 
+    // Si la pantalla ya calculó los datos (ej. InventariosPage), los muestra directo
+    if (totalMpExterno != null && totalPtExterno != null) {
+      return _construirTarjeta(
+        formatoMoneda,
+        totalMpExterno!,
+        totalPtExterno!,
+      );
+    }
+
+    // Si se usa de forma independiente en otra pantalla, consulta a la BD
     return FutureBuilder<Map<String, double>>(
       future: DBHelper.obtenerInversionMaterialActual(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          );
-        }
-
         final datos = snapshot.data ??
-            {'materia_prima': 0.0, 'producto_terminado': 0.0, 'inversion_total': 0.0};
+            {
+              'materia_prima': 0.0,
+              'producto_terminado': 0.0,
+              'inversion_total': 0.0
+            };
+        return _construirTarjeta(
+          formatoMoneda,
+          datos['materia_prima']!,
+          datos['producto_terminado']!,
+        );
+      },
+    );
+  }
 
-        final totalMP = datos['materia_prima']!;
-        final totalPT = datos['producto_terminado']!;
-        final inversionTotal = datos['inversion_total']!;
+  Widget _construirTarjeta(
+    NumberFormat formatoMoneda,
+    double totalMP,
+    double totalPT,
+  ) {
+    final inversionTotal = totalMP + totalPT;
 
-        return Card(
-          elevation: 3,
-          margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Card(
+      elevation: 2,
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.green.shade300, width: 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.account_balance_wallet, color: Colors.green[700]),
+                    Icon(Icons.account_balance_wallet,
+                        color: Colors.green.shade800, size: 20),
                     const SizedBox(width: 8),
                     const Text(
-                      'Capital Invertido en Material',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      'Inversión Actual en Material',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1B5E20),
+                      ),
                     ),
                   ],
                 ),
-                const Divider(height: 20),
                 Text(
                   formatoMoneda.format(inversionTotal),
                   style: TextStyle(
-                    fontSize: 26,
+                    fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Colors.green[800],
+                    color: Colors.green.shade900,
                   ),
-                ),
-                const Text(
-                  'Total actual entre almacén y patio',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSubItem(
-                        titulo: 'Materia Prima',
-                        monto: formatoMoneda.format(totalMP),
-                        color: Colors.orange[700]!,
-                        icono: Icons.carpenter,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildSubItem(
-                        titulo: 'Producto Terminado',
-                        monto: formatoMoneda.format(totalPT),
-                        color: Colors.blue[700]!,
-                        icono: Icons.pallet,
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
-          ),
-        );
-      },
+            const Divider(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildSubItem(
+                    titulo: 'Materia Prima',
+                    monto: formatoMoneda.format(totalMP),
+                    color: Colors.orange.shade800,
+                    icono: Icons.forest,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildSubItem(
+                    titulo: 'Material en PT',
+                    monto: formatoMoneda.format(totalPT),
+                    color: Colors.blue.shade800,
+                    icono: Icons.inventory_2,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -97,7 +126,7 @@ class TarjetaInversionMaterial extends StatelessWidget {
     required IconData icono,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(8),
@@ -108,13 +137,13 @@ class TarjetaInversionMaterial extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icono, size: 16, color: color),
+              Icon(icono, size: 15, color: color),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   titulo,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: color,
                   ),
@@ -123,13 +152,14 @@ class TarjetaInversionMaterial extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             monto,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
         ],
       ),
     );
   }
 }
+
