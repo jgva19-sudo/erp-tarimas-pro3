@@ -301,8 +301,8 @@ class _InventariosPageState extends State<InventariosPage>
     );
     final costoPtCtrl = TextEditingController(
       text:
-          esEdicion ? numVal(mpExistente, 'costo_pie_tablar').toString() : '0',
-    );
+esEdicion ? numVal(mpExistente, 'costo_pie_tablar').toString() : '0',
+);
 final pzasCajaCtrl = TextEditingController(
 text: esEdicion && numVal(mpExistente, 'pies_tablares_unidad') > 0
 ? numVal(mpExistente, 'pies_tablares_unidad').toStringAsFixed(0)
@@ -901,7 +901,6 @@ body: _cargando
 ? const Center(child: CircularProgressIndicator())
 : Column(
 children: [
-// RESUMEN DE INVERSIÓN EN MATERIAL (MP + PRODUCTO TERMINADO)
 TarjetaInversionMaterial(
 totalMpExterno: _inversionMp,
 totalPtExterno: _inversionPt,
@@ -1009,7 +1008,8 @@ fontWeight: FontWeight.bold)),
 subtitle: Text(
 esMad
 ? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${uCaja.toStringAsFixed(3)} PT\nCosto: $${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}'
-: 'Caja: $${cCaja.toStringAsFixed(2)} (${uCaja.toStringAsFixed(0)} pzas) | Indiv: $${numVal(mp, 'costo_unitario').toStringAsFixed(4)}\nStock: $stk ${txt(mp, 'unidad')}',
+: 'Caja: $${cCaja.toStringAsFixed(2)} (${uCaja.toStringAsFixed(0)} pzas) | Indiv: $${numVal(mp, 'costo_unitario').toStringAsFixed(4)}\nStock: $stk ${txt(mp, 'unidad')
+}',
 ),
 isThreeLine: true,
 trailing: Row(
@@ -1125,11 +1125,11 @@ color: Colors.white,
 ),
 ),
 title: Text(
-'${txt(m, 'codigo')} - ${txt(m, 'nombre')}',
+'txt(m, 'codigo') - {txt(m, 'nombre')}',
 style: const TextStyle(
 fontWeight: FontWeight.bold)),
 subtitle: Text(
-'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: $${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
+'Stock Terminado: \({st.toStringAsFixed(0)} pzas \vert{} Precio: \$\){numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
 trailing: IconButton(
 icon: const Icon(Icons.edit_note,
 color: Color(0xFF1B5E20)),
@@ -1188,9 +1188,9 @@ style: const TextStyle(
 fontWeight: FontWeight.bold,
 fontSize: 13)),
 subtitle: Text(
-'${txt(mov, 'fecha')} | ${txt(mov, 'referencia')}'),
+'\({txt(mov, 'fecha')} \vert{}\){txt(mov, 'referencia')}'),
 trailing: Text(
-'${esEntrada ? '+' : ''}${numVal(mov, 'cantidad')}',
+'esEntrada ? '+' : ''{numVal(mov, 'cantidad')}',
 style: TextStyle(
 fontWeight: FontWeight.bold,
 color: esEntrada
