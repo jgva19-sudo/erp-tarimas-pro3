@@ -287,8 +287,8 @@ class TarjetaInversionMaterial extends StatelessWidget {
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+decoration: BoxDecoration(
+color: color.withOpacity(0.08),
 borderRadius: BorderRadius.circular(8),
 border: Border.all(color: color.withOpacity(0.3)),
 ),
