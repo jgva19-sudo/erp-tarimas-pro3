@@ -476,7 +476,7 @@ child: TextField(
 controller: costoPtCtrl,
 onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
-labelText: 'Costo x PT ($)',
+labelText: 'Costo x PT (MXN)',
 border: OutlineInputBorder(),
 ),
 ),
@@ -486,7 +486,7 @@ Expanded(
 child: TextField(
 controller: costoUnitCtrl,
 decoration: const InputDecoration(
-labelText: 'Costo Pieza ($)',
+labelText: 'Costo Pieza (MXN)',
 border: OutlineInputBorder(),
 ),
 ),
@@ -502,7 +502,7 @@ child: TextField(
 controller: costoPtCtrl,
 onChanged: (val) => setStateSheet(() {}),
 decoration: const InputDecoration(
-labelText: 'Costo Total Caja ($)',
+labelText: 'Costo Total Caja (MXN)',
 border: OutlineInputBorder(),
 ),
 ),
@@ -524,7 +524,7 @@ const SizedBox(height: 8),
 TextField(
 controller: costoUnitCtrl,
 decoration: const InputDecoration(
-labelText: 'Costo Individual por Pieza ($)',
+labelText: 'Costo Individual por Pieza (MXN)',
 border: OutlineInputBorder(),
 ),
 ),
@@ -836,6 +836,7 @@ child: const Text('Aplicar'),
 }
 @override
 Widget build(BuildContext context) {
+final formatoMoneda = NumberFormat.currency(locale: 'es_MX', symbol: '$');
 double totalPiezasTerminadas = 0;
 double valorTotalTerminado = 0;
 for (final m in _modelosTerminados) {
@@ -961,6 +962,10 @@ final cCaja =
 numVal(mp, 'costo_pie_tablar');
 final uCaja =
 numVal(mp, 'pies_tablares_unidad');
+final costoUnitStr = formatoMoneda
+.format(numVal(mp, 'costo_unitario'));
+final cajaStr =
+formatoMoneda.format(cCaja);
 return Card(
 color: hayStock
 ? Colors.green.shade50
@@ -998,8 +1003,8 @@ style: const TextStyle(
 fontWeight: FontWeight.bold)),
 subtitle: Text(
 esMad
-? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${uCaja.toStringAsFixed(3)} PT\nCosto: $${numVal(mp, 'costo_unitario').toStringAsFixed(2)} | Stock: $stk ${txt(mp, 'unidad')}'
-: 'Caja: $${cCaja.toStringAsFixed(2)} (${uCaja.toStringAsFixed(0)} pzas) | Indiv: $${numVal(mp, 'costo_unitario').toStringAsFixed(4)}\nStock: $stk ${txt(mp, 'unidad')}',
+? 'Medida: ${numVal(mp, 'grueso_in')}" x ${numVal(mp, 'ancho_in')}" x ${numVal(mp, 'largo_in')}" | ${uCaja.toStringAsFixed(3)} PT\nCosto: $costoUnitStr | Stock: $stk ${txt(mp, 'unidad')}'
+: 'Caja: $cajaStr (${uCaja.toStringAsFixed(0)} pzas) | Indiv: $costoUnitStr\nStock: $stk ${txt(mp, 'unidad')}',
 ),
 isThreeLine: true,
 trailing: Row(
@@ -1065,7 +1070,8 @@ children: [
 const Text('Valor Venta Estimado',
 style: TextStyle(fontSize: 12)),
 Text(
-'$${valorTotalTerminado.toStringAsFixed(2)}',
+formatoMoneda
+.format(valorTotalTerminado),
 style: const TextStyle(
 fontSize: 18,
 fontWeight: FontWeight.bold,
@@ -1086,6 +1092,8 @@ itemBuilder: (ctx, i) {
 final m = _modelosTerminados[i];
 final st = numVal(m, 'stock_terminado');
 final hayPt = st > 0;
+final precioStr = formatoMoneda.format(
+numVal(m, 'precio_sugerido'));
 return Card(
 color: hayPt
 ? Colors.green.shade50
@@ -1119,7 +1127,7 @@ title: Text(
 style: const TextStyle(
 fontWeight: FontWeight.bold)),
 subtitle: Text(
-'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: $${numVal(m, 'precio_sugerido').toStringAsFixed(2)}'),
+'Stock Terminado: ${st.toStringAsFixed(0)} pzas | Precio: $precioStr'),
 trailing: IconButton(
 icon: const Icon(Icons.edit_note,
 color: Color(0xFF1B5E20)),
